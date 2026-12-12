@@ -25,6 +25,13 @@ if (existsSync("apps/api/.env")) {
   }
 }
 
+// With a Supabase project configured, use real auth (email/password, Google) instead of dev sign-in.
+if (env.SUPABASE_URL) {
+  env.AUTH_MODE = env.AUTH_MODE === "dev" ? "supabase" : env.AUTH_MODE;
+  env.NEXT_PUBLIC_DEV_AUTH = "false";
+  env.NEXT_PUBLIC_SUPABASE_URL ??= env.SUPABASE_URL;
+}
+
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 20 || (major === 20 && minor < 19)) {
   console.error(`Node ${process.versions.node} is too old. Use Node 22 (run: nvm install 22 && nvm use 22).`);

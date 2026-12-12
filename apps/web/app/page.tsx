@@ -287,11 +287,6 @@ export default function Home() {
               Jobs
             </button>
           </div>
-          {auth.demo && (
-            <button onClick={() => setModal({ type: "signin" })} className="rounded-full bg-amber-400/15 px-3 py-1 text-xs text-amber-200 hover:bg-amber-400/25">
-              Demo · Test data · read-only — sign in
-            </button>
-          )}
         </header>
 
         <main id="main" className={cn("flex min-h-0 flex-1 flex-col", empty && "justify-center")}>
@@ -443,6 +438,9 @@ export default function Home() {
               )}
               <Button variant={auth.demo ? "default" : "outline"} asChild>
                 <Link href="/login/">Sign in</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href="/login/?mode=signup">Create account</Link>
               </Button>
               {auth.demo && (
                 <Button
