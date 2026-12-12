@@ -26,7 +26,8 @@ async function loadDoc(q: Queryable, userId: string, id: string, kind: "resume" 
   if (!d || d.kind !== kind) throw new AppError("NOT_FOUND", `${kind === "jd" ? "Job description" : "Resume"} not found`);
   // Still ingesting (e.g. a JD just created from a pooled posting): retry with backoff.
   if (d.status === "pending") throw new NotReadyError(`${d.title} is still processing`);
-  if (d.status !== "ready") throw new AppError("CONFLICT", `${d.title} could not be processed`);
+  if (d.status !== "ready")
+    throw new AppError("CONFLICT", kind === "jd" ? "We couldn't prepare this job posting. Try again in a minute." : "Your resume couldn't be read. Upload it again from Documents.");
   return d;
 }
 

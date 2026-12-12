@@ -174,6 +174,9 @@ export class PoolIngestor {
   }
 
   private async embedOnce(): Promise<number> {
+    // Users' uploads and matches share the AI quota: let them go first.
+    const [busy] = await this.deps.db.query<{ n: number }>("select count(*)::int as n from public.jobs where status in ('queued', 'running')");
+    if (Number(busy?.n ?? 0) > 0) return 0;
     const rows = await this.deps.db.query<{ id: string; title: string; company: string; location: string; description: string }>(
       "select id, title, company, location, description from public.postings where embedding is null order by posted_at desc nulls last limit $1",
       [this.opts.embedBatch],

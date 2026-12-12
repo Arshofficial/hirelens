@@ -38,6 +38,17 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return null;
   const p = data.posting;
+  function startMatch() {
+    if (!resumeId) return onNeedResume();
+    setMatchError(null);
+    setJob(null);
+    setStarting(true);
+    fired.current = false;
+    api<{ job: JobDto }>(auth, `/v1/postings/${p.id}/match`, { body: { resumeId } })
+      .then((r) => setJob(r.job))
+      .catch((e: ApiError) => setMatchError(e))
+      .finally(() => setStarting(false));
+  }
   const running = starting || Boolean(job && (job.status === "queued" || job.status === "running"));
   const phase = starting ? "Starting match…" : job?.status === "queued" ? "Preparing job description…" : "Scoring against your resume…";
 
@@ -70,16 +81,7 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
           className={`hl-rim rounded-md [--hl-r:6px] bg-zinc-900 text-white hover:bg-zinc-800 ${running ? "is-busy" : ""}`}
           disabled={running}
           aria-busy={running}
-          onClick={() => {
-            if (!resumeId) return onNeedResume();
-            setMatchError(null);
-            setStarting(true);
-            fired.current = false;
-            api<{ job: JobDto }>(auth, `/v1/postings/${p.id}/match`, { body: { resumeId } })
-              .then((r) => setJob(r.job))
-              .catch((e: ApiError) => setMatchError(e))
-              .finally(() => setStarting(false));
-          }}
+          onClick={startMatch}
         >
           {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
           {running ? phase : resumeId ? "Match with my resume" : "Attach a resume to match"}
@@ -91,8 +93,8 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
         </Button>
       </div>
       <div aria-live="polite">
-        {matchError && <ErrorState error={matchError.code === "DEMO_READ_ONLY" ? new Error("Sign in to run matches against your own resume.") : matchError} />}
-        {(job?.status === "failed" || job?.status === "dead") && <ErrorState error={new Error(job.lastError ?? "Match failed")} />}
+        {matchError && <ErrorState error={matchError} onRetry={startMatch} />}
+        {(job?.status === "failed" || job?.status === "dead") && <ErrorState error={new Error(job.lastError ?? "The match didn't finish.")} onRetry={startMatch} />}
       </div>
 
       <section aria-label="Job description" className="whitespace-pre-wrap rounded-xl border bg-background/50 p-4 text-sm leading-relaxed text-zinc-200">

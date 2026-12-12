@@ -203,7 +203,16 @@ export async function postingToJd(deps: Deps, userId: string, postingId: string)
   const p = await getPosting(deps.db, postingId);
   const hash = sha256(`posting:${p.id}`);
   return deps.db.asUser(userId, async (q) => {
-    const [existing] = await q.query<{ id: string }>("select id from public.documents where user_id = $1 and content_hash = $2 and status <> 'failed'", [userId, hash]);
+    const [existing] = await q.query<{ id: string; status: string }>(
+      "select id, status from public.documents where user_id = $1 and content_hash = $2 order by (status <> 'failed') desc, created_at desc limit 1",
+      [userId, hash],
+    );
+    if (existing?.status === "failed") {
+      // An earlier attempt failed (e.g. the AI provider was rate-limited): prepare it again.
+      await q.query("update public.documents set status = 'pending', error = null where id = $1", [existing.id]);
+      await enqueue(q, { userId, type: "ingest", payload: { documentId: existing.id }, idempotencyKey: `ingest:${existing.id}:${Date.now()}`, maxAttempts: deps.env.JOB_MAX_ATTEMPTS });
+      return { jdId: existing.id, created: true };
+    }
     if (existing) return { jdId: existing.id, created: false };
     const text = `${p.title}\n${p.company} · ${p.location}${p.remote ? " · Remote" : ""}\nJob ID: ${p.jobCode}\n\n${p.description}`;
     const [doc] = await q.query<{ id: string }>(
