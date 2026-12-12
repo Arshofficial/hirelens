@@ -36,6 +36,7 @@ import { getReport, tailor } from "../services/match.js";
 import { getMetrics } from "../services/metrics.js";
 import { CONVERSE_JSON_SCHEMA, CONVERSE_PROMPT_VERSION, CONVERSE_SYSTEM, MATCH_PROMPT_VERSION, conversePrompt } from "../services/prompts.js";
 import { ConverseOutput, HELP_TEXT, guessSearch, requestedCount, routeIntent } from "../pool/assistant.js";
+import { careerMap } from "../pool/suggest.js";
 import { getPosting, poolStats, postingToJd, postingsForResume, resumeProfile, searchForResume, searchPostings } from "../pool/search.js";
 import { countryShort, homeFromResume, homeFromTimeZone, wantsAbroad } from "../pool/geo.js";
 import { poolEvents, type PoolChange } from "../pool/events.js";
@@ -463,6 +464,10 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         } else if (intent.kind === "converse") {
           const resumeId = await readyResumeId();
           const resume = resumeId ? await asUser(c, (q) => resumeProfile(q, pr.userId, resumeId)) : null;
+          const [rawResume] = resumeId
+            ? await asUser(c, (q) => q.query<{ raw_text: string | null }>("select raw_text from public.documents where id = $1 and user_id = $2", [resumeId, pr.userId]))
+            : [];
+          const careers = rawResume?.raw_text ? await careerMap(deps.db, rawResume.raw_text) : undefined;
           const [{ n } = { n: 0 }] = await deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
           const history = (body.history ?? []).filter((h) => h.text.trim()).slice(-6);
           const { data } = await deps.llm.json({
@@ -470,7 +475,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             purpose: "converse",
             promptVersion: CONVERSE_PROMPT_VERSION,
             system: CONVERSE_SYSTEM,
-            prompt: conversePrompt({ message: body.message, history, resume, poolSize: Number(n) }),
+            prompt: conversePrompt({ message: body.message, history, resume, poolSize: Number(n), careers }),
             schema: ConverseOutput,
             jsonSchema: CONVERSE_JSON_SCHEMA,
             hint: { task: "converse", message: body.message, search: guessSearch(body.message) },

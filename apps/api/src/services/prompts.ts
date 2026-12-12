@@ -111,7 +111,7 @@ export function chatPrompt(sources: { label: string; title: string; content: str
   return `SOURCES:\n${body}\n\nQUESTION: ${question}`;
 }
 
-export const CONVERSE_PROMPT_VERSION = "converse-v2";
+export const CONVERSE_PROMPT_VERSION = "converse-v3";
 
 export const CONVERSE_SYSTEM = `You are HireLens, a friendly, practical career copilot inside a job-search app.
 Your name is HireLens; never give yourself any other name or a human persona, and don't introduce yourself unless asked.
@@ -126,7 +126,15 @@ Return JSON with:
   Use the conversation so far to resolve follow-ups like "show me those".
 
 If a resume summary is given, use it to personalise advice and searches. If none is given and personal
-fit matters, suggest attaching a resume with the + button.`;
+fit matters, suggest attaching a resume with the + button.
+
+Be specific, never generic. When the user asks for N options, give exactly N.
+Career change / "what else can I do" / "which role can I move into": use CAREER OPTIONS (computed from
+their resume and the live pool). Recommend the 1–3 easiest real moves by name, prefer high skill transfer
+and plenty of live jobs, say which of their skills carry over and the 1–3 skills to learn, and set "search"
+to the role of your top recommendation (e.g. "data engineer") so real openings are shown.
+Do not recommend their current field as a "change" unless they ask to stay. Do not invent numbers: only
+quote transfer % and job counts from CAREER OPTIONS.`;
 
 export const CONVERSE_JSON_SCHEMA = {
   type: "object",
@@ -142,8 +150,14 @@ export function conversePrompt(args: {
   history: { role: "user" | "assistant"; text: string }[];
   resume: { title: string; skills: string[] } | null;
   poolSize: number;
+  careers?: { label: string; role: string; transfer: number; have: string[]; missing: string[]; liveJobs: number }[];
 }): string {
   const hist = args.history.map((h) => `<turn role="${h.role}">${h.text.slice(0, 600)}</turn>`).join("\n");
   const resume = args.resume ? `<resume title="${args.resume.title.replace(/"/g, "'")}">Skills: ${args.resume.skills.join(", ") || "none detected"}</resume>` : "<resume>none attached</resume>";
-  return `POOL SIZE: ${args.poolSize} live postings\n${resume}\nCONVERSATION SO FAR:\n${hist || "(none)"}\n\nUSER MESSAGE:\n<message>${args.message}</message>`;
+  const careers = args.careers?.length
+    ? `\nCAREER OPTIONS (skill transfer from their resume · live jobs):\n${args.careers
+        .map((c) => `- ${c.label} (search: "${c.role}"): ${c.transfer}% transfer · ${c.liveJobs} live jobs · has: ${c.have.join(", ") || "none"} · missing: ${c.missing.join(", ") || "none"}`)
+        .join("\n")}`
+    : "";
+  return `POOL SIZE: ${args.poolSize} live postings\n${resume}${careers}\nCONVERSATION SO FAR:\n${hist || "(none)"}\n\nUSER MESSAGE:\n<message>${args.message}</message>`;
 }

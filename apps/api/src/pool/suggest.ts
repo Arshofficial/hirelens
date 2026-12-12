@@ -7,7 +7,7 @@ import { AppError } from "../lib/errors.js";
  * Deterministic and free (no LLM call) — it runs whenever the pool or resume changes.
  */
 
-type Family = { key: string; label: string; skills: string[] };
+type Family = { key: string; label: string; skills: string[]; role?: string };
 
 // skill → regex (word-boundary aware; handles "node.js", "c#", "power automate" etc.)
 const SKILLS: Record<string, RegExp> = {
@@ -48,15 +48,15 @@ const SKILLS: Record<string, RegExp> = {
 };
 
 const FAMILIES: Family[] = [
-  { key: "frontend", label: "Frontend", skills: ["react", "next.js", "angular", "vue", "typescript", "javascript", "css"] },
-  { key: "backend", label: "Backend", skills: ["node.js", "express", "python", "java", "spring boot", "go", "c#", "sql", "mongodb", "graphql"] },
-  { key: "fullstack", label: "Full-stack", skills: ["react", "node.js", "typescript", "sql", "mongodb", "express"] },
-  { key: "cloud", label: "Cloud & DevOps", skills: ["azure", "aws", "gcp", "docker", "kubernetes", "terraform", "ci/cd"] },
-  { key: "m365", label: "Microsoft 365", skills: ["sharepoint", "power automate", "azure", "c#"] },
-  { key: "data", label: "Data", skills: ["sql", "python", "spark", "airflow"] },
-  { key: "ai", label: "AI / ML", skills: ["python", "pytorch", "llm"] },
-  { key: "qa", label: "QA & Testing", skills: ["playwright"] },
-  { key: "mobile", label: "Mobile", skills: ["react native", "swift", "kotlin"] },
+  { key: "frontend", role: "frontend developer", label: "Frontend", skills: ["react", "next.js", "angular", "vue", "typescript", "javascript", "css"] },
+  { key: "backend", role: "backend engineer", label: "Backend", skills: ["node.js", "express", "python", "java", "spring boot", "go", "c#", "sql", "mongodb", "graphql"] },
+  { key: "fullstack", role: "full stack developer", label: "Full-stack", skills: ["react", "node.js", "typescript", "sql", "mongodb", "express"] },
+  { key: "cloud", role: "devops engineer", label: "Cloud & DevOps", skills: ["azure", "aws", "gcp", "docker", "kubernetes", "terraform", "ci/cd"] },
+  { key: "m365", role: "sharepoint developer", label: "Microsoft 365", skills: ["sharepoint", "power automate", "azure", "c#"] },
+  { key: "data", role: "data engineer", label: "Data", skills: ["sql", "python", "spark", "airflow"] },
+  { key: "ai", role: "machine learning engineer", label: "AI / ML", skills: ["python", "pytorch", "llm"] },
+  { key: "qa", role: "qa automation engineer", label: "QA & Testing", skills: ["playwright"] },
+  { key: "mobile", role: "mobile developer", label: "Mobile", skills: ["react native", "swift", "kotlin"] },
 ];
 
 // Words/phrases to look for in postings for each skill (OR-ed via websearch_to_tsquery).
@@ -127,4 +127,31 @@ export async function resumeSuggestions(q: Queryable, userId: string, resumeId: 
     skills,
     suggestions: out.filter((s) => s.count > 0).sort((a, b) => b.count - a.count).slice(0, limit),
   };
+}
+
+/** One role family seen from a candidate's resume: what carries over, what's missing, how many live jobs. */
+export type CareerOption = { label: string; role: string; transfer: number; have: string[]; missing: string[]; liveJobs: number };
+
+/**
+ * Grounding for career-change advice: every role family with the share of its core skills the resume
+ * already shows, the gaps, and live job counts in the pool. Sorted by how easy the move is.
+ */
+export async function careerMap(q: Queryable, resumeText: string): Promise<CareerOption[]> {
+  const have = new Set(detectSkills(resumeText));
+  const out: CareerOption[] = [];
+  for (const f of FAMILIES) {
+    const mine = f.skills.filter((s) => have.has(s));
+    const [row] = await q.query<{ n: number }>("select count(*)::int as n from public.postings where search @@ websearch_to_tsquery('english', $1)", [
+      f.role ?? f.label,
+    ]);
+    out.push({
+      label: f.label,
+      role: f.role ?? f.label.toLowerCase(),
+      transfer: Math.round((100 * mine.length) / f.skills.length),
+      have: mine.map(displaySkill),
+      missing: f.skills.filter((s) => !have.has(s)).slice(0, 4).map(displaySkill),
+      liveJobs: Number(row?.n ?? 0),
+    });
+  }
+  return out.sort((a, b) => b.transfer - a.transfer || b.liveJobs - a.liveJobs);
 }
