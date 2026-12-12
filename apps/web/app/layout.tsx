@@ -2,9 +2,17 @@ import type { Metadata } from "next";
 import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
+const TITLE = "HireLens — find jobs that fit your resume";
+const DESCRIPTION =
+  "Search thousands of live job postings, see how well each one fits your resume, and get tailored resume bullets before you apply. Free.";
+
 export const metadata: Metadata = {
-  title: "HireLens — grounded resume ↔ job matching",
-  description: "Job-match copilot: RAG match reports with citations, grounded resume tailoring, chat over your documents.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://hirelens-web.onrender.com"),
+  title: TITLE,
+  description: DESCRIPTION,
+  applicationName: "HireLens",
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/" },
+  twitter: { card: "summary", title: TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
