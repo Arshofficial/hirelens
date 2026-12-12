@@ -2,6 +2,7 @@
 // Usage: npm run local   → http://localhost:3000
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 
 const env = {
   ...process.env,
@@ -11,7 +12,8 @@ const env = {
   LOG_LEVEL: process.env.LOG_LEVEL ?? "warn",
   WEB_ORIGINS: "http://localhost:3000",
   NEXT_PUBLIC_DEV_AUTH: "true",
-  NEXT_PUBLIC_API_URL: "http://localhost:8787",
+  // Empty = the browser uses its own host on port 8787 (works on localhost and from other devices on the LAN).
+  NEXT_PUBLIC_API_URL: "",
   NEXT_TELEMETRY_DISABLED: "1",
   // Live public job APIs by default (no keys needed). Offline Test data: JOB_SOURCES=sample
   JOB_SOURCES: process.env.JOB_SOURCES ?? "arbeitnow,remotive",
@@ -52,7 +54,8 @@ const procs = [
   spawn("npm", ["run", "dev", "-w", "@hirelens/api"], { stdio: "inherit", env }),
   spawn("npm", ["run", "dev", "-w", "@hirelens/web"], { stdio: "inherit", env }),
 ];
-console.log("\n  HireLens → http://localhost:3000   (API http://localhost:8787)\n");
+const lan = Object.values(networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address;
+console.log(`\n  HireLens → http://localhost:3000   (API http://localhost:8787)${lan ? `\n  Same Wi-Fi → http://${lan}:3000` : ""}\n`);
 const stop = () => procs.forEach((p) => p.kill("SIGTERM"));
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);

@@ -1,6 +1,13 @@
 import type { ApiErrorBody, ErrorCode } from "@hirelens/shared";
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/$/, "");
+/**
+ * API base URL. Set NEXT_PUBLIC_API_URL in production. Locally it defaults to "same host, port 8787",
+ * so the app also works from a phone on the same Wi-Fi (http://<your-mac-ip>:3000).
+ */
+export const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:8787` : "http://localhost:8787")
+).replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(

@@ -39,7 +39,13 @@ export function createApp(deps: Deps) {
   app.use(
     "*",
     cors({
-      origin: deps.env.WEB_ORIGINS.split(",").map((s) => s.trim()),
+      origin: (origin) => {
+        const allowed = deps.env.WEB_ORIGINS.split(",").map((s) => s.trim());
+        if (allowed.includes(origin)) return origin;
+        // Local development: also allow the web app opened from another device on the same network.
+        if (deps.env.NODE_ENV !== "production" && /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+):3000$/.test(origin)) return origin;
+        return null;
+      },
       allowHeaders: ["authorization", "content-type", "x-request-id", DEMO_HEADER],
       exposeHeaders: ["x-request-id"],
       maxAge: 600,
