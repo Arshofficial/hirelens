@@ -9,6 +9,7 @@ import { Citation } from "@/components/citation";
 import { JobCard } from "@/components/chat/job-card";
 import { PoolView } from "@/components/chat/pool-view";
 import { PostingDetail } from "@/components/chat/posting-detail";
+import { SuggestionChips } from "@/components/chat/suggestion-chips";
 import { Modal } from "@/components/modal";
 import { Sidebar } from "@/components/shell/sidebar";
 import { deleteChat, listChats, saveChat, titleFrom } from "@/lib/chats";
@@ -39,7 +40,6 @@ type ModalState =
   | { type: "documents" | "tracker" | "metrics" | "pool" }
   | null;
 
-const SUGGESTIONS = ["React developer jobs in Bengaluru", "Remote data engineer roles", "Jobs that match my resume", "What testing experience do I have?"];
 const TITLES: Record<string, string> = { posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool" };
 
 export default function Home() {
@@ -393,15 +393,12 @@ export default function Home() {
               </button>
               </div>
             </form>
-            {empty && (
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button key={s} onClick={() => send(s)} className="rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white">
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
+            <SuggestionChips
+              resumeId={resume?.status === "ready" ? resume.id : null}
+              poolCount={liveCount}
+              compact={!empty}
+              onPick={(q) => void send(q)}
+            />
           </div>
         </main>
       </div>

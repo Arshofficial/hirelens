@@ -4,6 +4,7 @@ import { makePdf } from "./pdf.js";
 import { routeIntent } from "../src/pool/assistant.js";
 import { PoolIngestor, jobCode } from "../src/pool/ingest.js";
 import { normalizeQuery, searchPostings } from "../src/pool/search.js";
+import { detectSkills } from "../src/pool/suggest.js";
 import {
   htmlToText,
   normalizeAdzuna,
@@ -56,6 +57,12 @@ describe("chat intent router", () => {
     ["summarise my experience", "ask_documents"],
   ])("%s → %s", (msg, kind) => {
     expect(routeIntent(msg).kind).toBe(kind);
+  });
+  it("detects skills from resume text without false friends", () => {
+    expect(detectSkills("Built React and Node.js APIs on Azure with PostgreSQL; JavaScript and C#")).toEqual(
+      expect.arrayContaining(["react", "node.js", "azure", "sql", "javascript", "c#"]),
+    );
+    expect(detectSkills("JavaScript only")).not.toContain("java");
   });
   it("normalises queries and city aliases", () => {
     expect(normalizeQuery("Find remote React jobs in Bangalore")).toEqual({ text: "react bengaluru", remote: true });
@@ -173,6 +180,18 @@ describe("chat + posting API", () => {
     const { report } = await (await t.app.request(`/v1/matches/${done.job.result.reportId}`, { headers: auth(USER_A) })).json();
     expect(report.jdTitle).toMatch(/Full-Stack Developer.* · Test Company/);
     expect(report.score).toBeGreaterThan(0);
+  });
+
+  it("suggests resume-based job categories with live counts", async () => {
+    const res = await t.app.request(`/v1/postings/suggestions?resumeId=${resumeId}`, { headers: auth(USER_A) });
+    const body = await res.json();
+    expect(body.skills).toEqual(expect.arrayContaining(["react", "typescript", "node.js", "azure"]));
+    const keys = body.suggestions.map((s: { key: string }) => s.key);
+    expect(keys).toEqual(expect.arrayContaining(["frontend", "fullstack"]));
+    for (const s of body.suggestions) expect(s.count).toBeGreaterThan(0);
+    // the chip's query really finds postings
+    const out = await chat(body.suggestions[0].query);
+    expect(out).toContain("event: postings");
   });
 
   it("posting detail by Job ID and pool stats", async () => {

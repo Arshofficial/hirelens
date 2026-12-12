@@ -33,6 +33,7 @@ import { MATCH_PROMPT_VERSION } from "../services/prompts.js";
 import { HELP_TEXT, routeIntent } from "../pool/assistant.js";
 import { getPosting, poolStats, postingToJd, postingsForResume, searchPostings } from "../pool/search.js";
 import { poolEvents, type PoolChange } from "../pool/events.js";
+import { resumeSuggestions } from "../pool/suggest.js";
 import { enqueue, type JobRow } from "../services/queue.js";
 
 type C = Context<AppEnv>;
@@ -339,6 +340,12 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       poolEvents.off("change", onChange);
     }),
   );
+
+  /** Resume-aware job categories for the chips under the chat box. */
+  app.get("/v1/postings/suggestions", async (c) => {
+    const { id: resumeId } = parse(IdParam, { id: c.req.query("resumeId") });
+    return c.json(await asUser(c, (q) => resumeSuggestions(q, p(c).userId, resumeId, 5)));
+  });
 
   app.get("/v1/postings/:id", async (c) => {
     const id = c.req.param("id");
