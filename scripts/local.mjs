@@ -1,7 +1,7 @@
 // One-command local run: embedded Postgres, offline mock LLM, dev sign-in, seeded demo.
 // Usage: npm run local   → http://localhost:3000
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const env = {
   ...process.env,
@@ -17,6 +17,14 @@ const env = {
   JOB_SOURCES: process.env.JOB_SOURCES ?? "arbeitnow,remotive",
   POOL_TICK_MS: process.env.POOL_TICK_MS ?? "120000",
 };
+// apps/api/.env (if present) overrides the local defaults above, e.g. a Supabase DATABASE_URL.
+if (existsSync("apps/api/.env")) {
+  for (const line of readFileSync("apps/api/.env", "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && m[2] !== "") env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 20 || (major === 20 && minor < 19)) {
   console.error(`Node ${process.versions.node} is too old. Use Node 22 (run: nvm install 22 && nvm use 22).`);
