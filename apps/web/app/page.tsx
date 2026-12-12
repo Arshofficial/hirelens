@@ -517,7 +517,9 @@ export default function Home() {
               resumeId={resume?.status === "ready" ? resume.id : null}
               poolCount={liveCount}
               compact={!empty}
+              refreshKey={`${chats.length}:${chats[0]?.id ?? ""}:${home?.code ?? ""}`}
               onPick={(q) => void send(q)}
+              onAttach={() => fileRef.current?.click()}
             />
           </div>
         </main>

@@ -290,6 +290,29 @@ describe("chat + posting API", () => {
     expect(ids.length).toBe(total);
   });
 
+  it("quick-action chips are personal: resume, location, match strength, recent searches", async () => {
+    // No resume yet (USER_B): upload + location-based chips.
+    const none = await (await t.app.request("/v1/postings/suggestions", { headers: { ...auth(USER_B), "x-timezone": "Asia/Kolkata" } })).json();
+    expect(none.actions.map((a: { key: string }) => a.key)).toEqual(expect.arrayContaining(["upload", "home", "remote"]));
+    expect(none.actions.find((a: { key: string }) => a.key === "home").label).toBe("Software jobs in India");
+
+    // With a resume but placed in Germany, every strong match (India/remote-India Test postings) is abroad → offer them.
+    const de = await (await t.app.request(`/v1/postings/suggestions?resumeId=${resumeId}`, { headers: { ...auth(USER_A), "x-home-country": "DE" } })).json();
+    const abroad = de.actions.find((a: { key: string }) => a.key === "abroad");
+    expect(abroad.label).toMatch(/^Strong matches outside Germany · \d+$/);
+    const out = await chat(abroad.query, { resumeId });
+    expect(out).toContain('"abroad":true');
+
+    // Recent searches come from the user's saved chats.
+    await t.app.request("/v1/chats/44444444-4444-4444-8444-444444444444", {
+      method: "PUT",
+      headers: { ...auth(USER_A), "content-type": "application/json" },
+      body: JSON.stringify({ title: "Test recent: kotlin jobs", messages: [{ role: "user", text: "Test recent: kotlin jobs" }] }),
+    });
+    const again = await (await t.app.request(`/v1/postings/suggestions?resumeId=${resumeId}`, { headers: auth(USER_A) })).json();
+    expect(again.actions.some((a: { tone?: string; label: string }) => a.tone === "recent" && a.label === "Test recent: kotlin jobs")).toBe(true);
+  });
+
   it("posting detail by Job ID and pool stats", async () => {
     const { postings } = await (await t.app.request("/v1/postings?q=data engineer", { headers: auth(USER_A) })).json();
     const d = await (await t.app.request(`/v1/postings/${postings[0].jobCode}`, { headers: auth(USER_A) })).json();

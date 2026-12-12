@@ -123,6 +123,17 @@ export const PostingsForResumeInput = z.object({
 });
 
 /** Where the user can work from, and how we know. */
+/** A personalised quick action under the chat box (depends on the user's resume, location, match quality and history). */
+export type SuggestionActionDto = {
+  key: string;
+  label: string;
+  /** Sent as a chat message when picked; empty for client-side actions (e.g. upload). */
+  query: string;
+  kind: "search" | "upload";
+  tone?: "primary" | "abroad" | "remote" | "improve" | "recent";
+  hint?: string;
+};
+
 export type HomeDto = { code: string; name: string; from: "choice" | "resume" | "timezone" };
 export type EligibilityDto = {
   /** local: in the user's country · remote: open to them · remote_restricted / abroad: not without relocating · unknown */

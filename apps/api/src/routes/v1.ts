@@ -20,6 +20,7 @@ import {
   type JobDto,
   type HomeDto,
   type PostingDto,
+  type SuggestionActionDto,
   type MeDto,
 } from "@hirelens/shared";
 import { callCtx, type AppEnv } from "../app.js";
@@ -559,9 +560,71 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   );
 
   /** Resume-aware job categories for the chips under the chat box. */
+  /**
+   * Quick actions + resume-based categories under the chat box, per user:
+   * resume (or not), where they work from, how strong their local matches are, and their recent searches.
+   */
   app.get("/v1/postings/suggestions", async (c) => {
-    const { id: resumeId } = parse(IdParam, { id: c.req.query("resumeId") });
-    return c.json(await asUser(c, (q) => resumeSuggestions(q, p(c).userId, resumeId, 5)));
+    const raw = c.req.query("resumeId");
+    const resumeId = raw ? parse(IdParam, { id: raw }).id : null;
+    const userId = p(c).userId;
+    const home = await resolveHome(c);
+    const where = home?.name.replace(/^the /, "") ?? null;
+    const actions: SuggestionActionDto[] = [];
+    let base: { skills: string[]; suggestions: unknown[] } = { skills: [], suggestions: [] };
+
+    if (resumeId) {
+      base = await asUser(c, (q) => resumeSuggestions(q, userId, resumeId, 5));
+      const ranked = await asUser(c, (q) => postingsForResume(q, userId, resumeId, 100, { home: home?.code ?? null, abroad: false })).catch(() => []);
+      const strong = (x: PostingDto) => (x.fit ?? 0) >= 50;
+      const local = ranked.filter((x) => strong(x) && x.eligibility?.eligible !== false).length;
+      const abroadStrong = ranked.filter((x) => strong(x) && x.eligibility?.eligible === false).length;
+      actions.push({
+        key: "best",
+        label: local ? `Best matches for my resume · ${local} strong` : "Best matches for my resume",
+        query: "Jobs that match my resume",
+        kind: "search",
+        tone: "primary",
+      });
+      // Weak at home but strong elsewhere: offer the wider net explicitly.
+      if (home && abroadStrong > 0 && local < 5)
+        actions.push({
+          key: "abroad",
+          label: `Strong matches outside ${where} · ${abroadStrong}`,
+          query: "Jobs that match my resume, I'm open to relocate",
+          kind: "search",
+          tone: "abroad",
+          hint: `Few strong matches you can take from ${where}; these would need relocation`,
+        });
+      const top = base.skills[0];
+      if (home) actions.push({ key: "remote", label: `Remote · open to ${where}`, query: `remote ${top ?? "software"} jobs`, kind: "search", tone: "remote" });
+      if (local < 3)
+        actions.push({
+          key: "improve",
+          label: "How can I get better matches?",
+          query: "What skills should I learn or highlight to get better job matches?",
+          kind: "search",
+          tone: "improve",
+        });
+    } else {
+      actions.push({ key: "upload", label: "Add my resume for personal matches", query: "", kind: "upload", tone: "primary" });
+      if (home) {
+        actions.push({ key: "home", label: `Software jobs in ${where}`, query: `software developer jobs in ${where}`, kind: "search" });
+        actions.push({ key: "remote", label: `Remote · open to ${where}`, query: "remote software developer jobs", kind: "search", tone: "remote" });
+      } else actions.push({ key: "remote", label: "Remote developer jobs", query: "remote developer jobs", kind: "search", tone: "remote" });
+    }
+
+    // Their own recent searches, from saved chats (newest first, distinct).
+    const recent = await asUser(c, (q) => q.query<{ title: string }>("select title from public.chats where user_id = $1 order by updated_at desc limit 8", [userId]));
+    const seen = new Set(actions.map((a) => a.query.toLowerCase()));
+    for (const r of recent) {
+      const t = r.title.replace(/…$/, "").trim();
+      if (!t || t.length < 4 || seen.has(t.toLowerCase()) || /^(hi|hello|hey|help)\b/i.test(t)) continue;
+      seen.add(t.toLowerCase());
+      actions.push({ key: `recent:${t}`, label: t, query: t, kind: "search", tone: "recent" });
+      if (actions.filter((a) => a.tone === "recent").length >= 2) break;
+    }
+    return c.json({ ...base, actions, home });
   });
 
   app.get("/v1/postings/:id", async (c) => {
