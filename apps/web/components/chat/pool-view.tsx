@@ -104,7 +104,12 @@ export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) =
               <>
                 {`${list.total.toLocaleString()} matching postings${query ? ` for “${query}”` : ""}`}
                 <span className="text-zinc-500">· showing {list.items.length.toLocaleString()}</span>
-                {home && <span className="text-zinc-500">· jobs outside {home.name} are marked</span>}
+                {home && (
+                  <span className="w-full text-xs text-zinc-500">
+                    Jobs you can&apos;t take from {home.name.replace(/^the /, "")} without relocating are tagged{" "}
+                    <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-1.5 text-amber-200">outside {home.name.replace(/^the /, "")}</span>.
+                  </span>
+                )}
               </>
             )}
           </p>
