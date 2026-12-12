@@ -66,6 +66,8 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
 
 **Structured output.** Match and tailoring calls use the provider's JSON-schema mode, then Zod-validate. Invalid output gets one repair retry with the validation errors; a second failure is a retryable job error. (`apps/api/src/llm/service.ts`)
 
+**Provider fallback.** Generation goes through a chain: primary model first (Gemini 2.5 Flash), then backups (Gemini Flash-Lite, Groq, OpenRouter, OpenAI, whichever have keys). A bad key, missing model, quota hit or outage moves the call to the next provider. Streams fall back only before the first token. Every attempt is logged with the model that actually served it. Embeddings never fall back, because vectors from different models can't be compared. Local diagnostics: `GET /health/llm`.
+
 **Grounding and citations.** Chunks are labelled `R1…`/`J1…` in the prompt. Every evidence quote is checked to appear *verbatim* (after normalisation) in the cited **resume** chunk; invalid quotes are dropped, and a "met" requirement left without evidence is downgraded to "partial". The report shows `valid/total` citations. (`services/grounding.ts`)
 
 **Grounded tailoring.** A suggested bullet is shown only if it cites a chunk of this resume, its source quote is verbatim, every number in it exists in that chunk, and most of its content words come from the chunk. Everything else is listed as refused, with the reason.

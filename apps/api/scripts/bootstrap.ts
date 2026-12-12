@@ -14,7 +14,7 @@ export async function bootstrap(overrides: Record<string, string> = {}) {
   const log = createLogger(env.LOG_LEVEL);
   const db = await createDb(env.DATABASE_URL, env.DB_POOL_MAX);
   await migrate(db);
-  const { provider, embedder } = createProviders(env);
+  const { provider, embedder } = createProviders(env, log);
   const llm = new LlmService(db, provider, embedder, { cacheTtlHours: env.CACHE_TTL_HOURS, timeoutMs: env.LLM_TIMEOUT_MS }, log);
   const storage =
     env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : new LocalStorage(env.LOCAL_STORAGE_DIR);

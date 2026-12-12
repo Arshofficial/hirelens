@@ -28,6 +28,8 @@ For the job-application agent that takes this repo from tested to live. Every st
 | `GEMINI_EMBEDDING_MODEL` | no | default `gemini-embedding-001` |
 | `EMBEDDING_DIM` | no | default `768`; must match `vector(768)` in the migration |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_GENERATION_MODEL`, `OPENAI_EMBEDDING_MODEL` | no | only if `LLM_PROVIDER=openai` |
+| `LLM_FALLBACKS`, `GEMINI_FALLBACK_MODEL` | no | fallback chain when the primary fails (`auto` default) |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | no | free fallback via OpenRouter |
 | `GROQ_API_KEY`, `GROQ_GENERATION_MODEL`, `EMBEDDING_PROVIDER` | no | only if `LLM_PROVIDER=groq` (embeddings then come from `EMBEDDING_PROVIDER`) |
 | `LLM_TIMEOUT_MS`, `PRICING_JSON` | no | tuning |
 | `CACHE_TTL_HOURS`, `RATE_LIMIT_PER_MINUTE`, `LLM_RATE_LIMIT_PER_MINUTE`, `DAILY_TOKEN_BUDGET`, `DEMO_DAILY_TOKEN_BUDGET`, `MAX_UPLOAD_BYTES` | no | guardrails (defaults in `.env.example`) |

@@ -63,6 +63,27 @@ export function createApp(deps: Deps) {
     return c.json({ ok: true, db: true, provider: deps.llm.provider.name, model: deps.llm.provider.generationModel });
   });
 
+  // ---- local diagnostics: which AI providers answer right now (disabled in production) ----
+  app.get("/health/llm", async (c) => {
+    if (deps.env.NODE_ENV === "production") throw new AppError("NOT_FOUND", "Route not found");
+    const { FallbackProvider, describeFailure } = await import("./llm/fallback.js");
+    const chain = deps.llm.provider instanceof FallbackProvider ? deps.llm.provider.providers : [deps.llm.provider];
+    const results = [];
+    for (const p of chain) {
+      const t0 = performance.now();
+      try {
+        await p.generateJson(
+          { system: "Reply with JSON.", prompt: 'Return {"ok": true}', jsonSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } },
+          AbortSignal.timeout(20_000),
+        );
+        results.push({ provider: p.name, model: p.generationModel, ok: true, ms: Math.round(performance.now() - t0) });
+      } catch (e) {
+        results.push({ provider: p.name, model: p.generationModel, ok: false, reason: describeFailure(e), detail: (e as Error).message.slice(0, 300) });
+      }
+    }
+    return c.json({ results });
+  });
+
   // ---- cron entry point: Supabase pg_cron + pg_net POSTs here every 2 minutes ----
   app.post("/internal/pool/tick", async (c) => {
     const secret = deps.env.CRON_SECRET;

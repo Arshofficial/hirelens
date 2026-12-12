@@ -19,7 +19,7 @@ const db = await createDb(env.DATABASE_URL, env.DB_POOL_MAX);
 // Embedded PGlite (local dev / e2e) migrates itself; production runs `npm run migrate` in the build step.
 if (db.kind === "pglite") await migrate(db, (m) => log.info(m));
 
-const { provider, embedder } = createProviders(env);
+const { provider, embedder } = createProviders(env, log);
 const llm = new LlmService(db, provider, embedder, { cacheTtlHours: env.CACHE_TTL_HOURS, timeoutMs: env.LLM_TIMEOUT_MS }, log);
 const storage =
   env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : new LocalStorage(env.LOCAL_STORAGE_DIR);

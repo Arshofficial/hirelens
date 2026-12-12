@@ -5,7 +5,8 @@ import type { Logger } from "../lib/logger.js";
 import { estimateTokens, sha256 } from "../lib/text.js";
 import { addUsage, assertBudget } from "../services/limits.js";
 import { estimateCostUsd } from "./pricing.js";
-import { ProviderError, type EmbeddingProvider, type EmbedTask, type LlmProvider, type Usage } from "./types.js";
+import { AllProvidersFailedError, describeFailure } from "./fallback.js";
+import { ProviderError, type EmbeddingProvider, type EmbedTask, type LlmProvider, type StreamEvent, type Usage } from "./types.js";
 
 /** Who is paying for a call. `subject` keys budgets (the user id). */
 export type CallCtx = { userId: string | null; subject: string; requestId: string; budget: number };
@@ -80,7 +81,18 @@ export class LlmService {
 
   private wrap(e: unknown): Error {
     if (e instanceof AppError) return e;
-    if (e instanceof ProviderError) return e.retryable ? new RetryableError(e.message) : new AppError("UPSTREAM_ERROR", "LLM provider rejected the request");
+    if (e instanceof AllProvidersFailedError) {
+      this.log.error({ attempts: e.attempts }, "llm_all_providers_failed");
+      return e.retryable
+        ? new RetryableError(e.message)
+        : new AppError("UPSTREAM_ERROR", "AI_UNAVAILABLE", { attempts: e.attempts.map(({ provider, model, reason }) => ({ provider, model, reason })) });
+    }
+    if (e instanceof ProviderError) {
+      this.log.error({ status: e.status, detail: e.message.slice(0, 500) }, "llm_provider_failed");
+      return e.retryable
+        ? new RetryableError(e.message)
+        : new AppError("UPSTREAM_ERROR", "AI_UNAVAILABLE", { attempts: [{ provider: this.provider.name, model: this.provider.generationModel, reason: describeFailure(e) }] });
+    }
     if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) return new RetryableError("LLM call timed out");
     return new RetryableError(`LLM call failed: ${(e as Error).message}`);
   }
@@ -122,6 +134,7 @@ export class LlmService {
           AbortSignal.timeout(this.opts.timeoutMs),
         );
         usage = { inputTokens: usage.inputTokens + res.usage.inputTokens, outputTokens: usage.outputTokens + res.usage.outputTokens };
+        const served = (res as { model?: string }).model ?? model;
         let candidate: unknown;
         try {
           candidate = JSON.parse(res.text);
@@ -130,9 +143,9 @@ export class LlmService {
         }
         const parsed = args.schema.safeParse(candidate);
         if (parsed.success) {
-          await this.record({ ctx: args.ctx, purpose: args.purpose, model, usage, latencyMs: performance.now() - t0, cacheHit: false, ok: true });
-          await this.cachePut(key, model, parsed.data);
-          return { data: parsed.data, cached: false, model };
+          await this.record({ ctx: args.ctx, purpose: args.purpose, model: served, usage, latencyMs: performance.now() - t0, cacheHit: false, ok: true });
+          await this.cachePut(key, served, parsed.data);
+          return { data: parsed.data, cached: false, model: served };
         }
         const issues = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
         prompt = `${args.prompt}\n\nYour previous output was invalid (${issues || "not JSON"}). Return only valid JSON matching the schema.`;
@@ -147,14 +160,17 @@ export class LlmService {
 
   /** Streaming text generation. Yields deltas; records usage when the stream ends. */
   async *stream(args: { ctx: CallCtx; purpose: string; system: string; prompt: string; hint?: unknown }): AsyncIterable<string> {
-    const model = this.provider.generationModel;
+    let model = this.provider.generationModel;
     await assertBudget(this.db, args.ctx.subject, args.ctx.budget, estimateTokens(args.system + args.prompt) + 800);
     const t0 = performance.now();
     let firstTokenMs: number | null = null;
     let usage: Usage | undefined;
     let text = "";
     try {
-      for await (const ev of this.provider.stream({ system: args.system, prompt: args.prompt, hint: args.hint }, AbortSignal.timeout(this.opts.timeoutMs))) {
+      for await (const ev of this.provider.stream({ system: args.system, prompt: args.prompt, hint: args.hint }, AbortSignal.timeout(this.opts.timeoutMs)) as AsyncIterable<
+        StreamEvent & { servedBy?: { model: string } }
+      >) {
+        if (ev.servedBy) model = ev.servedBy.model;
         if (ev.delta) {
           firstTokenMs ??= performance.now() - t0;
           text += ev.delta;

@@ -24,7 +24,7 @@ const usageOf = (u?: ChatResponse["usage"]): Usage => ({
 /** OpenAI and Groq share the Chat Completions wire format. */
 export class OpenAICompatProvider implements LlmProvider, EmbeddingProvider {
   constructor(
-    readonly name: "openai" | "groq",
+    readonly name: "openai" | "groq" | "openrouter",
     private readonly apiKey: string,
     private readonly baseUrl: string,
     readonly generationModel: string,

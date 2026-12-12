@@ -78,7 +78,10 @@ export class Worker {
       log.info({ ms: Math.round(performance.now() - t0) }, "job_succeeded");
     } catch (e) {
       const retryable = e instanceof RetryableError || !(e instanceof AppError);
-      const message = e instanceof Error ? e.message : String(e);
+      let message = e instanceof Error ? e.message : String(e);
+      // Keep which providers were tried (and why they failed) so the UI can explain it.
+      const attempts = e instanceof AppError ? (e.details as { attempts?: { provider: string; model: string; reason: string }[] } | undefined)?.attempts : undefined;
+      if (attempts?.length) message = `All AI providers failed: ${attempts.map((a) => `${a.provider}/${a.model} (${a.reason})`).join("; ")}`;
       // Waiting on another job (e.g. JD ingestion): re-check in 1s without using up a retry,
       // but give up after 2 minutes so a stuck dependency can't loop forever.
       if (e instanceof NotReadyError) {
