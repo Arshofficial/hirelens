@@ -34,6 +34,7 @@ if (env.WORKER_ENABLED) {
 }
 
 // Job pool refresh: in-process timer while awake; pg_cron + pg_net hits /internal/pool/tick in production.
+let embedTimer: NodeJS.Timeout | undefined;
 let poolTimer: NodeJS.Timeout | null = null;
 if (env.POOL_ENABLED) {
   const sources = createSources(env);
@@ -56,6 +57,8 @@ if (env.POOL_ENABLED) {
   const tick = () => deps.pool!.tick().catch((e: Error) => log.error({ err: e.message }, "pool_tick_failed"));
   void tick();
   poolTimer = setInterval(tick, env.POOL_TICK_MS);
+  // Embed new postings in small batches between refreshes, so resume ranking covers the pool sooner.
+  embedTimer = setInterval(() => void deps.pool!.embedBatch().catch(() => undefined), env.POOL_EMBED_MS);
   log.info({ sources: sources.map((s) => s.key), everyMs: env.POOL_TICK_MS }, "pool_enabled");
 }
 
@@ -68,6 +71,7 @@ async function shutdown(signal: string) {
   log.info({ signal }, "shutting_down");
   server.close();
   if (poolTimer) clearInterval(poolTimer);
+  if (embedTimer) clearInterval(embedTimer);
   await worker?.stop();
   await db.close();
   process.exit(0);

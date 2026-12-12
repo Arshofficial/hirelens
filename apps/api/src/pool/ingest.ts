@@ -159,8 +159,21 @@ export class PoolIngestor {
   }
 
   /** Embed a few postings per tick so semantic resume→job search improves steadily. */
+  private embedding = false;
+  private embedPauseUntil = 0;
+  private embedFailures = 0;
+
   async embedBatch(): Promise<number> {
-    if (this.opts.embedBatch <= 0) return 0;
+    if (this.opts.embedBatch <= 0 || this.embedding || Date.now() < this.embedPauseUntil) return 0;
+    this.embedding = true;
+    try {
+      return await this.embedOnce();
+    } finally {
+      this.embedding = false;
+    }
+  }
+
+  private async embedOnce(): Promise<number> {
     const rows = await this.deps.db.query<{ id: string; title: string; company: string; location: string; description: string }>(
       "select id, title, company, location, description from public.postings where embedding is null order by posted_at desc nulls last limit $1",
       [this.opts.embedBatch],
@@ -168,7 +181,7 @@ export class PoolIngestor {
     if (!rows.length) return 0;
     try {
       const vectors = await this.deps.llm.embed(
-        rows.map((r) => `${r.title} at ${r.company} (${r.location})\n${r.description.slice(0, 1500)}`),
+        rows.map((r) => `${r.title} at ${r.company} (${r.location})\n${r.description.slice(0, 800)}`),
         "document",
         { userId: null, subject: "system:pool", requestId: "pool", budget: this.opts.budget },
       );
@@ -179,9 +192,14 @@ export class PoolIngestor {
           this.deps.llm.embedder.embeddingModel,
         ]);
       }
+      this.embedFailures = 0;
       return rows.length;
     } catch (e) {
-      this.deps.log.warn({ err: (e as Error).message }, "pool_embed_failed");
+      // Back off (30s, 1m, 2m … up to 10m) so a rate limit or bad key doesn't spin.
+      this.embedFailures++;
+      const waitMs = Math.min(600_000, 30_000 * 2 ** (this.embedFailures - 1));
+      this.embedPauseUntil = Date.now() + waitMs;
+      this.deps.log.warn({ err: (e as Error).message, retryInMs: waitMs }, "pool_embed_failed");
       return 0;
     }
   }

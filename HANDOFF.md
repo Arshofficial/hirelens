@@ -38,7 +38,7 @@ For the job-application agent that takes this repo from tested to live. Every st
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` | no | free key at developer.adzuna.com; `in` for India |
 | `GREENHOUSE_BOARDS`, `LEVER_COMPANIES`, `ASHBY_ORGS` | no | comma lists of board slugs; check each one loads first |
 | `CRON_SECRET` | yes | 32+ random chars; Render generates it from the blueprint |
-| `POOL_ENABLED`, `POOL_TICK_MS`, `POOL_EMBED_BATCH`, `POOL_MAX_AGE_DAYS`, `POOL_MAX_ROWS`, `POOL_DAILY_TOKEN_BUDGET` | no | pool tuning |
+| `POOL_ENABLED`, `POOL_TICK_MS`, `POOL_EMBED_BATCH` (20), `POOL_EMBED_MS` (15s), `POOL_MAX_AGE_DAYS`, `POOL_MAX_ROWS`, `POOL_DAILY_TOKEN_BUDGET` | no | pool tuning |
 | `LOG_LEVEL`, `PORT`, `DB_POOL_MAX` | no | Render sets `PORT` |
 
 **Web — Render static site `hirelens-web`** (baked in at build time)
