@@ -47,7 +47,7 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
 | Web | Next.js 15 App Router, TypeScript strict, Tailwind v4, shadcn/ui, static export |
 | API + worker | Node 22, Hono, Zod, pino JSON logs — one free Render service |
 | Data | Supabase Postgres + pgvector (HNSW, cosine), Storage, Auth, pg_cron |
-| LLM | Gemini `gemini-2.5-flash` (generation), `gemini-embedding-001` @ 768 dims (embeddings) |
+| LLM | Gemini `gemini-3.5-flash` (generation; 2.5 models are closed to new API keys), `gemini-embedding-001` @ 768 dims (embeddings) |
 | Tests | Vitest (unit + integration on embedded PGlite+pgvector), Playwright smoke, eval harness |
 
 ## Job pool
@@ -66,7 +66,7 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
 
 **Structured output.** Match and tailoring calls use the provider's JSON-schema mode, then Zod-validate. Invalid output gets one repair retry with the validation errors; a second failure is a retryable job error. (`apps/api/src/llm/service.ts`)
 
-**Provider fallback.** Generation goes through a chain: primary model first (Gemini 2.5 Flash), then backups (Gemini Flash-Lite, Groq, OpenRouter, OpenAI, whichever have keys). A bad key, missing model, quota hit or outage moves the call to the next provider. Streams fall back only before the first token. Every attempt is logged with the model that actually served it. Embeddings never fall back, because vectors from different models can't be compared. Local diagnostics: `GET /health/llm`.
+**Provider fallback.** Generation goes through a chain: primary model first (Gemini 3.5 Flash), then backups (Gemini 3.5 Flash-Lite, Groq, OpenRouter, OpenAI, whichever have keys). A bad key, missing model, quota hit or outage moves the call to the next provider. Streams fall back only before the first token. Every attempt is logged with the model that actually served it. Embeddings never fall back, because vectors from different models can't be compared. Local diagnostics: `GET /health/llm`.
 
 **Grounding and citations.** Chunks are labelled `R1…`/`J1…` in the prompt. Every evidence quote is checked to appear *verbatim* (after normalisation) in the cited **resume** chunk; invalid quotes are dropped, and a "met" requirement left without evidence is downgraded to "partial". The report shows `valid/total` citations. (`services/grounding.ts`)
 

@@ -81,7 +81,14 @@ export function createApp(deps: Deps) {
         results.push({ provider: p.name, model: p.generationModel, ok: false, reason: describeFailure(e), detail: (e as Error).message.slice(0, 300) });
       }
     }
-    return c.json({ results });
+    let embedding: Record<string, unknown>;
+    try {
+      const { vectors } = await deps.llm.embedder.embed(["health check"], "query", AbortSignal.timeout(20_000));
+      embedding = { provider: deps.llm.embedder.name, model: deps.llm.embedder.embeddingModel, ok: true, dim: vectors[0]?.length };
+    } catch (e) {
+      embedding = { provider: deps.llm.embedder.name, model: deps.llm.embedder.embeddingModel, ok: false, reason: describeFailure(e), detail: (e as Error).message.slice(0, 300) };
+    }
+    return c.json({ results, embedding });
   });
 
   // ---- cron entry point: Supabase pg_cron + pg_net POSTs here every 2 minutes ----

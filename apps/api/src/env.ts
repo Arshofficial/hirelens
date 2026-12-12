@@ -26,7 +26,7 @@ const EnvSchema = z.object({
   // LLM provider adapter
   LLM_PROVIDER: z.enum(["gemini", "openai", "groq", "openrouter", "mock"]).default("gemini"),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_GENERATION_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_GENERATION_MODEL: z.string().default("gemini-3.5-flash"),
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-001"),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.url().default("https://api.openai.com/v1"),
@@ -35,9 +35,9 @@ const EnvSchema = z.object({
   GROQ_API_KEY: z.string().optional(),
   GROQ_GENERATION_MODEL: z.string().default("llama-3.3-70b-versatile"),
   // Fallback chain for generation, tried in order when a call fails. "auto" = every provider with a key
-  // (Gemini Flash-Lite, Groq, OpenRouter, OpenAI). Or an explicit list: "gemini:gemini-2.5-flash-lite,groq".
+  // (Gemini Flash-Lite, Groq, OpenRouter, OpenAI). Or an explicit list: "gemini:gemini-3.5-flash-lite,groq".
   LLM_FALLBACKS: z.string().default("auto"),
-  GEMINI_FALLBACK_MODEL: z.string().default("gemini-2.5-flash-lite"),
+  GEMINI_FALLBACK_MODEL: z.string().default("gemini-3.5-flash-lite"),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default("meta-llama/llama-3.3-70b-instruct:free"),
   // Groq has no embeddings endpoint: embeddings fall back to EMBEDDING_PROVIDER.

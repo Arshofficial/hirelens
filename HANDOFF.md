@@ -24,7 +24,7 @@ For the job-application agent that takes this repo from tested to live. Every st
 | `ADMIN_EMAILS` | no | comma-separated, unlocks global metrics |
 | `LLM_PROVIDER` | yes | `gemini` |
 | `GEMINI_API_KEY` | yes | Google AI Studio, free tier |
-| `GEMINI_GENERATION_MODEL` | no | default `gemini-2.5-flash` |
+| `GEMINI_GENERATION_MODEL` | no | default `gemini-3.5-flash` |
 | `GEMINI_EMBEDDING_MODEL` | no | default `gemini-embedding-001` |
 | `EMBEDDING_DIM` | no | default `768`; must match `vector(768)` in the migration |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_GENERATION_MODEL`, `OPENAI_EMBEDDING_MODEL` | no | only if `LLM_PROVIDER=openai` |
