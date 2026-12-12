@@ -25,6 +25,8 @@ export default defineConfig({
         LOG_LEVEL: "warn",
         PORT: "8787",
         WEB_ORIGINS: "http://localhost:3000",
+        JOB_SOURCES: "sample",
+        POOL_TICK_MS: "15000",
       },
       url: "http://localhost:8787/health",
       timeout: 120_000,

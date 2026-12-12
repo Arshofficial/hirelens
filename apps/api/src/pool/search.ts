@@ -60,12 +60,19 @@ export async function searchPostings(q: Queryable, args: { q?: string; remote?: 
   // OR the terms so "react bengaluru" still finds React jobs elsewhere, ranked lower.
   const tsq = text ? text.split(" ").filter((w) => w.length > 1).map((w) => w.replace(/'/g, "")).join(" or ") : "";
   // Filter params first ($1 remote, $2 query) so the count query can reuse them.
+  const all = text ? text.split(" ").filter((w) => w.length > 1).join(" ") : "";
   const filters: unknown[] = [remote ?? null, tsq || null];
   const where = "($1::boolean is null or remote = $1) and ($2::text is null or search @@ websearch_to_tsquery('english', $2))";
+  // Rank: postings matching ALL terms first, then relevance (title > company/tags/location > body), decayed by age.
   const order = tsq
-    ? "ts_rank(search, websearch_to_tsquery('english', $2)) / (1 + extract(epoch from now() - coalesce(posted_at, fetched_at)) / 2592000.0) desc"
+    ? `(case when search @@ plainto_tsquery('english', $5) then 1 else 0 end) desc,
+       (ts_rank(search, websearch_to_tsquery('english', $2)) + case when to_tsvector('english', title) @@ websearch_to_tsquery('english', $2) then 0.5 else 0 end)
+         / (1 + extract(epoch from now() - coalesce(posted_at, fetched_at)) / 2592000.0) desc`
     : "posted_at desc nulls last";
-  const rows = await q.query<Row>(`select ${COLS} from public.postings where ${where} order by ${order} limit $3 offset $4`, [...filters, args.limit, args.offset ?? 0]);
+  const rows = await q.query<Row>(
+    `select ${COLS} from public.postings where ${where} order by ${order} limit $3 offset $4`,
+    tsq ? [...filters, args.limit, args.offset ?? 0, all] : [...filters, args.limit, args.offset ?? 0],
+  );
   const [{ n } = { n: 0 }] = await q.query<{ n: number }>(`select count(*)::int as n from public.postings where ${where}`, filters);
   return { postings: rows.map(toPostingDto), total: Number(n), query: text || "latest" };
 }

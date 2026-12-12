@@ -40,7 +40,7 @@ function highlight(text: string, quote?: string) {
   return (
     <>
       {text.slice(0, i)}
-      <mark className="bg-yellow-200 text-foreground">{text.slice(i, end)}</mark>
+      <mark className="bg-violet-500/40 text-foreground">{text.slice(i, end)}</mark>
       {text.slice(end)}
     </>
   );

@@ -8,6 +8,7 @@ import { ApiStatus } from "./api-status";
 import { Button } from "./ui/button";
 
 const NAV = [
+  { href: "/", label: "Chat" },
   { href: "/dashboard/", label: "Documents" },
   { href: "/chat/", label: "Chat" },
   { href: "/tracker/", label: "Tracker" },

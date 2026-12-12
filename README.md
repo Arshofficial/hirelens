@@ -1,6 +1,6 @@
 # HireLens
 
-**A job-match copilot that shows its receipts.** Upload a resume and job descriptions; HireLens scores the fit, cites the exact resume lines behind every claim, suggests resume bullets it can prove from your own words, and lets you chat with your documents — run like a production LLM system: background queue, cache, rate limits, token budgets, cost tracking, evals in CI.
+**A job-match copilot that shows its receipts.** One chat window over a live pool of public job postings (refreshed every 2 minutes) — search by keywords or Job ID, attach a resume, and open any job in a modal to score the match. Upload a resume and job descriptions; HireLens scores the fit, cites the exact resume lines behind every claim, suggests resume bullets it can prove from your own words, and lets you chat with your documents — run like a production LLM system: background queue, cache, rate limits, token budgets, cost tracking, evals in CI.
 
 - **Live app:** _add after first deploy_ — `https://hirelens-web.onrender.com`
 - **API:** _add after first deploy_ — `https://hirelens-api.onrender.com/health`
@@ -14,13 +14,15 @@ Candidates and recruiters paste resumes into chatbots and get confident scores w
 
 ## Screenshots
 
-| Match report with verified citations + grounded bullets | Chat with inline sources |
+| Chat-first home (ambient light, live pool) | Job search + RAG answers in one chat |
 |---|---|
-| ![Report](docs/screenshots/report.png) | ![Chat](docs/screenshots/chat.png) |
-| **Documents & background ingestion** | **LLM ops metrics** |
-| ![Documents](docs/screenshots/documents.png) | ![Metrics](docs/screenshots/metrics.png) |
+| ![Home](docs/screenshots/home.png) | ![Chat](docs/screenshots/chat.png) |
+| **Posting modal: Job ID, details, match** | **Match report modal: citations + grounded bullets** |
+| ![Posting](docs/screenshots/posting.png) | ![Report](docs/screenshots/report.png) |
+| **Job pool browser + refresh status** | **LLM ops metrics** |
+| ![Pool](docs/screenshots/pool.png) | ![Metrics](docs/screenshots/metrics.png) |
 
-_Current screenshots are from a local run with the offline `mock` provider (`mock-heuristic-v1` shows in the report header). Replace with live Gemini screenshots after deploy: `node apps/web/e2e/screenshots.mjs`._
+_Current screenshots come from a local run with the offline `mock` provider and the `sample` job source, so every posting is labelled Test. Replace them with live screenshots after deploy: `node apps/web/e2e/screenshots.mjs`._
 
 ## Architecture
 
@@ -47,6 +49,18 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
 | Data | Supabase Postgres + pgvector (HNSW, cosine), Storage, Auth, pg_cron |
 | LLM | Gemini `gemini-2.5-flash` (generation), `gemini-embedding-001` @ 768 dims (embeddings) |
 | Tests | Vitest (unit + integration on embedded PGlite+pgvector), Playwright smoke, eval harness |
+
+## Job pool
+
+- **Sources: public job APIs only.** No scraping of sites whose terms forbid it. Arbeitnow and Remotive need no key. Adzuna has a free key and is the best India-wide source. Greenhouse, Lever and Ashby boards cover the companies you list. `sample` is offline Test data. Each source is an adapter in `apps/api/src/pool/sources.ts` with its own minimum call interval.
+- **Refresh every 2 minutes.** Each tick takes a DB lease, so only one instance ingests at a time, and picks the source that is due and least recently run. It fetches that source's **newest** page. **If nothing new came back, it backfills**: it fetches the next older page of a paginated source and advances a per-source cursor until the source runs out of pages. Every tick is logged in `ingest_runs`.
+- **Trigger.** In production, Supabase `pg_cron` and `pg_net` POST `/internal/pool/tick` every 2 minutes with a shared secret, which also keeps the free Render API awake. Locally, an in-process timer runs the same tick.
+- **Search.**
+  - **Job ID** (`HL-XXXXXXX`, stable per posting): exact lookup.
+  - **Keywords:** Postgres full-text search, weighted title > company/tags/location > body, all-terms matches first, decayed by age, with city aliases (Bangalore → Bengaluru).
+  - **"Jobs that match my resume":** pgvector cosine search between the resume and posting embeddings. A few postings are embedded per tick to stay within the free quota.
+- **Chat router.** A deterministic intent router (`pool/assistant.ts`) decides between job search, Job ID, resume ranking and questions about your documents. Routing is free and instant; the LLM runs only for document Q&A and match reports.
+- **Hygiene.** Postings are upserted on `(source, external_id)`. Postings older than 45 days are pruned, as are rows beyond 20k, except postings you've matched against.
 
 ## LLM in production
 
@@ -78,7 +92,7 @@ _No live numbers yet._ After deploy, copy them from the metrics page and the eva
 
 ## Local setup
 
-Fastest: `npm run local` → http://localhost:3000 (installs, seeds demo, starts API + web; mock LLM, no keys).
+Fastest: `npm run local` → http://localhost:3000 (installs, seeds demo, starts API + web; mock LLM, offline sample job pool, no keys). Real job sources: `JOB_SOURCES=sample,arbeitnow,remotive npm run local`.
 
 Step by step:
 

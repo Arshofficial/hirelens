@@ -35,6 +35,22 @@ services:
         sync: false
       - key: ADMIN_EMAILS
         sync: false
+      - key: JOB_SOURCES
+        value: arbeitnow,remotive,adzuna
+      - key: ADZUNA_COUNTRY
+        value: in
+      - key: ADZUNA_APP_ID
+        sync: false
+      - key: ADZUNA_APP_KEY
+        sync: false
+      - key: GREENHOUSE_BOARDS
+        sync: false
+      - key: LEVER_COMPANIES
+        sync: false
+      - key: ASHBY_ORGS
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true
 
   - type: web
     name: hirelens-web

@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Loader2, Sparkles } from "lucide-react";
+import type { JobDto, PostingDetailDto } from "@hirelens/shared";
+import { ErrorState, LoadingState } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ApiError, api } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/use-api";
+import { ago } from "./job-card";
+
+export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: string; resumeId: string | null; onReport: (reportId: string) => void; onNeedResume: () => void }) {
+  const { auth } = useSession();
+  const { data, error, loading, reload } = useApi<{ posting: PostingDetailDto }>(`/v1/postings/${id}`);
+  const [job, setJob] = useState<JobDto | null>(null);
+  const [matchError, setMatchError] = useState<ApiError | null>(null);
+  const [copied, setCopied] = useState(false);
+  const fired = useRef(false);
+
+  useEffect(() => {
+    if (!job) return;
+    if (job.status === "succeeded" && job.result?.reportId && !fired.current) {
+      fired.current = true;
+      onReport(String(job.result.reportId));
+      return;
+    }
+    if (job.status !== "queued" && job.status !== "running") return;
+    const t = setTimeout(() => api<{ job: JobDto }>(auth, `/v1/jobs/${job.id}`).then((r) => setJob(r.job)).catch(setMatchError), 1200);
+    return () => clearTimeout(t);
+  }, [job, auth, onReport]);
+
+  if (loading && !data) return <LoadingState label="Loading posting…" rows={4} />;
+  if (error) return <ErrorState error={error} onRetry={reload} />;
+  if (!data) return null;
+  const p = data.posting;
+  const running = job && (job.status === "queued" || job.status === "running");
+
+  return (
+    <article className="space-y-5">
+      <header className="space-y-2">
+        <h3 className="text-2xl font-semibold tracking-tight">{p.title}</h3>
+        <p className="text-muted-foreground">
+          {p.company} · {p.location || "Location not listed"} {p.remote && "· Remote"} · posted {ago(p.postedAt)}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            className="flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-xs hover:bg-accent"
+            onClick={() => navigator.clipboard?.writeText(p.jobCode).then(() => setCopied(true))}
+            aria-label={`Copy Job ID ${p.jobCode}`}
+          >
+            {copied ? <Check className="size-3" aria-hidden="true" /> : <Copy className="size-3" aria-hidden="true" />} {p.jobCode}
+          </button>
+          {p.tags.slice(0, 6).map((t) => (
+            <Badge key={t} variant="outline">
+              {t}
+            </Badge>
+          ))}
+          <span className="text-xs text-muted-foreground">via {p.source}</span>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          className="bg-gradient-to-r from-violet-500 to-cyan-500 text-white hover:opacity-90"
+          disabled={Boolean(running)}
+          onClick={() => {
+            if (!resumeId) return onNeedResume();
+            setMatchError(null);
+            fired.current = false;
+            api<{ job: JobDto }>(auth, `/v1/postings/${p.id}/match`, { body: { resumeId } })
+              .then((r) => setJob(r.job))
+              .catch((e: ApiError) => setMatchError(e));
+          }}
+        >
+          {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+          {running ? "Scoring against your resume…" : "Match with my resume"}
+        </Button>
+        <Button variant="outline" asChild>
+          <a href={p.url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink aria-hidden="true" /> Original posting
+          </a>
+        </Button>
+      </div>
+      <div aria-live="polite">
+        {matchError && <ErrorState error={matchError.code === "DEMO_READ_ONLY" ? new Error("Sign in to run matches against your own resume.") : matchError} />}
+        {(job?.status === "failed" || job?.status === "dead") && <ErrorState error={new Error(job.lastError ?? "Match failed")} />}
+      </div>
+
+      <section aria-label="Job description" className="whitespace-pre-wrap rounded-xl border bg-background/50 p-4 text-sm leading-relaxed text-zinc-200">
+        {p.description || "No description provided by the source."}
+      </section>
+    </article>
+  );
+}

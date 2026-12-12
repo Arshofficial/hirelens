@@ -2,28 +2,30 @@
 
 /* shadcn/ui tokens (zinc). All foreground/background pairs meet WCAG AA contrast. */
 :root {
-  --background: #ffffff;
-  --foreground: #09090b;
-  --card: #ffffff;
-  --card-foreground: #09090b;
-  --primary: #18181b;
-  --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #52525b;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
-  --destructive: #b91c1c;
-  --destructive-foreground: #ffffff;
-  --success: #166534;
-  --success-foreground: #ffffff;
-  --warning: #a16207;
-  --warning-foreground: #ffffff;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #2563eb;
-  --radius: 0.5rem;
+  /* Dark-first palette. Every text/background pair below meets WCAG AA (>= 4.5:1). */
+  --background: #050507;
+  --foreground: #f4f4f6;
+  --card: #0f0f14;
+  --card-foreground: #f4f4f6;
+  --primary: #f4f4f6;
+  --primary-foreground: #0a0a0d;
+  --secondary: #1b1b22;
+  --secondary-foreground: #ececf1;
+  --muted: #17171d;
+  --muted-foreground: #a1a1ad;
+  --accent: #23232c;
+  --accent-foreground: #f4f4f6;
+  --destructive: #f87171;
+  --destructive-foreground: #1a0505;
+  --success: #4ade80;
+  --success-foreground: #04140a;
+  --warning: #fbbf24;
+  --warning-foreground: #1a1203;
+  --border: #26262f;
+  --input: #2e2e38;
+  --ring: #a78bfa;
+  --radius: 0.75rem;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -59,3 +61,57 @@
 
 .skip-link { position: absolute; left: -9999px; }
 .skip-link:focus { left: 1rem; top: 1rem; z-index: 50; background: var(--background); padding: 0.5rem 1rem; border-radius: var(--radius); }
+
+/* ---------- Ambient light: vibrant, colour-shifting glow living at the screen edges ---------- */
+@property --hl-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+.hl-ambient {
+  position: fixed;
+  inset: -20vmax;
+  pointer-events: none;
+  z-index: 0;
+  background: conic-gradient(from var(--hl-angle), #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  filter: blur(90px) saturate(140%);
+  opacity: 0.55;
+  /* keep the light at the edges, the centre stays black and readable */
+  -webkit-mask: radial-gradient(closest-side, transparent 62%, #000 100%);
+          mask: radial-gradient(closest-side, transparent 62%, #000 100%);
+  animation: hl-spin 18s linear infinite, hl-hue 11s ease-in-out infinite alternate;
+}
+.hl-ambient.is-busy { opacity: 0.8; animation-duration: 6s, 4s; }
+
+/* Animated gradient rim for focal components (composer, modals) */
+.hl-rim { position: relative; isolation: isolate; }
+.hl-rim::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--hl-angle), #7c3aed, #06b6d4, #10b981, #f59e0b, #db2777, #7c3aed);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  animation: hl-spin 6s linear infinite;
+  z-index: -1;
+}
+.hl-rim::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--hl-angle), #7c3aed, #06b6d4, #10b981, #f59e0b, #db2777, #7c3aed);
+  filter: blur(18px);
+  opacity: 0.35;
+  animation: hl-spin 6s linear infinite;
+  z-index: -2;
+}
+
+@keyframes hl-spin { to { --hl-angle: 360deg; } }
+@keyframes hl-hue { from { filter: blur(90px) saturate(140%) hue-rotate(0deg); } to { filter: blur(90px) saturate(160%) hue-rotate(70deg); } }
+@keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.hl-rise { animation: hl-rise 260ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-ambient, .hl-rim::before, .hl-rim::after, .hl-rise { animation: none !important; }
+}

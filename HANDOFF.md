@@ -33,6 +33,11 @@ For the job-application agent that takes this repo from tested to live. Every st
 | `CACHE_TTL_HOURS`, `RATE_LIMIT_PER_MINUTE`, `LLM_RATE_LIMIT_PER_MINUTE`, `DAILY_TOKEN_BUDGET`, `DEMO_DAILY_TOKEN_BUDGET`, `MAX_UPLOAD_BYTES` | no | guardrails (defaults in `.env.example`) |
 | `WORKER_ENABLED`, `WORKER_POLL_MS`, `JOB_MAX_ATTEMPTS`, `JOB_BACKOFF_BASE_MS` | no | queue tuning |
 | `DEMO_USER_ID` | no | fixed UUID for the demo account |
+| `JOB_SOURCES` | yes | e.g. `arbeitnow,remotive,adzuna` (+ `greenhouse,lever,ashby` with lists below) |
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` | no | free key at developer.adzuna.com; `in` for India |
+| `GREENHOUSE_BOARDS`, `LEVER_COMPANIES`, `ASHBY_ORGS` | no | comma lists of board slugs; check each one loads first |
+| `CRON_SECRET` | yes | 32+ random chars; Render generates it from the blueprint |
+| `POOL_ENABLED`, `POOL_TICK_MS`, `POOL_EMBED_BATCH`, `POOL_MAX_AGE_DAYS`, `POOL_MAX_ROWS`, `POOL_DAILY_TOKEN_BUDGET` | no | pool tuning |
 | `LOG_LEVEL`, `PORT`, `DB_POOL_MAX` | no | Render sets `PORT` |
 
 **Web — Render static site `hirelens-web`** (baked in at build time)
@@ -63,6 +68,23 @@ For the job-application agent that takes this repo from tested to live. Every st
    - Google: create an OAuth client in Google Cloud Console (free). Set its authorised redirect URI to `https://<ref>.supabase.co/auth/v1/callback`, then paste the client ID and secret into Supabase.
 6. **Authentication → URL Configuration:** set Site URL to `https://hirelens-web.onrender.com` and add the redirect URL `https://hirelens-web.onrender.com/auth/callback/`.
 7. Run the migrations (below). The `uploads` storage bucket is created by the migration, or by the API on first boot.
+
+### Job pool refresh every 2 minutes (pg_cron + pg_net)
+
+1. **Database → Extensions:** enable `pg_net` as well.
+2. In the SQL editor, run the following, replacing the URL and the secret (use the same value as `CRON_SECRET` on Render):
+
+```sql
+select cron.schedule('hirelens-pool-tick', '*/2 * * * *', $$
+  select net.http_post(
+    url := 'https://hirelens-api.onrender.com/internal/pool/tick',
+    headers := jsonb_build_object('x-cron-secret', '<CRON_SECRET>', 'content-type', 'application/json'),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 60000);
+$$);
+```
+
+This keeps the free API awake 24/7: about 744 h/month of Render's 750 free instance hours. Don't run a second always-on free service in the same Render workspace. To stop the refresh, run `select cron.unschedule('hirelens-pool-tick');`.
 
 ## Render setup (free plan)
 
@@ -105,6 +127,10 @@ Results go to `evals/results/latest.json` and the CI job summary. With `EVAL_DAT
 
 ## Known issues
 
+- **Job sources haven't been tested against the live APIs.** The build environment had no network access to them. The adapters are unit-tested against each API's documented response shape. After deploy, open Job pool → "Sources and refresh status" and fix any source that shows an error.
+- **Arbeitnow is mostly Europe and Remotive is remote-only.** For India coverage, add an Adzuna key (`ADZUNA_COUNTRY=in`) and Greenhouse/Lever/Ashby boards of India-hiring companies.
+- **Remotive asks for only a few requests a day and a link back.** The adapter waits 6 h between calls, and each posting modal links to the original posting.
+
 - **Cold starts.** The free Render API sleeps after 15 min idle, and the first request takes ~30–60 s. The UI shows a warming banner. Jobs queued while it sleeps run on wake.
 - **Supabase free projects pause after ~7 days of no activity.** `.github/workflows/keepalive.yml` pings `/health/ready` (which hits the DB) every 3 days. Set the `API_URL` repo variable to enable it.
 - **Gemini free tier.** Requests per minute and per day are limited. A 429 is retried with backoff, and a dead job shows in the UI and metrics. Google may use free-tier inputs to improve its products, so warn users not to upload sensitive resumes, or switch to a paid key or another provider later.
@@ -126,6 +152,8 @@ Results go to `evals/results/latest.json` and the CI job summary. With `EVAL_DAT
 - [ ] Second account cannot see the first account's documents (RLS)
 - [ ] `GEMINI_API_KEY` and `EVAL_DATABASE_URL` added as GitHub secrets; one eval run stored; metrics page shows it
 - [ ] `API_URL` repo variable set (keep-alive)
+- [ ] `pg_net` enabled and the `hirelens-pool-tick` cron scheduled; Job pool modal shows new `ingest_runs` every ~2 min
+- [ ] Adzuna key added (India coverage); every source shows no error in the Job pool modal
 - [ ] README: live links filled in, screenshots replaced with live ones
 - [ ] `docs/RESUME_BULLETS.md` filled **only** with numbers read from the metrics page and the eval run
 - [ ] Walkthrough video recorded from `docs/WALKTHROUGH_SCRIPT.md`

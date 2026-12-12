@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 function makePdf(lines: string[]): Buffer {
   const esc = (s: string) => s.replace(/[\\()]/g, (m) => `\\${m}`);
@@ -22,67 +22,66 @@ function makePdf(lines: string[]): Buffer {
   return Buffer.from(out, "latin1");
 }
 
-test("demo mode: report with citations, grounded bullets, chat, tracker", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: /try the demo/i }).click();
-  await expect(page.getByText(/demo mode/i)).toBeVisible();
-  await expect(page.getByRole("cell", { name: /Test Resume – Demo Candidate/ })).toBeVisible();
-
-  await page.getByRole("link", { name: /Test JD – Frontend Engineer/ }).click();
-  await expect(page.getByRole("figure", { name: /match score/i })).toBeVisible();
-  await expect(page.getByText(/evidence quotes verified/)).toBeVisible();
-
-  await page.getByRole("button", { name: /suggest bullets/i }).click();
-  await expect(page.getByLabel("Grounded").first()).toBeVisible();
-
-  await page.getByRole("link", { name: "Chat" }).click();
-  await page.getByLabel("Your question").fill("Which cloud have I deployed services to?");
+async function ask(page: Page, text: string) {
+  await page.getByLabel("Message HireLens").fill(text);
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByTestId("answer")).toContainText(/Azure/);
-  await page.getByTestId("answer").getByRole("button", { name: /Source S\d/ }).first().click();
-  await expect(page.getByRole("note").first()).toBeVisible();
+}
 
-  await page.getByRole("link", { name: "Tracker" }).click();
-  await expect(page.getByRole("cell", { name: /Test Company – Demo Co/ }).first()).toBeVisible();
+test("demo: search the pool by keywords and Job ID, open a posting, ask about the resume", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /which job are we chasing/i })).toBeVisible();
+  await page.getByRole("button", { name: "React developer jobs in Bengaluru" }).click();
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  await ask(page, "React developer jobs in Bengaluru");
+  const card = page.getByRole("button", { name: /Senior React Engineer.*Job ID/ }).first();
+  await expect(card).toBeVisible();
+  const code = (await card.getAttribute("aria-label"))!.match(/HL-[A-Z0-9]{7}/)![0];
+
+  await ask(page, code);
+  await expect(page.getByRole("region", { name: `Job ${code}` })).toBeVisible();
+  await page.getByRole("region", { name: `Job ${code}` }).getByRole("button").first().click();
+  const dialog = page.getByRole("dialog", { name: "Job posting" });
+  await expect(dialog.getByText(code)).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Job description" })).toContainText("Requirements");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await ask(page, "Which cloud have I deployed services to?");
+  await expect(page.getByTestId("answer").last()).toContainText(/Azure/);
+  await page.getByRole("button", { name: "Tracker" }).click();
+  await expect(page.getByRole("dialog", { name: "Application tracker" }).getByRole("cell", { name: /Test Company – Demo Co/ }).first()).toBeVisible();
 });
 
-test("signed in: upload resume → add JD → match → tailor → track", async ({ page }) => {
+test("signed in: attach resume → jobs for my resume → match posting → report → tailor → track", async ({ page }) => {
   await page.goto("/login/");
   await page.getByLabel("Email").fill("test.user@example.com");
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
-  await expect(page.getByRole("heading", { name: "Documents", exact: true })).toBeVisible();
+  await page.goto("/");
 
-  await page.getByLabel("Title").first().fill("Test Resume – E2E Candidate");
-  await page.getByLabel("File").setInputFiles({
-    name: "resume.pdf",
+  await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({
+    name: "Test Resume - E2E.pdf",
     mimeType: "application/pdf",
     buffer: makePdf([
       "Test Resume - E2E Candidate",
       "- Built React and TypeScript dashboards for recruiters.",
-      "- Developed Node.js REST APIs with PostgreSQL.",
-      "- Deployed services on Azure with GitHub Actions CI.",
+      "- Developed Node.js REST APIs with Express and PostgreSQL.",
+      "- Deployed services on Azure with GitHub Actions CI and Docker.",
     ]),
   });
-  await page.getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
 
-  await page.getByLabel("Title", { exact: true }).nth(1).fill("Test JD – E2E Frontend Role");
-  await page.getByLabel("Job description", { exact: true }).fill(
-    "Requirements\n- 3+ years with React and TypeScript\n- Node.js APIs with PostgreSQL\n- CI/CD with GitHub Actions\nNice to have\n- GraphQL",
-  );
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await ask(page, "jobs that match my resume");
+  await expect(page.getByRole("region", { name: "Closest to your resume" })).toBeVisible({ timeout: 20_000 });
+  await ask(page, "full-stack node developer jobs");
+  await page.getByRole("button", { name: /Full-Stack Developer.*Job ID/ }).first().click();
+  const posting = page.getByRole("dialog", { name: "Job posting" });
+  await posting.getByRole("button", { name: /match with my resume/i }).click();
 
-  await expect(page.getByText("Ready")).toHaveCount(2, { timeout: 30_000 });
-  await page.getByRole("button", { name: /analyse match/i }).click();
-  await expect(page).toHaveURL(/\/report\/\?id=/, { timeout: 30_000 });
-  await expect(page.getByRole("figure", { name: /match score/i })).toBeVisible();
-
-  await page.getByRole("button", { name: /suggest bullets/i }).click();
-  await expect(page.getByLabel("Grounded").first()).toBeVisible();
-
-  await page.getByLabel("Company").fill("Test Company – E2E");
-  await page.getByRole("button", { name: /add to tracker/i }).click();
-  await page.getByRole("link", { name: /open tracker/i }).click();
-  await page.getByLabel(/Status for Test Company – E2E/).selectOption("applied");
-  await page.reload();
-  await expect(page.getByLabel(/Status for Test Company – E2E/)).toHaveValue("applied");
+  const report = page.getByRole("dialog", { name: "Match report" });
+  await expect(report.getByRole("figure", { name: /match score/i })).toBeVisible({ timeout: 30_000 });
+  await report.getByRole("button", { name: /suggest bullets/i }).click();
+  await expect(report.getByLabel("Grounded").first()).toBeVisible();
+  await report.getByLabel("Company").fill("Test Company – E2E");
+  await report.getByRole("button", { name: /add to tracker/i }).click();
+  await report.getByRole("button", { name: /open tracker/i }).click();
+  await expect(page.getByRole("dialog", { name: "Application tracker" }).getByRole("cell", { name: "Test Company – E2E", exact: true })).toBeVisible();
 });
