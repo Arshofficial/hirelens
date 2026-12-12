@@ -18,9 +18,12 @@ export function JobCard({ p, onOpen }: { p: PostingDto; onOpen: () => void }) {
     >
       <span className="flex items-start justify-between gap-2">
         <span className="font-medium leading-snug">{p.title}</span>
-        {p.similarity !== undefined && (
-          <span className="shrink-0 rounded-full bg-violet-500/20 px-2 py-0.5 text-xs text-violet-200" title="Semantic similarity to your resume (not the match score)">
-            {Math.round(p.similarity * 100)}% similar
+        {p.fit !== undefined && (
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${p.fit >= 60 ? "bg-emerald-500/20 text-emerald-200" : p.fit >= 35 ? "bg-amber-500/20 text-amber-200" : "bg-white/10 text-zinc-300"}`}
+            title="Resume fit for ranking (skill overlap + semantic similarity). Run Match for the scored report."
+          >
+            {p.fit}% fit
           </span>
         )}
       </span>
@@ -38,6 +41,9 @@ export function JobCard({ p, onOpen }: { p: PostingDto; onOpen: () => void }) {
         <span>{ago(p.postedAt)}</span>
         <span className="font-mono text-[11px] text-zinc-400">{p.jobCode}</span>
       </span>
+      {p.matchedSkills && p.matchedSkills.length > 0 && (
+        <span className="text-xs text-emerald-300/90">Matches your {p.matchedSkills.slice(0, 4).join(", ")}</span>
+      )}
     </button>
   );
 }

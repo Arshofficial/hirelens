@@ -288,7 +288,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: "Closest to your resume", postings, total: postings.length, query: "resume" }) });
             await say(
               postings.length
-                ? "Ranked by semantic similarity to your resume. Open a job and run “Match” for a scored, cited report."
+                ? "Ranked by how many of your resume's skills each job asks for, plus semantic similarity. Open a job and run “Match” for a scored, cited report."
                 : "No postings have embeddings yet — the pool embeds a batch every refresh. Try a keyword search meanwhile.",
             );
           }

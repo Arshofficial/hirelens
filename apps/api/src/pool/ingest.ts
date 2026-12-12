@@ -2,6 +2,7 @@ import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
 import { sha256 } from "../lib/text.js";
 import { poolEvents, type PoolChange } from "./events.js";
+import { enqueue } from "../services/queue.js";
 import type { JobSource, RawPosting } from "./sources.js";
 
 const LOCK = "__lock__";
@@ -172,13 +173,38 @@ export class PoolIngestor {
         { userId: null, subject: "system:pool", requestId: "pool", budget: this.opts.budget },
       );
       for (let i = 0; i < rows.length; i++) {
-        await this.deps.db.query("update public.postings set embedding = $2::vector where id = $1", [rows[i]!.id, toVector(vectors[i]!)]);
+        await this.deps.db.query("update public.postings set embedding = $2::vector, embedding_model = $3 where id = $1", [
+          rows[i]!.id,
+          toVector(vectors[i]!),
+          this.deps.llm.embedder.embeddingModel,
+        ]);
       }
       return rows.length;
     } catch (e) {
       this.deps.log.warn({ err: (e as Error).message }, "pool_embed_failed");
       return 0;
     }
+  }
+
+  /**
+   * After an embedding-model change: drop posting vectors from the old model (re-embedded in batches)
+   * and queue re-ingestion of users' documents whose chunks used the old model.
+   */
+  async reconcileEmbeddings(): Promise<{ postings: number; documents: number }> {
+    const model = this.deps.llm.embedder.embeddingModel;
+    const p = await this.deps.db.query(
+      "update public.postings set embedding = null, embedding_model = null where embedding is not null and embedding_model is distinct from $1 returning id",
+      [model],
+    );
+    const docs = await this.deps.db.query<{ document_id: string; user_id: string }>(
+      "select distinct document_id, user_id from public.chunks where embedding_model is distinct from $1",
+      [model],
+    );
+    for (const d of docs) {
+      await enqueue(this.deps.db, { userId: d.user_id, type: "ingest", payload: { documentId: d.document_id }, idempotencyKey: `reembed:${d.document_id}:${model}` });
+    }
+    if (p.length || docs.length) this.deps.log.info({ model, postings: p.length, documents: docs.length }, "embeddings_reconciled");
+    return { postings: p.length, documents: docs.length };
   }
 
   async prune(): Promise<void> {

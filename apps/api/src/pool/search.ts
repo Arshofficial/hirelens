@@ -4,6 +4,7 @@ import type { Queryable } from "../db/index.js";
 import { AppError } from "../lib/errors.js";
 import { sha256 } from "../lib/text.js";
 import { enqueue } from "../services/queue.js";
+import { detectSkills, displaySkill, websearch } from "./suggest.js";
 
 const COLS = "id, job_code, source, title, company, location, remote, url, tags, posted_at, left(description, 600) as description";
 
@@ -87,21 +88,58 @@ export async function getPosting(q: Queryable, idOrCode: string): Promise<Postin
   return { ...toPostingDto(r), description: r.full };
 }
 
-/** Semantic search: resume chunk centroid vs posting embeddings (pgvector cosine). */
+/**
+ * "Jobs that match my resume": hybrid ranking.
+ *  1. skill overlap — skills detected in the resume that the posting asks for (explainable, works offline)
+ *  2. semantic similarity — pgvector cosine between the resume and posting embeddings
+ *  3. title bonus — the posting's title names one of the candidate's core skills/roles
+ * Candidates come from both full-text search on the resume's skills and vector search.
+ */
 export async function postingsForResume(q: Queryable, userId: string, resumeId: string, limit: number): Promise<PostingDto[]> {
-  const [doc] = await q.query<{ status: string }>("select status from public.documents where id = $1 and user_id = $2 and kind = 'resume'", [resumeId, userId]);
+  const [doc] = await q.query<{ status: string; raw_text: string | null }>(
+    "select status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
+    [resumeId, userId],
+  );
   if (!doc) throw new AppError("NOT_FOUND", "Resume not found");
   if (doc.status !== "ready") throw new AppError("CONFLICT", "Your resume is still processing — try again in a few seconds");
-  const rows = await q.query<Row>(
+  const skills = detectSkills(doc.raw_text ?? "");
+
+  type Cand = Row & { full: string; distance: number | null };
+  const byFts = skills.length
+    ? await q.query<Cand>(
+        `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
+         select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e) as distance
+           from public.postings p, c
+          where p.search @@ websearch_to_tsquery('english', $2)
+          order by ts_rank(p.search, websearch_to_tsquery('english', $2)) desc
+          limit 200`,
+        [resumeId, websearch(skills)],
+      )
+    : [];
+  const byVec = await q.query<Cand>(
     `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-     select ${COLS}, (p.embedding <=> c.e) as distance
+     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e) as distance
        from public.postings p, c
       where p.embedding is not null
       order by p.embedding <=> c.e
-      limit $2`,
-    [resumeId, limit],
+      limit 100`,
+    [resumeId],
   );
-  return rows.map(toPostingDto);
+  const seen = new Map<string, Cand>();
+  for (const r of [...byFts, ...byVec]) if (!seen.has(r.id)) seen.set(r.id, r);
+
+  const denom = Math.max(1, Math.min(skills.length, 6));
+  const scored = [...seen.values()].map((r) => {
+    const postingSkills = new Set(detectSkills(`${r.title}\n${r.tags.join(" ")}\n${r.full}`));
+    const matched = skills.filter((s) => postingSkills.has(s));
+    const titleSkills = detectSkills(r.title).filter((s) => skills.includes(s));
+    const overlap = Math.min(1, matched.length / denom);
+    const sim = r.distance === null ? 0 : Math.max(0, 1 - Number(r.distance));
+    const fit = Math.round(100 * Math.min(1, 0.65 * overlap + 0.25 * sim + (titleSkills.length ? 0.15 : 0)));
+    return { r, matched, fit };
+  });
+  scored.sort((a, b) => b.fit - a.fit);
+  return scored.slice(0, limit).map(({ r, matched, fit }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit }));
 }
 
 /** Turn a pooled posting into one of the user's JD documents (idempotent) and queue its ingestion. */

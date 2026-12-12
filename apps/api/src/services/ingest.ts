@@ -44,8 +44,8 @@ export async function runIngest(deps: Deps, job: { user_id: string; payload: Rec
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i]!;
       await q.query(
-        "insert into public.chunks (document_id, user_id, ord, content, token_count, embedding) values ($1,$2,$3,$4,$5,$6::vector)",
-        [doc.id, doc.user_id, c.ord, c.content, c.tokenCount, toVector(vectors[i]!)],
+        "insert into public.chunks (document_id, user_id, ord, content, token_count, embedding, embedding_model) values ($1,$2,$3,$4,$5,$6::vector,$7)",
+        [doc.id, doc.user_id, c.ord, c.content, c.tokenCount, toVector(vectors[i]!), deps.llm.embedder.embeddingModel],
       );
     }
     await q.query(

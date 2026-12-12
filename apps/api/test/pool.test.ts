@@ -101,6 +101,16 @@ describe("pool ingestion: new batch, otherwise backfill", () => {
     expect(n).toBeGreaterThan(50);
   });
 
+  it("switching embedding models clears stale vectors for re-embedding", async () => {
+    const pool = new PoolIngestor(t.deps, [], { embedBatch: 10, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
+    await t.db.query("update public.postings set embedding_model = 'old-model' where embedding is not null");
+    const r = await pool.reconcileEmbeddings();
+    expect(r.postings).toBeGreaterThan(0);
+    const [{ n }] = (await t.db.query<{ n: number }>("select count(*)::int as n from public.postings where embedding is not null")) as [{ n: number }];
+    expect(n).toBe(0);
+    expect(await pool.embedBatch()).toBe(10);
+  });
+
   it("a held lease makes concurrent ticks skip", async () => {
     const pool = new PoolIngestor(t.deps, [sample()], { embedBatch: 0, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
     await t.db.query("update public.source_cursors set updated_at = now() where source = '__lock__'");

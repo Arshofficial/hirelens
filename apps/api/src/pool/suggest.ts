@@ -70,7 +70,7 @@ const TERMS: Record<string, string[]> = {
   swift: ["swift", "ios"], kotlin: ["kotlin", "android"],
 };
 
-const websearch = (skills: string[]) =>
+export const websearch = (skills: string[]) =>
   skills.flatMap((s) => TERMS[s] ?? [s]).map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" or ");
 
 const DISPLAY: Record<string, string> = {

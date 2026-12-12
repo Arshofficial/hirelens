@@ -117,6 +117,10 @@ export type PostingDto = {
   snippet: string;
   /** Cosine similarity to the resume (0–1), only for resume-based search. Not the match score. */
   similarity?: number;
+  /** Resume skills found in this posting (resume-based search only). */
+  matchedSkills?: string[];
+  /** 0–100 fit for ranking resume-based search: skill overlap + semantic similarity. Not the LLM match score. */
+  fit?: number;
 };
 
 export type PostingDetailDto = PostingDto & { description: string };
