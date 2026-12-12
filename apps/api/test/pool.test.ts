@@ -142,6 +142,19 @@ describe("pool ingestion: new batch, otherwise backfill", () => {
     expect(n).toBeGreaterThan(50);
   });
 
+  it("skips postings older than the age limit, so refresh and hourly prune don't make the total swing", async () => {
+    const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, maxRows: 10_000, budget: 1e7 });
+    const base = { company: "Test Co", location: "Remote", remote: true, description: "Test posting", tags: [] };
+    const old = { ...base, externalId: "test-old", title: "Test Old Role", url: "https://example.com/old", postedAt: new Date(Date.now() - 90 * 86_400_000) };
+    const fresh = { ...base, externalId: "test-fresh", title: "Test Fresh Role", url: "https://example.com/fresh", postedAt: new Date() };
+    const undated = { ...base, externalId: "test-undated", title: "Test Undated Role", url: "https://example.com/undated", postedAt: null };
+    expect(await pool.upsert("test-age", [old, fresh, undated] as never)).toBe(2);
+    await pool.prune();
+    expect(await pool.upsert("test-age", [old, fresh, undated] as never)).toBe(0); // nothing to re-add after prune
+    const rows = await t.db.query<{ external_id: string }>("select external_id from public.postings where source = 'test-age' order by 1");
+    expect(rows.map((r) => r.external_id)).toEqual(["test-fresh", "test-undated"]);
+  });
+
   it("switching embedding models clears stale vectors for re-embedding", async () => {
     const pool = new PoolIngestor(t.deps, [], { embedBatch: 10, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
     await t.db.query("update public.postings set embedding_model = 'old-model' where embedding is not null");

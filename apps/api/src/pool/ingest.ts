@@ -143,8 +143,12 @@ export class PoolIngestor {
   /** Upsert postings; returns how many were genuinely new. */
   async upsert(source: string, postings: RawPosting[], q: Queryable = this.deps.db): Promise<number> {
     let inserted = 0;
+    // Same age rule as prune(): don't add what the next hourly prune would delete. Without this, boards that
+    // list old-but-open roles re-insert them every refresh and prune removes them again, so the total swings.
+    const cutoff = Date.now() - this.opts.maxAgeDays * 86_400_000;
     for (const p of postings) {
       if (!p.externalId || !p.title || !p.url) continue;
+      if (p.postedAt && p.postedAt.getTime() < cutoff) continue;
       try {
         const [row] = await q.query<{ inserted: boolean }>(
           `insert into public.postings (job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at)
