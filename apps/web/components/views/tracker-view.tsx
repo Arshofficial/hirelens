@@ -68,7 +68,7 @@ export function TrackerView({ onOpenReport }: { onOpenReport?: (id: string) => v
                         aria-label={`Status for ${a.company} – ${a.role}`}
                         className="h-8 rounded-md border bg-background px-2 text-sm capitalize disabled:opacity-70"
                         value={a.status}
-                        disabled={auth.demo}
+                        
                         onChange={(e) => updateStatus(a, e.target.value as ApplicationDto["status"])}
                       >
                         {ApplicationStatus.options.map((s) => (

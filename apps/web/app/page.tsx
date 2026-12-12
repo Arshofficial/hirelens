@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { CitedChunk, DocumentDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
@@ -35,15 +35,16 @@ type Msg = {
 type ModalState =
   | { type: "posting"; id: string }
   | { type: "report"; id: string }
-  | { type: "documents" | "tracker" | "metrics" | "pool" | "signin" }
+  | { type: "documents" | "tracker" | "metrics" | "pool" }
   | null;
 
 const SUGGESTIONS = ["React developer jobs in Bengaluru", "Remote data engineer roles", "Jobs that match my resume", "What testing experience do I have?"];
-const TITLES: Record<string, string> = { posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", signin: "Get started" };
+const TITLES: Record<string, string> = { posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool" };
 
 export default function Home() {
-  const { auth, ready, email, setDemo, signOut } = useSession();
-  const signedIn = Boolean(auth.token) || auth.demo;
+  const { auth, ready, email, signOut } = useSession();
+  const router = useRouter();
+  const signedIn = Boolean(auth.token);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,8 +54,7 @@ export default function Home() {
   const [uploadError, setUploadError] = useState<ApiError | null>(null);
   const [pool, setPool] = useState<PoolStatsDto | null>(null);
   const threadId = useRef<string | undefined>(undefined);
-  const pending = useRef<string | null>(null);
-  const chatKey = auth.token ? (email ?? "user") : auth.demo ? "demo" : "guest";
+  const chatKey = email ?? "user";
   const [chatId, setChatId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
   const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -166,15 +166,10 @@ export default function Home() {
     if (id === chatId) newChat();
   };
 
-  // A message typed before choosing demo/sign-in is sent once a session exists.
+  // Accounts only: send anyone without a session to sign-up.
   useEffect(() => {
-    if (signedIn && pending.current) {
-      const text = pending.current;
-      pending.current = null;
-      void send(text);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn]);
+    if (ready && !signedIn) router.replace("/login/?mode=signup");
+  }, [ready, signedIn, router]);
 
   // Poll while the attached resume is still being ingested.
   useEffect(() => {
@@ -208,10 +203,7 @@ export default function Home() {
 
   async function send(text: string) {
     if (!text.trim() || busy) return;
-    if (!signedIn) {
-      pending.current = text;
-      return setModal({ type: "signin" });
-    }
+    if (!signedIn) return;
     setInput("");
     setBusy(true);
     setMessages((m) => [...m, { role: "user", text }, { role: "assistant", text: "" }]);
@@ -237,15 +229,22 @@ export default function Home() {
 
   const rail = [
     { icon: SquarePen, label: "New chat", onClick: newChat },
-    { icon: Briefcase, label: "Job pool", onClick: () => setModal(signedIn ? { type: "pool" } : { type: "signin" }) },
-    { icon: FileText, label: "Documents", onClick: () => setModal(signedIn ? { type: "documents" } : { type: "signin" }) },
-    { icon: KanbanSquare, label: "Tracker", onClick: () => setModal(signedIn ? { type: "tracker" } : { type: "signin" }) },
-    { icon: Gauge, label: "Metrics", onClick: () => setModal(signedIn ? { type: "metrics" } : { type: "signin" }) },
+    { icon: Briefcase, label: "Job pool", onClick: () => setModal({ type: "pool" }) },
+    { icon: FileText, label: "Documents", onClick: () => setModal({ type: "documents" }) },
+    { icon: KanbanSquare, label: "Tracker", onClick: () => setModal({ type: "tracker" }) },
+    { icon: Gauge, label: "Metrics", onClick: () => setModal({ type: "metrics" }) },
   ];
 
   const openPosting = (id: string) => setModal({ type: "posting", id });
   const openReport = (id: string) => setModal({ type: "report", id });
   const empty = messages.length === 0;
+
+  if (!ready || !signedIn)
+    return (
+      <div className="flex h-dvh items-center justify-center bg-background">
+        <Loader2 className="size-6 animate-spin text-zinc-500" aria-label="Loading" />
+      </div>
+    );
 
   return (
     <div className="relative flex h-dvh overflow-hidden bg-background">
@@ -262,20 +261,14 @@ export default function Home() {
         activeChatId={chatId}
         onSelectChat={openChat}
         onDeleteChat={removeChat}
-        account={
-          auth.token
-            ? {
-                initial: (email?.[0] ?? "U").toUpperCase(),
-                name: email ?? "Signed in",
-                subtitle: "Free plan",
-                onSignOut: () => {
-                  void signOut();
-                },
-              }
-            : auth.demo
-              ? { initial: "D", name: "Demo visitor", subtitle: "Test data · read-only", onSignIn: () => setModal({ type: "signin" }) }
-              : { initial: "?", name: "Guest", subtitle: "Not signed in", onSignIn: () => setModal({ type: "signin" }) }
-        }
+        account={{
+          initial: (email?.[0] ?? "U").toUpperCase(),
+          name: email ?? "Signed in",
+          subtitle: "Free plan",
+          onSignOut: () => {
+            void signOut();
+          },
+        }}
       />
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
@@ -283,7 +276,7 @@ export default function Home() {
         <header className="flex items-center justify-center gap-3 px-4 pt-3">
           <div className="flex rounded-full bg-white/5 p-1 text-sm backdrop-blur" role="group" aria-label="View">
             <span className="rounded-full bg-white/10 px-4 py-1.5 font-medium">Chat</span>
-            <button className="rounded-full px-4 py-1.5 text-zinc-400 hover:text-white" onClick={() => setModal(signedIn ? { type: "pool" } : { type: "signin" })}>
+            <button className="rounded-full px-4 py-1.5 text-zinc-400 hover:text-white" onClick={() => setModal({ type: "pool" })}>
               Jobs
             </button>
           </div>
@@ -312,7 +305,7 @@ export default function Home() {
                       m={m}
                       streaming={busy && i === messages.length - 1}
                       onOpen={openPosting}
-                      onAttach={() => (auth.token ? fileRef.current?.click() : setModal({ type: "signin" }))}
+                      onAttach={() => fileRef.current?.click()}
                     />
                   )}
                 </div>
@@ -352,7 +345,7 @@ export default function Home() {
               <input ref={fileRef} type="file" className="sr-only" accept=".pdf,.docx" aria-label="Attach resume (PDF or DOCX)" tabIndex={-1} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
               <button
                 type="button"
-                onClick={() => (auth.token ? fileRef.current?.click() : setModal({ type: "signin" }))}
+                onClick={() => fileRef.current?.click()}
                 className="mb-0.5 rounded-full p-2 text-zinc-300 hover:bg-white/10"
                 aria-label="Attach resume"
                 title="Attach resume (PDF or DOCX)"
@@ -405,10 +398,9 @@ export default function Home() {
         </main>
       </div>
 
-      <Modal open={modal !== null} title={modal ? TITLES[modal.type]! : ""} wide={modal?.type !== "signin"} onClose={() => setModal(null)}>
+      <Modal open={modal !== null} title={modal ? TITLES[modal.type]! : ""} onClose={() => setModal(null)}>
         {modal?.type === "posting" && (
           <PostingDetail id={modal.id} resumeId={resume?.status === "ready" ? resume.id : null} onReport={openReport} onNeedResume={() => {
-              if (!auth.token) return setModal({ type: "signin" });
               setModal(null);
               fileRef.current?.click();
             }} />
@@ -418,44 +410,6 @@ export default function Home() {
         {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} />}
         {modal?.type === "metrics" && <MetricsView />}
         {modal?.type === "pool" && <PoolView onOpen={openPosting} />}
-        {modal?.type === "signin" && (
-          <div className="space-y-4">
-            <p className="text-zinc-300">
-              {auth.demo
-                ? "You're in the read-only demo. Sign in to attach your own resume, run matches and track applications."
-                : "Sign in to match jobs against your own resume, or explore with seeded Test data first."}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {!auth.demo && (
-                <Button
-                  onClick={() => {
-                    setDemo(true);
-                    setModal(null);
-                  }}
-                >
-                  Try the demo
-                </Button>
-              )}
-              <Button variant={auth.demo ? "default" : "outline"} asChild>
-                <Link href="/login/">Sign in</Link>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link href="/login/?mode=signup">Create account</Link>
-              </Button>
-              {auth.demo && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setDemo(false);
-                    setModal(null);
-                  }}
-                >
-                  Exit demo
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
       </Modal>
     </div>
   );

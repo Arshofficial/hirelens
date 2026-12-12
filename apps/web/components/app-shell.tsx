@@ -18,27 +18,13 @@ const NAV = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { auth, email, setDemo, signOut } = useSession();
+  const { auth, email, signOut } = useSession();
   return (
     <>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
       <ApiStatus />
-      {auth.demo && (
-        <div className="bg-warning px-4 py-2 text-center text-sm text-warning-foreground">
-          Demo mode — read-only, running on seeded <strong>Test</strong> data.{" "}
-          <button
-            className="underline underline-offset-2"
-            onClick={() => {
-              setDemo(false);
-              router.push("/login/");
-            }}
-          >
-            Sign in to use your own documents
-          </button>
-        </div>
-      )}
       <header className="border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
           <Link href="/" className="font-semibold tracking-tight">

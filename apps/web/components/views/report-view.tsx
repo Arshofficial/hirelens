@@ -189,7 +189,6 @@ function AddToTracker({ reportId, jdTitle, onOpenTracker }: { reportId: string; 
   const [role, setRole] = useState((split > 0 ? jdTitle.slice(0, split) : jdTitle).slice(0, 120));
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<ApiError | null>(null);
-  if (auth.demo) return null;
   return (
     <Card>
       <CardHeader>

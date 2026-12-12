@@ -78,7 +78,11 @@ export function Sidebar({
             )}
             <span className="group relative">
               <button
-                onClick={onToggle}
+                onClick={(e) => {
+                  onToggle();
+                  // Mouse clicks shouldn't leave the button highlighted; keyboard focus stays for a11y.
+                  if (e.detail > 0) e.currentTarget.blur();
+                }}
                 aria-label={`${open ? "Close" : "Open"} sidebar (${shortcut})`}
                 aria-expanded={open}
                 aria-keyshortcuts={mac ? "Shift+Meta+S" : "Shift+Control+S"}
@@ -88,7 +92,7 @@ export function Sidebar({
               </button>
               <span
                 role="tooltip"
-                className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden -translate-y-1/2 items-center gap-2 rounded-full bg-zinc-800 px-3 py-1.5 text-xs whitespace-nowrap text-zinc-100 shadow-lg group-hover:flex group-focus-within:flex"
+                className="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden -translate-y-1/2 items-center gap-2 rounded-full bg-zinc-800 px-3 py-1.5 text-xs whitespace-nowrap text-zinc-100 shadow-lg group-hover:flex group-has-[:focus-visible]:flex"
               >
                 Toggle sidebar <kbd className="rounded-full bg-zinc-700 px-1.5 py-0.5 font-sans text-[11px]">{shortcut}</kbd>
               </span>
@@ -122,7 +126,10 @@ export function Sidebar({
           {items.map((it) => (
             <button
               key={it.label}
-              onClick={it.onClick}
+              onClick={(e) => {
+                it.onClick();
+                if (e.detail > 0) e.currentTarget.blur();
+              }}
               title={open ? undefined : it.label}
               aria-label={it.label}
               className={cn("flex items-center gap-3 rounded-lg text-sm text-zinc-300 hover:bg-white/10 hover:text-white", open ? "px-2.5 py-2" : "p-2.5")}

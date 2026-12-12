@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "rm -rf .data/e2e && npx tsx scripts/seed.ts && npx tsx src/server.ts",
+        "rm -rf .data/e2e && npx tsx src/server.ts",
       cwd: "../api",
       env: {
         DATABASE_URL: "pglite://./.data/e2e",

@@ -8,7 +8,7 @@ import { LoadingState } from "./states";
 export function RequireSession({ children }: { children: React.ReactNode }) {
   const { ready, auth } = useSession();
   const router = useRouter();
-  const allowed = Boolean(auth.token) || auth.demo;
+  const allowed = Boolean(auth.token);
   useEffect(() => {
     if (ready && !allowed) router.replace("/login/");
   }, [ready, allowed, router]);

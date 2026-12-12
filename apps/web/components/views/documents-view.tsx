@@ -23,7 +23,6 @@ type MatchSummary = { id: string; score: number; resumeTitle: string; jdTitle: s
 export function DocumentsView({ onOpenReport }: { onOpenReport?: (id: string) => void }) {
   const router = useRouter();
   const openReport = onOpenReport ?? ((id: string) => router.push(`/report/?id=${id}`));
-  const { auth } = useSession();
   const docs = useApi<{ documents: DocumentDto[] }>("/v1/documents");
   const matches = useApi<{ matches: MatchSummary[] }>("/v1/matches");
   const pending = docs.data?.documents.some((d) => d.status === "pending");
@@ -41,7 +40,7 @@ export function DocumentsView({ onOpenReport }: { onOpenReport?: (id: string) =>
         <h2 className="text-2xl font-bold tracking-tight">Documents</h2>
         <p className="text-muted-foreground">Upload a resume, add job descriptions, then run a match.</p>
       </div>
-      {!auth.demo && (
+      {(
         <div className="grid gap-4 md:grid-cols-2">
           <UploadResume onDone={docs.reload} />
           <AddJd onDone={docs.reload} />
@@ -125,7 +124,7 @@ function DocumentTable({ docs, onChange }: { docs: DocumentDto[]; onChange: () =
             <TableHead>Type</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Added</TableHead>
-            {!auth.demo && <TableHead><span className="sr-only">Actions</span></TableHead>}
+            {<TableHead><span className="sr-only">Actions</span></TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -145,7 +144,7 @@ function DocumentTable({ docs, onChange }: { docs: DocumentDto[]; onChange: () =
                 <StatusBadge d={d} />
               </TableCell>
               <TableCell className="text-muted-foreground">{fmtDate(d.createdAt)}</TableCell>
-              {!auth.demo && (
+              {(
                 <TableCell className="text-right">
                   <Button
                     variant="ghost"
@@ -318,7 +317,6 @@ function RunMatch({ docs, onReport }: { docs: DocumentDto[]; onReport: (id: stri
     }
   }, [job, onReport]);
 
-  if (auth.demo) return null;
   if (!resumes.length || !jds.length) return null;
 
   const running = job && (job.status === "queued" || job.status === "running");

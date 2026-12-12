@@ -1,4 +1,4 @@
-import { DEMO_HEADER, type ApiErrorBody, type ErrorCode } from "@hirelens/shared";
+import type { ApiErrorBody, ErrorCode } from "@hirelens/shared";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/$/, "");
 
@@ -14,12 +14,11 @@ export class ApiError extends Error {
   }
 }
 
-export type Auth = { token: string | null; demo: boolean };
+export type Auth = { token: string | null };
 
 function headers(auth: Auth, extra: Record<string, string> = {}): Record<string, string> {
   const h: Record<string, string> = { ...extra };
   if (auth.token) h.authorization = `Bearer ${auth.token}`;
-  else if (auth.demo) h[DEMO_HEADER] = "1";
   return h;
 }
 

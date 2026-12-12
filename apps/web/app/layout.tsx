@@ -12,6 +12,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="min-h-screen antialiased">
         <SessionProvider>{children}</SessionProvider>
+        <div className="hl-frame-glow" aria-hidden="true" />
+        <div className="hl-frame" aria-hidden="true" />
       </body>
     </html>
   );

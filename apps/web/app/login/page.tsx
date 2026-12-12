@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { PasswordInput, passwordProblem } from "@/components/password-input";
@@ -31,7 +30,7 @@ function friendly(message: string): string {
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const { auth, ready, setDemo, devSignIn } = useSession();
+  const { auth, ready, devSignIn } = useSession();
   const [mode, setMode] = useState<Mode>((params.get("mode") as Mode) ?? "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -108,7 +107,7 @@ function LoginForm() {
 
           {!sb && !devAuth && (
             <Alert variant="warning">
-              <AlertDescription>Sign-in isn&apos;t configured on this deployment. You can still explore the demo.</AlertDescription>
+              <AlertDescription>Sign-in isn&apos;t configured on this deployment.</AlertDescription>
             </Alert>
           )}
 
@@ -198,19 +197,9 @@ function LoginForm() {
                 Back to sign in
               </button>
             ) : (
-              <Link href="/" className="text-zinc-300 underline-offset-2 hover:underline">
-                Back
-              </Link>
+              <span className="text-xs text-zinc-500">Your resume and job data stay private to your account.</span>
             )}
-            <button
-              className="text-zinc-300 underline-offset-2 hover:underline"
-              onClick={() => {
-                setDemo(true);
-                router.push("/");
-              }}
-            >
-              Try the demo instead
-            </button>
+
           </div>
         </div>
       </div>

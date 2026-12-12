@@ -27,28 +27,9 @@ async function ask(page: Page, text: string) {
   await page.getByRole("button", { name: "Send" }).click();
 }
 
-test("demo: search the pool by keywords and Job ID, open a posting, ask about the resume", async ({ page }) => {
+test("no session: home sends you to account creation", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /which job are we chasing/i })).toBeVisible();
-  await page.getByRole("button", { name: "React developer jobs in Bengaluru" }).click();
-  await page.getByRole("button", { name: "Try the demo" }).click();
-  await ask(page, "React developer jobs in Bengaluru");
-  const card = page.getByRole("button", { name: /Senior React Engineer.*Job ID/ }).first();
-  await expect(card).toBeVisible();
-  const code = (await card.getAttribute("aria-label"))!.match(/HL-[A-Z0-9]{7}/)![0];
-
-  await ask(page, code);
-  await expect(page.getByRole("region", { name: `Job ${code}` })).toBeVisible();
-  await page.getByRole("region", { name: `Job ${code}` }).getByRole("button").first().click();
-  const dialog = page.getByRole("dialog", { name: "Job posting" });
-  await expect(dialog.getByText(code)).toBeVisible();
-  await expect(dialog.getByRole("region", { name: "Job description" })).toContainText("Requirements");
-  await dialog.getByRole("button", { name: "Close" }).click();
-
-  await ask(page, "Which cloud have I deployed services to?");
-  await expect(page.getByTestId("answer").last()).toContainText(/Azure/);
-  await page.getByRole("button", { name: "Tracker" }).click();
-  await expect(page.getByRole("dialog", { name: "Application tracker" }).getByRole("cell", { name: /Test Company – Demo Co/ }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/login\/\?mode=signup/);
 });
 
 test("signed in: attach resume → jobs for my resume → match posting → report → tailor → track", async ({ page }) => {
@@ -56,6 +37,12 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   await page.getByLabel("Email").fill("test.user@example.com");
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.goto("/");
+  await ask(page, "remote react");
+  const card = page.getByRole("button", { name: /Job ID/ }).first();
+  await expect(card).toBeVisible();
+  const code = (await card.getAttribute("aria-label"))!.match(/HL-[A-Z0-9]{7}/)![0];
+  await ask(page, code);
+  await expect(page.getByRole("region", { name: `Job ${code}` })).toBeVisible();
 
   await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({
     name: "Test Resume - E2E.pdf",

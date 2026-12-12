@@ -94,44 +94,68 @@ dialog.hl-rim { overflow: visible; }
 @keyframes hl-breathe { 0%, 100% { opacity: 0.16; } 50% { opacity: 0.34; } }
 @keyframes hl-drift { from { filter: blur(110px) saturate(130%) hue-rotate(0deg); } to { filter: blur(110px) saturate(150%) hue-rotate(90deg); } }
 
-/* Snake rim: the arc is the only lit part of the conic gradient; rotating --hl-angle moves it. */
-.hl-rim { position: relative; isolation: isolate; --hl-snake: conic-gradient(from var(--hl-angle), transparent 0deg 250deg, #7c3aed 280deg, #06b6d4 310deg, #10b981 330deg, #f59e0b 345deg, #db2777 358deg, transparent 360deg); }
+/* Rim light: the WHOLE border is lit with a colour spectrum that keeps travelling around the
+   box (full width and height), and a brighter glowing head runs ahead of it like a snake. */
+.hl-rim {
+  position: relative;
+  isolation: isolate;
+  --hl-spectrum: conic-gradient(from var(--hl-angle), #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  --hl-head: conic-gradient(from var(--hl-angle), transparent 0deg 200deg, rgba(124, 58, 237, 0.6) 260deg, #06b6d4 320deg, #fff 352deg, transparent 360deg);
+}
 .hl-rim::before {
   content: "";
   position: absolute;
   inset: -1px;
   border-radius: inherit;
   padding: 1.5px;
-  background: var(--hl-snake);
+  background: var(--hl-spectrum);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
-  animation: hl-snake 4s linear infinite, hl-hue 9s linear infinite;
+  animation: hl-snake 5s linear infinite;
   z-index: -1;
   pointer-events: none;
 }
-/* soft glow that trails the snake outside the border */
 .hl-rim::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -7px;
   border-radius: inherit;
-  padding: 6px;
-  background: var(--hl-snake);
+  padding: 7px;
+  background: var(--hl-head);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
-  opacity: 0.7;
-  animation: hl-snake 4s linear infinite, hl-hue-blur 9s linear infinite;
+  opacity: 0.9;
+  animation: hl-snake 5s linear infinite, hl-hue-blur 9s linear infinite;
   z-index: -2;
   pointer-events: none;
 }
-/* Subtle variant: only lights up on hover / keyboard focus (job cards, nav). */
+/* Subtle variant: only lights up on hover / keyboard focus (job cards). */
 .hl-rim-hover::before, .hl-rim-hover::after { opacity: 0; transition: opacity 200ms; }
 .hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 1; }
-.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.6; }
-/* Faster snake while the app is working */
-.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 1.4s, 4s; }
+.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.45; }
+/* Faster while the app is working */
+.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 1.6s, 4s; }
+
+/* The same light framing the whole viewport: a thin spectrum border running around the screen
+   edges with a soft glow spilling inward. Sits above content but never blocks clicks. */
+.hl-frame, .hl-frame-glow { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.hl-frame::before, .hl-frame-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from var(--hl-angle) at 50% 50%, #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  animation: hl-snake 8s linear infinite;
+}
+.hl-frame::before { padding: 2px; opacity: 0.9; }
+/* Blur on the element (not the pseudo) so the masked ring is softened AFTER masking: no hard inner edge. */
+.hl-frame-glow { filter: blur(30px); animation: hl-breathe-frame 6s ease-in-out infinite; }
+.hl-frame-glow::before { padding: 18px; }
+@keyframes hl-breathe-frame { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.42; } }
 
 @keyframes hl-snake { to { --hl-angle: 360deg; } }
 @keyframes hl-hue { to { filter: hue-rotate(360deg); } }
@@ -141,5 +165,5 @@ dialog.hl-rim { overflow: visible; }
 
 @media (prefers-reduced-motion: reduce) {
   .hl-ambient { animation: none !important; opacity: 0.22; }
-  .hl-rim::before, .hl-rim::after, .hl-rise { animation: none !important; }
+  .hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow, .hl-frame-glow::before, .hl-rise { animation: none !important; }
 }

@@ -7,7 +7,7 @@ import { addUsage, assertBudget } from "../services/limits.js";
 import { estimateCostUsd } from "./pricing.js";
 import { ProviderError, type EmbeddingProvider, type EmbedTask, type LlmProvider, type Usage } from "./types.js";
 
-/** Who is paying for a call. `subject` keys budgets (user id or demo:<ip-hash>). */
+/** Who is paying for a call. `subject` keys budgets (the user id). */
 export type CallCtx = { userId: string | null; subject: string; requestId: string; budget: number };
 
 type LogArgs = {

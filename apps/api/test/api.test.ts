@@ -167,15 +167,9 @@ describe("isolation, demo mode, limits", () => {
     ).rejects.toThrow(/row-level security/);
   });
 
-  it("demo mode is read-only", async () => {
-    const res = await t.app.request("/v1/documents", {
-      method: "POST",
-      headers: { [DEMO_HEADER]: "1", "content-type": "application/json" },
-      body: JSON.stringify({ kind: "jd", title: "Test JD", text: JD }),
-    });
-    expect(res.status).toBe(403);
-    expect((await res.json()).error.code).toBe("DEMO_READ_ONLY");
-    expect((await t.app.request("/v1/documents", { headers: { [DEMO_HEADER]: "1" } })).status).toBe(200);
+  it("there is no anonymous demo access", async () => {
+    const res = await t.app.request("/v1/documents", { headers: { [DEMO_HEADER]: "1" } });
+    expect(res.status).toBe(401);
   });
 
   it("strips prompt injection from an uploaded JD", async () => {

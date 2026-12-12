@@ -1,8 +1,6 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
-import { DEMO_HEADER } from "@hirelens/shared";
 import type { Env } from "./env.js";
 import { AppError } from "./lib/errors.js";
-import { sha256 } from "./lib/text.js";
 
 export type Principal = {
   userId: string;
@@ -35,7 +33,7 @@ export function createAuthenticator(env: Env) {
     return (await jwtVerify(token, jwks, opts)).payload;
   }
 
-  return async function authenticate(headers: Headers, ip: string): Promise<Principal> {
+  return async function authenticate(headers: Headers, _ip: string): Promise<Principal> {
     const authz = headers.get("authorization");
     if (authz?.startsWith("Bearer ")) {
       const token = authz.slice(7).trim();
@@ -66,16 +64,6 @@ export function createAuthenticator(env: Env) {
         budget: env.DAILY_TOKEN_BUDGET,
       };
     }
-    if (headers.get(DEMO_HEADER) === "1") {
-      return {
-        userId: env.DEMO_USER_ID,
-        email: null,
-        demo: true,
-        isAdmin: false,
-        subject: `demo:${sha256(ip).slice(0, 16)}`,
-        budget: env.DEMO_DAILY_TOKEN_BUDGET,
-      };
-    }
-    throw new AppError("UNAUTHORIZED", "Sign in, or open the demo");
+    throw new AppError("UNAUTHORIZED", "Sign in to continue");
   };
 }
