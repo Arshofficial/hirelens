@@ -14,6 +14,12 @@ const env = {
   NEXT_PUBLIC_API_URL: "http://localhost:8787",
   NEXT_TELEMETRY_DISABLED: "1",
 };
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 20 || (major === 20 && minor < 19)) {
+  console.error(`Node ${process.versions.node} is too old. Use Node 22 (run: nvm install 22 && nvm use 22).`);
+  process.exit(1);
+}
+
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { stdio: "inherit", env, shell: process.platform === "win32" });
   if (r.status !== 0) process.exit(r.status ?? 1);
