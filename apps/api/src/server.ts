@@ -22,6 +22,8 @@ const llm = new LlmService(db, provider, embedder, { cacheTtlHours: env.CACHE_TT
 const storage =
   env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : new LocalStorage(env.LOCAL_STORAGE_DIR);
 
+if (storage instanceof SupabaseStorage) await storage.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "storage_bucket_check_failed"));
+
 let worker: Worker | null = null;
 const deps: Deps = { env, db, llm, storage, log, kickWorker: () => worker?.kick() };
 if (env.WORKER_ENABLED) {

@@ -24,6 +24,16 @@ export class SupabaseStorage implements Storage {
     return { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey, ...extra };
   }
 
+  /** Create the private bucket if it doesn't exist (idempotent; 409/400 "already exists" is fine). */
+  async ensureBucket(): Promise<void> {
+    const res = await fetch(`${this.url}/storage/v1/bucket`, {
+      method: "POST",
+      headers: this.headers({ "content-type": "application/json" }),
+      body: JSON.stringify({ id: this.bucket, name: this.bucket, public: false, file_size_limit: 5 * 1024 * 1024 }),
+    });
+    if (!res.ok && res.status !== 409 && res.status !== 400) throw new Error(`ensureBucket failed (${res.status})`);
+  }
+
   async put(path: string, body: Uint8Array, contentType: string) {
     const res = await fetch(this.endpoint(path), {
       method: "POST",

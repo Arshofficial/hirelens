@@ -1,7 +1,9 @@
--- Supabase-only pieces. Each block is skipped when the schema/extension is absent,
--- so the same migration set also runs on plain Postgres (local dev, tests).
+-- Supabase-only pieces. Each block is skipped (with a NOTICE) when the schema or extension is
+-- absent or not owned by the migrating role, so the same migrations also run on plain Postgres.
 
--- Private uploads bucket, files stored under <user_id>/<document_id>/<file>.
+-- Private uploads bucket. Only the API (service role) reads/writes it; browsers never touch
+-- Storage directly, so no storage.objects policies are needed. The API also creates the bucket
+-- on startup if this insert was not permitted.
 do $$
 begin
   if exists (select 1 from information_schema.schemata where schema_name = 'storage') then
@@ -9,14 +11,12 @@ begin
     values ('uploads', 'uploads', false, 5242880,
             array['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
     on conflict (id) do nothing;
-
-    execute 'drop policy if exists uploads_owner_read on storage.objects';
-    execute $p$create policy uploads_owner_read on storage.objects for select to authenticated
-      using (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text)$p$;
   end if;
+exception when others then
+  raise notice 'uploads bucket not created by migration (%); the API will create it', sqlerrm;
 end $$;
 
--- Housekeeping with pg_cron (enable "pg_cron" in Supabase → Database → Extensions first).
+-- Housekeeping with pg_cron (Supabase → Database → Extensions → enable pg_cron first).
 do $$
 begin
   if exists (select 1 from pg_available_extensions where name = 'pg_cron') then

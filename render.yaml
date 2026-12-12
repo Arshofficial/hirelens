@@ -1,0 +1,64 @@
+# Render Blueprint — both services on the free plan.
+services:
+  - type: web
+    name: hirelens-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci && npm run build -w @hirelens/shared && npm run build -w @hirelens/api && node apps/api/dist/src/db/migrate.js
+    startCommand: node apps/api/dist/src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: AUTH_MODE
+        value: supabase
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_GENERATION_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: WEB_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+
+  - type: web
+    name: hirelens-web
+    runtime: static
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci && npm run build -w @hirelens/shared && npm run build -w @hirelens/web
+    staticPublishPath: apps/web/out
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false

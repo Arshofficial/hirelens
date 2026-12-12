@@ -1,0 +1,131 @@
+# HireLens — handoff to production
+
+For the job-application agent that takes this repo from tested to live. Every step stays on free tiers. If any step asks for a card or a paid plan, **stop**: the free alternative is listed beside each step.
+
+## Repo
+
+- URL: `https://github.com/Arshofficial/hirelens` (create it **public**, then push this repo)
+- Branch: `main`. Work happens on short-lived branches and merges to `main` by PR. Render auto-deploys on merge.
+- Node 22, npm workspaces: `packages/shared`, `apps/api`, `apps/web`
+
+## Environment variables (names only)
+
+**API — Render service `hirelens-api`**
+
+| Name | Required | Notes |
+|---|---|---|
+| `NODE_ENV` | yes | `production` |
+| `DATABASE_URL` | yes | Supabase **Session pooler** URI, port 5432 (Render is IPv4-only, and Supabase's direct host is IPv6) |
+| `SUPABASE_URL` | yes | `https://<ref>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | server only, never in the web build |
+| `SUPABASE_JWT_SECRET` | no | only for legacy HS256 projects; new projects use JWKS automatically |
+| `AUTH_MODE` | yes | `supabase` (`dev` is refused in production) |
+| `WEB_ORIGINS` | yes | comma-separated, e.g. `https://hirelens-web.onrender.com` |
+| `ADMIN_EMAILS` | no | comma-separated, unlocks global metrics |
+| `LLM_PROVIDER` | yes | `gemini` |
+| `GEMINI_API_KEY` | yes | Google AI Studio, free tier |
+| `GEMINI_GENERATION_MODEL` | no | default `gemini-2.5-flash` |
+| `GEMINI_EMBEDDING_MODEL` | no | default `gemini-embedding-001` |
+| `EMBEDDING_DIM` | no | default `768`; must match `vector(768)` in the migration |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_GENERATION_MODEL`, `OPENAI_EMBEDDING_MODEL` | no | only if `LLM_PROVIDER=openai` |
+| `GROQ_API_KEY`, `GROQ_GENERATION_MODEL`, `EMBEDDING_PROVIDER` | no | only if `LLM_PROVIDER=groq` (embeddings then come from `EMBEDDING_PROVIDER`) |
+| `LLM_TIMEOUT_MS`, `PRICING_JSON` | no | tuning |
+| `CACHE_TTL_HOURS`, `RATE_LIMIT_PER_MINUTE`, `LLM_RATE_LIMIT_PER_MINUTE`, `DAILY_TOKEN_BUDGET`, `DEMO_DAILY_TOKEN_BUDGET`, `MAX_UPLOAD_BYTES` | no | guardrails (defaults in `.env.example`) |
+| `WORKER_ENABLED`, `WORKER_POLL_MS`, `JOB_MAX_ATTEMPTS`, `JOB_BACKOFF_BASE_MS` | no | queue tuning |
+| `DEMO_USER_ID` | no | fixed UUID for the demo account |
+| `LOG_LEVEL`, `PORT`, `DB_POOL_MAX` | no | Render sets `PORT` |
+
+**Web — Render static site `hirelens-web`** (baked in at build time)
+
+| Name | Required | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | yes | `https://hirelens-api.onrender.com` |
+| `NEXT_PUBLIC_SUPABASE_URL` | yes | same as `SUPABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | anon / publishable key |
+| `NEXT_PUBLIC_DEV_AUTH` | no | must be unset or `false` in production |
+
+**GitHub Actions secrets and variables**
+
+| Name | Kind | Notes |
+|---|---|---|
+| `GEMINI_API_KEY` | secret | turns on full evals; without it CI runs pipeline-only evals |
+| `EVAL_DATABASE_URL` | secret | Supabase session pooler URI; stores eval runs from `main` |
+| `API_URL` | variable | API base URL for the keep-alive workflow |
+
+## Supabase setup (free plan)
+
+1. Create a project at supabase.com (free plan, no card). Pick a region close to the Render region (Singapore for India).
+2. **Database → Extensions:** enable `vector` and `pg_cron`.
+3. **Connect → Session pooler:** copy the URI. This is `DATABASE_URL` and `EVAL_DATABASE_URL`.
+4. **Project Settings → API:** copy the Project URL, the anon key and the service_role key.
+5. **Authentication → Providers:**
+   - Email: enabled (magic link is on by default).
+   - Google: create an OAuth client in Google Cloud Console (free). Set its authorised redirect URI to `https://<ref>.supabase.co/auth/v1/callback`, then paste the client ID and secret into Supabase.
+6. **Authentication → URL Configuration:** set Site URL to `https://hirelens-web.onrender.com` and add the redirect URL `https://hirelens-web.onrender.com/auth/callback/`.
+7. Run the migrations (below). The `uploads` storage bucket is created by the migration, or by the API on first boot.
+
+## Render setup (free plan)
+
+1. Push the repo to GitHub, then in Render choose **New → Blueprint** and point it at the repo. `render.yaml` creates `hirelens-api` (free web service) and `hirelens-web` (free static site).
+2. Fill every `sync: false` variable when Render prompts for it.
+3. The first deploy runs the migrations in the API build step: `node apps/api/dist/src/db/migrate.js`.
+4. After both services are live:
+   - set `WEB_ORIGINS` on the API to the real web URL
+   - set `NEXT_PUBLIC_API_URL` on the web service to the real API URL
+   - redeploy the web service (public env vars are baked in at build time)
+
+## Migration commands
+
+```bash
+# from repo root, with DATABASE_URL pointing at the Supabase session pooler
+npm ci && npm run build -w @hirelens/shared
+DATABASE_URL='postgresql://…' npm run migrate
+```
+
+Migrations are plain SQL in `supabase/migrations/`, applied in order and tracked in `public.schema_migrations`. `supabase db push` works as well. `0000_local_shim.sql` is a no-op on Supabase.
+
+Seed the public demo once, with the **real** model, so demo reports are genuine Gemini output:
+
+```bash
+DATABASE_URL='postgresql://…' LLM_PROVIDER=gemini GEMINI_API_KEY=… AUTH_MODE=dev npm run seed
+```
+
+(`AUTH_MODE=dev` only skips the production checks for this one-off script; the seed never serves HTTP.)
+
+## Running the evals
+
+```bash
+npm ci && npm run build -w @hirelens/shared
+LLM_PROVIDER=gemini GEMINI_API_KEY=… AUTH_MODE=dev npm run evals         # full run, ~3–4 min (rate-limit friendly)
+LLM_PROVIDER=mock AUTH_MODE=dev npm run evals                             # pipeline-only, seconds
+EVAL_ONLY=injection-jd,frontend-strong LLM_PROVIDER=gemini … npm run evals  # subset
+```
+
+Results go to `evals/results/latest.json` and the CI job summary. With `EVAL_DATABASE_URL` set they're also stored in `eval_runs`. Thresholds are in `evals/thresholds.json`. **After the first real run, check the numbers and tune the thresholds**: they start as reasonable gates, not measured baselines. `EVAL_DELAY_MS` (default 4000 ms) spaces out calls to stay under Gemini free-tier rate limits.
+
+## Known issues
+
+- **Cold starts.** The free Render API sleeps after 15 min idle, and the first request takes ~30–60 s. The UI shows a warming banner. Jobs queued while it sleeps run on wake.
+- **Supabase free projects pause after ~7 days of no activity.** `.github/workflows/keepalive.yml` pings `/health/ready` (which hits the DB) every 3 days. Set the `API_URL` repo variable to enable it.
+- **Gemini free tier.** Requests per minute and per day are limited. A 429 is retried with backoff, and a dead job shows in the UI and metrics. Google may use free-tier inputs to improve its products, so warn users not to upload sensitive resumes, or switch to a paid key or another provider later.
+- **Eval labels are drafts.** One person labelled them. Review them before quoting agreement numbers.
+- **Scanned (image-only) PDFs** have no text layer, so ingestion fails with a clear message. There's no OCR.
+- **JD URL fetch.** Many job boards render with JavaScript or block bots. Pasting the text is the reliable path.
+- **Cost is an estimate** at paid-tier list prices (`apps/api/src/llm/pricing.ts`). The free tier bills $0.
+- **Screenshots** in the README come from the offline mock provider. Replace them after deploy.
+
+## Go-live checklist
+
+- [ ] Public repo `hirelens` created and pushed, CI green on `main`
+- [ ] Supabase project created; `vector` and `pg_cron` enabled; Google and email auth configured; redirect URLs set
+- [ ] `npm run migrate` applied to Supabase (or applied by the Render build)
+- [ ] Render blueprint deployed; all required env vars set; `WEB_ORIGINS` and `NEXT_PUBLIC_API_URL` point at the real URLs
+- [ ] `GET /health/ready` returns `{ ok: true, db: true, provider: "gemini" }`
+- [ ] Demo seeded with the real model; **Try the demo** shows a report, bullets, chat and tracker
+- [ ] Sign in with Google and with a magic link; upload a PDF and a DOCX; run a match, tailor and chat
+- [ ] Second account cannot see the first account's documents (RLS)
+- [ ] `GEMINI_API_KEY` and `EVAL_DATABASE_URL` added as GitHub secrets; one eval run stored; metrics page shows it
+- [ ] `API_URL` repo variable set (keep-alive)
+- [ ] README: live links filled in, screenshots replaced with live ones
+- [ ] `docs/RESUME_BULLETS.md` filled **only** with numbers read from the metrics page and the eval run
+- [ ] Walkthrough video recorded from `docs/WALKTHROUGH_SCRIPT.md`

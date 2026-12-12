@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint · typecheck · unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @hirelens/shared
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  evals:
+    name: Evals (quality gate)
+    needs: quality
+    runs-on: ubuntu-latest
+    env:
+      # Real model when the secret exists (pushes, same-repo PRs); pipeline-only mock otherwise (fork PRs).
+      LLM_PROVIDER: ${{ secrets.GEMINI_API_KEY != '' && 'gemini' || 'mock' }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Store runs for the metrics page only from main.
+      EVAL_DATABASE_URL: ${{ github.ref == 'refs/heads/main' && secrets.EVAL_DATABASE_URL || '' }}
+      AUTH_MODE: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @hirelens/shared
+      - run: npm run evals
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: eval-results, path: evals/results/latest.json, if-no-files-found: ignore }
+
+  e2e:
+    name: Playwright smoke
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build -w @hirelens/shared
+      - run: npm run build -w @hirelens/web
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8787
+          NEXT_PUBLIC_DEV_AUTH: "true"
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npx playwright test
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: apps/web/playwright-report }
