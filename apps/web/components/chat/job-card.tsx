@@ -13,7 +13,7 @@ export function JobCard({ p, onOpen }: { p: PostingDto; onOpen: () => void }) {
   return (
     <button
       onClick={onOpen}
-      className="hl-rim hl-rim-hover group flex w-full flex-col gap-1.5 rounded-xl border bg-card p-3.5 text-left transition hover:bg-accent focus-visible:outline-none"
+      className="hl-rim hl-rim-hover [--hl-r:12px] group flex w-full flex-col gap-1.5 rounded-xl border bg-card p-3.5 text-left transition hover:bg-accent focus-visible:outline-none"
       aria-label={`${p.title} at ${p.company}, ${p.location}. Job ID ${p.jobCode}. Open details`}
     >
       <span className="flex items-start justify-between gap-2">

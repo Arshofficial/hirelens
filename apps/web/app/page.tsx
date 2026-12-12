@@ -335,7 +335,7 @@ export default function Home() {
             {uploadError && <ErrorState error={uploadError} />}
             <form
               id="composer"
-              className={cn("hl-rim rounded-[28px]", busy && "is-busy")}
+              className={cn("hl-rim rounded-[28px] [--hl-r:28px]", busy && "is-busy")}
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(input);

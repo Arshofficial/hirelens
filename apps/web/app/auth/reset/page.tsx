@@ -44,7 +44,7 @@ export default function ResetPassword() {
   return (
     <main id="main" className="relative flex min-h-dvh items-center justify-center px-4">
       <div className="hl-ambient" aria-hidden="true" />
-      <div className="hl-rim relative z-10 w-full max-w-sm rounded-2xl">
+      <div className="hl-rim relative z-10 w-full max-w-sm rounded-2xl [--hl-r:16px]">
         <div className="space-y-5 rounded-2xl bg-card p-6">
           <h1 className="text-2xl font-semibold tracking-tight">Set a new password</h1>
           {linkError ? (

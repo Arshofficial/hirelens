@@ -63,7 +63,7 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
 
       <div className="flex flex-wrap gap-2">
         <Button
-          className="hl-rim rounded-md bg-zinc-900 text-white hover:bg-zinc-800"
+          className="hl-rim rounded-md [--hl-r:6px] bg-zinc-900 text-white hover:bg-zinc-800"
           disabled={Boolean(running)}
           onClick={() => {
             if (!resumeId) return onNeedResume();

@@ -2,6 +2,7 @@
 
 /* shadcn/ui tokens (zinc). All foreground/background pairs meet WCAG AA contrast. */
 :root {
+  --hl-frame-r: 14px;
   /* Dark-first palette. Every text/background pair below meets WCAG AA (>= 4.5:1). */
   --background: #050507;
   --foreground: #f4f4f6;
@@ -120,7 +121,8 @@ dialog.hl-rim { overflow: visible; }
   content: "";
   position: absolute;
   inset: -7px;
-  border-radius: inherit;
+  /* glow ring sits 7px outside, so its corners need a 7px larger radius to stay concentric */
+  border-radius: calc(var(--hl-r, 16px) + 7px);
   padding: 7px;
   background: var(--hl-head);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -151,7 +153,8 @@ dialog.hl-rim { overflow: visible; }
           mask-composite: exclude;
   animation: hl-snake 8s linear infinite;
 }
-.hl-frame::before { padding: 2px; opacity: 0.9; }
+.hl-frame::before { padding: 2px; opacity: 0.9; border-radius: var(--hl-frame-r); }
+.hl-frame-glow::before { border-radius: var(--hl-frame-r); }
 /* Blur on the element (not the pseudo) so the masked ring is softened AFTER masking: no hard inner edge. */
 .hl-frame-glow { filter: blur(30px); animation: hl-breathe-frame 6s ease-in-out infinite; }
 .hl-frame-glow::before { padding: 18px; }
