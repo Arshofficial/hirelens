@@ -195,9 +195,9 @@ export async function searchForResume(
   resumeId: string,
   query: string,
   limit: number,
-  opts: HomeOpts = NO_HOME,
+  opts: HomeOpts & { byFit?: boolean } = NO_HOME,
 ): Promise<{ postings: PostingDto[]; total: number; query: string }> {
-  const found = await searchPostings(q, { q: query, limit: 60 }, { ...opts, abroad: true });
+  const found = await searchPostings(q, { q: query, limit: opts.byFit ? 150 : 60 }, { ...opts, abroad: true });
   if (!found.postings.length || JOB_CODE_RE.test(query)) return { ...found, postings: found.postings.slice(0, limit) };
   const [doc] = await q.query<{ status: string; raw_text: string | null }>(
     "select status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
@@ -216,8 +216,8 @@ export async function searchForResume(
   const n = ids.length;
   const scored = scoreForResume(rows, skills).map((x) => ({
     ...x,
-    // Keep the keyword relevance in charge, but let a strong resume fit lift a posting.
-    combined: 0.55 * x.fit + 45 * (1 - (rank.get(x.r.id) ?? n) / n),
+    // Plain search: keyword relevance leads and a strong fit lifts a posting. "…that suit me": fit leads.
+    combined: opts.byFit ? x.fit + 5 * (1 - (rank.get(x.r.id) ?? n) / n) : 0.55 * x.fit + 45 * (1 - (rank.get(x.r.id) ?? n) / n),
   }));
   scored.sort((a, b) => b.combined - a.combined);
   const ranked = byEligibility(

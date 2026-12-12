@@ -9,19 +9,35 @@ import { normalizeQuery } from "./search.js";
  */
 export type Intent =
   | { kind: "job_code"; code: string }
-  | { kind: "find_jobs"; query: string }
+  | { kind: "find_jobs"; query: string; personal?: boolean }
   | { kind: "jobs_for_resume" }
   | { kind: "help" }
   | { kind: "ask_documents" }
   | { kind: "converse" };
 
-const RESUME_MATCH = /\b(match|fit|suit(?:able|s)?|best|recommend\w*|relevant|right)\b[^.?!]*\b(my|me|i)\b[^.?!]*\b(resume|cv|profile|skills|experience)\b|\bjobs?\b[^.?!]*\b(for|matching|based on)\b[^.?!]*\b(my|me)\b|\b(suit\w*|fit\w*|best|right|good|ideal|relevant)\b[^.?!]*\bfor me\b/i;
+const RESUME_MATCH = /\b(match|fit|suit(?:able|s)?|best|recommend\w*|relevant|right)\b[^.?!]*\b(my|me|i)\b[^.?!]*\b(resume|cv|profile|skills|experience)\b|\bjobs?\b[^.?!]*\b(for|matching|based on)\b[^.?!]*\b(my|me)\b|\b(suit\w*|fit\w*|best|right|good|ideal|relevant)\b[^.?!]*\bfor me\b|\b(jobs?|roles?|positions?|openings?)\b[^.?!]*\b(with|using|for|matching)\s+my\s+(skills?|resume|cv|profile|experience|background)\b/i;
 const JOB_WORDS = /\b(jobs?|roles?|positions?|openings?|vacanc(?:y|ies)|postings?|hiring|opportunit(?:y|ies)|internships?)\b/i;
 const TITLE_WORDS = /\b(developer|engineer|analyst|manager|designer|architect|scientist|intern|lead|devops|sre|qa|tester|consultant|administrator|specialist)s?\b/i;
 const DOC_QUESTION = /\b(my|i|i'm|i've|me)\b/i;
 /** Questions about the user's own documents: answered with citations from their resume/JDs. */
 const OWN_DOCS =
   /\b(my|mine)\b[^.?!]*\b(resume|cv|experience|skills?|profile|background|projects?|documents?|education|career|work history|jd|job description)\b|\b(have|did|do|am|was)\s+i\b[^.?!]*\b(us\w*|work\w*|buil\w*|deploy\w*|lead|led|know|experience\w*|deliver\w*|manag\w*|writ\w*|wrote|ship\w*)\b|\bi'?ve\s+(used|worked|built|deployed|led)\b|\b(require|missing)\b[^.?!]*\b(i|i'm|me|my)\b/i;
+/** "what suits me", "best role for me", "recommend me a job", "top 3 jobs I should apply to" — personal picks. */
+const PERSONAL =
+  /\b(suit\w*|fit\w*|match\w*|best|ideal|right|recommend\w*|suggest\w*|should i|top\s+\d+|most suitable)\b[^.?!]*\b(me|my|i|mine)\b|\b(me|my|i)\b[^.?!]*\b(suit\w*|fit\w*|match\w*|best|ideal|recommend\w*|suggest\w*|top\s+\d+)\b/i;
+/** Words that frame a personal request but say nothing about WHICH jobs ("suggest me the top 1 role, no vague results"). */
+const FRAMING =
+  /\b(suggest\w*|recommend\w*|give|show|find|need|want|get|tell|list|please|pls|top|\d+|best|most|suit\w*|fit\w*|match\w*|ideal|right|good|relevant|me|my|mine|i|i'm|im|the|a|an|one|only|just|no|not|vague|generic|exact\w*|specific\w*|precise\w*|results?|answers?|role|roles|jobs?|positions?|openings?|opportunit\w*|that|which|who|what|for|to|of|on|in|based|should|apply|applying|can|could|would|resume|cv|profile|skills?|experience|really|actually|now|today|currently|available|pick|option|options|single|from|pool|out|there|this|these|any|some|or|and|with|is|are|be|look\w*|search\w*|wish|like|love)\b/gi;
+
+/** "top 3", "top one", "best 2" → how many results the user asked for (1–8), else undefined. */
+export function requestedCount(message: string): number | undefined {
+  const m = message.match(/\b(?:top|best|first)\s+(\d{1,2}|one|two|three|four|five)\b|\b(\d{1,2}|one|two|three|four|five)\s+(?:best|top)\b/i);
+  if (!m) return /\b(single|the best (?:role|job|match|fit)|one (?:role|job))\b/i.test(message) ? 1 : undefined;
+  const raw = (m[1] ?? m[2])!.toLowerCase();
+  const n = { one: 1, two: 2, three: 3, four: 4, five: 5 }[raw] ?? Number(raw);
+  return Math.min(8, Math.max(1, n));
+}
+
 const HELP = /^\s*(help|what can you do|how does (this|it) work|how do i use (this|it)|what is this)\b/i;
 const QUESTION_START = /^(what|which|how|why|when|where|who|do|does|did|can|could|should|would|is|are|tell|summar|explain|list|hi|hello|hey|thanks|thank)\b/i;
 
@@ -30,6 +46,18 @@ export function routeIntent(message: string): Intent {
   if (code) return { kind: "job_code", code: code.toUpperCase() };
   if (HELP.test(message) && message.length < 40) return { kind: "help" };
   if (RESUME_MATCH.test(message)) return { kind: "jobs_for_resume" };
+  const advice = /^(what|how|why|should)\b/i.test(message.trim()) && /\b(learn|improve|skills?|prepare|interview|course|certif\w*|highlight)\b/i.test(message);
+  if (!advice && PERSONAL.test(message) && (JOB_WORDS.test(message) || TITLE_WORDS.test(message) || /\b(suit|fit|match)\w*\b/i.test(message))) {
+    // Personal pick. If they also named WHAT (a skill, title or place), search that, ranked for them;
+    // otherwise rank the whole pool against their resume.
+    const what = message
+      .replace(FRAMING, " ")
+      .replace(/[^\w+#.\s-]/g, " ")
+      .replace(/(^|\s)[.-]+(?=\s|$)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return what.length >= 2 ? { kind: "find_jobs", query: what, personal: true } : { kind: "jobs_for_resume" };
+  }
   if (OWN_DOCS.test(message)) return { kind: "ask_documents" };
   if (JOB_WORDS.test(message) && !QUESTION_START.test(message.trim())) return { kind: "find_jobs", query: message };
   if (TITLE_WORDS.test(message) && !DOC_QUESTION.test(message) && !QUESTION_START.test(message.trim())) return { kind: "find_jobs", query: message };

@@ -83,6 +83,10 @@ describe("chat intent router", () => {
     ["Which cloud have I deployed services to?", "ask_documents"],
     ["What does the platform job require that I'm missing?", "ask_documents"],
     ["help", "help"],
+    ["Suggest me top 1 role that suits me the best. No vague results. I need to find the top 1 only", "jobs_for_resume"],
+    ["which job suits me best?", "jobs_for_resume"],
+    ["jobs i can apply to with my skills", "jobs_for_resume"],
+    ["Suggest me top 3 react jobs that suit me", "find_jobs"],
     ["give me top 2 jobs most suitable for me from the pool", "jobs_for_resume"],
     ["hi", "converse"],
     ["how should I prepare for a system design interview?", "converse"],
@@ -288,6 +292,19 @@ describe("chat + posting API", () => {
     }
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBe(total);
+  });
+
+  it("answers 'top 1 that suits me' with exactly one named pick and its fit", async () => {
+    const out = await chat("Suggest me top 1 role that suits me the best. No vague results. I need to find the top 1 only", { resumeId });
+    const postings = JSON.parse(out.split("event: postings\ndata: ")[1]!.split("\n")[0]!);
+    expect(postings.postings).toHaveLength(1);
+    const text = [...out.matchAll(/event: delta\ndata: (.*)/g)].map((m) => JSON.parse(m[1]!).text).join("");
+    expect(text).toMatch(new RegExp(`^Your best match: ${postings.postings[0].title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} at .*: \\d+% fit`));
+    const react = await chat("Suggest me top 3 react jobs that suit me", { resumeId });
+    const r = JSON.parse(react.split("event: postings\ndata: ")[1]!.split("\n")[0]!);
+    expect(r.postings.length).toBeLessThanOrEqual(3);
+    const fits = r.postings.map((x: { fit: number }) => x.fit);
+    expect(fits).toEqual([...fits].sort((a: number, b: number) => b - a)); // ranked by fit, not keyword order
   });
 
   it("quick-action chips are personal: resume, location, match strength, recent searches", async () => {

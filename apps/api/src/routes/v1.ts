@@ -35,7 +35,7 @@ import { hitRateLimit, tokensUsedToday } from "../services/limits.js";
 import { getReport, tailor } from "../services/match.js";
 import { getMetrics } from "../services/metrics.js";
 import { CONVERSE_JSON_SCHEMA, CONVERSE_PROMPT_VERSION, CONVERSE_SYSTEM, MATCH_PROMPT_VERSION, conversePrompt } from "../services/prompts.js";
-import { ConverseOutput, HELP_TEXT, guessSearch, routeIntent } from "../pool/assistant.js";
+import { ConverseOutput, HELP_TEXT, guessSearch, requestedCount, routeIntent } from "../pool/assistant.js";
 import { getPosting, poolStats, postingToJd, postingsForResume, resumeProfile, searchForResume, searchPostings } from "../pool/search.js";
 import { countryShort, homeFromResume, homeFromTimeZone, wantsAbroad } from "../pool/geo.js";
 import { poolEvents, type PoolChange } from "../pool/events.js";
@@ -398,12 +398,37 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
           ? ` ${inside ? `Jobs you can take from ${home.name} come first; the` : "None of these are open to candidates in " + home.name + " — the"} ${outside} marked “outside ${home.name}” would need relocation.`
           : ` All of these are open to you from ${home.name}.`;
       };
+      /** How many results the user asked for ("top 1", "best 3"); default 8. */
+      const want = requestedCount(body.message);
+      const limit = want ?? 8;
+      /**
+       * A direct answer for resume-ranked results: names the pick(s) with fit and why, and says plainly
+       * when even the best fit is weak instead of presenting it as a good match.
+       */
+      const pickSummary = (postings: PostingDto[]): string => {
+        const top = postings[0];
+        if (!top || top.fit === undefined) return "";
+        const why = (x: PostingDto) => {
+          const skills = x.matchedSkills?.length ? ` — matches your ${x.matchedSkills.slice(0, 4).join(", ")}` : "";
+          const where = x.eligibility && !x.eligibility.eligible ? ` (${x.eligibility.label}, outside ${home?.name ?? "your region"})` : "";
+          return `${x.title} at ${x.company}: ${x.fit}% fit${skills}${where}`;
+        };
+        const lines =
+          want && want <= 3
+            ? `${want === 1 ? "Your best match" : `Your top ${postings.length}`}: ${postings.map((x, i) => (postings.length > 1 ? `${i + 1}. ${why(x)}` : why(x))).join(" · ")}.`
+            : "";
+        if (top.fit < 30)
+          return `${lines ? `${lines} ` : ""}Honestly, nothing in the pool fits your resume closely yet — the best is only ${top.fit}% fit. Try naming a role or skill you want (e.g. “React developer”), include jobs abroad, or check back as new jobs arrive.`;
+        return lines;
+      };
       /** Keyword search; with a ready resume, the matches are ordered by fit. Streams the cards. */
-      const showJobs = async (query: string, title?: string) => {
+      const showJobs = async (query: string, title?: string, opts: { byFit?: boolean } = {}) => {
         const resumeId = await readyResumeId();
         const found = resumeId
-          ? await asUser(c, (q) => searchForResume(q, pr.userId, resumeId, query, 8, geo)).catch(() => searchPostings(deps.db, { q: query, limit: 8 }, geo))
-          : await searchPostings(deps.db, { q: query, limit: 8 }, geo);
+          ? await asUser(c, (q) => searchForResume(q, pr.userId, resumeId, query, limit, { ...geo, byFit: opts.byFit })).catch(() =>
+              searchPostings(deps.db, { q: query, limit }, geo),
+            )
+          : await searchPostings(deps.db, { q: query, limit }, geo);
         const personal = found.postings.some((p) => p.fit !== undefined);
         await stream.writeSSE({
           event: "postings",
@@ -422,9 +447,14 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
           await say(HELP_TEXT);
         } else if (intent.kind === "job_code" || intent.kind === "find_jobs") {
           const q = intent.kind === "job_code" ? intent.code : intent.query;
-          const ranked = await showJobs(q, intent.kind === "job_code" ? `Job ${intent.code}` : undefined);
+          const ranked = await showJobs(q, intent.kind === "job_code" ? `Job ${intent.code}` : undefined, {
+            byFit: intent.kind === "find_jobs" && intent.personal,
+          });
+          const summary = pickSummary(ranked.found.postings);
           await say(
-            ranked.found.postings.length
+            summary && intent.kind === "find_jobs" && (intent.personal || want)
+              ? `${summary}${locationNote(ranked.found.postings)} Open a job and run “Match” for a scored, cited report.`
+              : ranked.found.postings.length
               ? `Found ${ranked.found.total} posting${ranked.found.total === 1 ? "" : "s"} in the pool${ranked.found.total > ranked.found.postings.length ? ` — showing the top ${ranked.found.postings.length}` : ""}${ranked.personal ? ", ordered by how well they fit your resume" : ""}.${locationNote(ranked.found.postings)} Open one to see details or run a match.`
               : intent.kind === "job_code"
                 ? `No posting with ID ${intent.code} is in the pool (it may have expired).`
@@ -472,15 +502,14 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             const ranked = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 100, geo));
             const relevant = ranked.filter((x) => (x.fit ?? 0) >= 30);
             // "top 2 jobs for me" → show exactly that many (1–8).
-            const want = Number(body.message.match(/\btop\s+(\d{1,2})\b/i)?.[1] ?? 8);
-            const postings = (relevant.length ? relevant : ranked).slice(0, Math.min(8, Math.max(1, want)));
+            const postings = (relevant.length ? relevant : ranked).slice(0, limit);
             await stream.writeSSE({
               event: "postings",
               data: JSON.stringify({ title: "Closest to your resume", postings, total: relevant.length, query: "resume", kind: "resume", resumeId, home, abroad }),
             });
             await say(
               postings.length
-                ? `Ranked by how many of your resume's skills each job asks for, plus semantic similarity.${locationNote(postings)} Open a job and run “Match” for a scored, cited report.`
+                ? `${pickSummary(postings) || "Ranked by how many of your resume's skills each job asks for, plus semantic similarity."}${locationNote(postings)} Open a job and run “Match” for a scored, cited report.`
                 : "No postings have embeddings yet — the pool embeds a batch every refresh. Try a keyword search meanwhile.",
             );
           }
