@@ -9,6 +9,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://localhost:3000",
+    // Location-aware features read the device time zone; pin it so CI (UTC) behaves like a user in India.
+    timezoneId: "Asia/Kolkata",
     trace: "retain-on-failure",
     ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
   },

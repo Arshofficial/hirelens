@@ -11,7 +11,7 @@ import { PoolView } from "@/components/chat/pool-view";
 import { MatchesView } from "@/components/chat/matches-view";
 import { PostingDetail } from "@/components/chat/posting-detail";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
-import { Modal } from "@/components/modal";
+import { Modal, ModalPane } from "@/components/modal";
 import { Sidebar } from "@/components/shell/sidebar";
 import { deleteChat, fetchChat, listChats, pushChat, removeChat as removeRemoteChat, saveChat, syncChats, titleFrom } from "@/lib/chats";
 import { ErrorState } from "@/components/states";
@@ -54,7 +54,40 @@ export default function Home() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<ModalState>(null);
+  // Pop-ups form a stack: opening one from another keeps the earlier one (and its state) underneath,
+  // so Back returns to it. Browser/phone back and Esc go back one step; ✕ closes them all.
+  const [stack, setStack] = useState<NonNullable<ModalState>[]>([]);
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const modal = stack[stack.length - 1] ?? null;
+  const pushModal = useCallback((m: NonNullable<ModalState>) => {
+    const top = stackRef.current[stackRef.current.length - 1];
+    if (top && JSON.stringify(top) === JSON.stringify(m)) return;
+    const depth = stackRef.current.length + 1;
+    setStack((s) => [...s, m]);
+    try {
+      window.history.pushState({ ...(window.history.state ?? {}), hlModalDepth: depth }, "");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const backModal = useCallback(() => window.history.back(), []);
+  const closeAllModals = useCallback(() => {
+    const n = stackRef.current.length;
+    if (stackRef.current.some((m) => m.type === "documents")) loadResumeRef.current();
+    if (n) window.history.go(-n);
+  }, []);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const depth = Number((e.state as { hlModalDepth?: number } | null)?.hlModalDepth ?? 0);
+      setStack((s) => {
+        if (s.slice(depth).some((m) => m.type === "documents")) loadResumeRef.current();
+        return s.slice(0, depth);
+      });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [resume, setResume] = useState<DocumentDto | null>(null);
   const [resumeChecked, setResumeChecked] = useState(false);
   const [home, setHome] = useState<HomeDto | null>(null);
@@ -92,6 +125,9 @@ export default function Home() {
   useEffect(() => {
     if (resume?.status !== "pending") loadHome();
   }, [loadHome, resume?.id, resume?.status]);
+
+  const loadResumeRef = useRef<() => void>(() => undefined);
+  loadResumeRef.current = () => void loadResume().catch(() => undefined);
 
   const reloadResume = useCallback(() => {
     loadResume().catch(() => undefined);
@@ -313,16 +349,16 @@ export default function Home() {
     {
       icon: Sparkles,
       label: "My matches",
-      onClick: () => (resume?.status === "ready" ? setModal({ type: "matches", resumeId: resume.id }) : fileRef.current?.click()),
+      onClick: () => (resume?.status === "ready" ? pushModal({ type: "matches", resumeId: resume.id }) : fileRef.current?.click()),
     },
-    { icon: Briefcase, label: "Job pool", onClick: () => setModal({ type: "pool" }) },
-    { icon: FileText, label: "Documents", onClick: () => setModal({ type: "documents" }) },
-    { icon: KanbanSquare, label: "Tracker", onClick: () => setModal({ type: "tracker" }) },
-    { icon: Gauge, label: "Metrics", onClick: () => setModal({ type: "metrics" }) },
+    { icon: Briefcase, label: "Job pool", onClick: () => pushModal({ type: "pool" }) },
+    { icon: FileText, label: "Documents", onClick: () => pushModal({ type: "documents" }) },
+    { icon: KanbanSquare, label: "Tracker", onClick: () => pushModal({ type: "tracker" }) },
+    { icon: Gauge, label: "Metrics", onClick: () => pushModal({ type: "metrics" }) },
   ];
 
-  const openPosting = (id: string) => setModal({ type: "posting", id });
-  const openReport = (id: string) => setModal({ type: "report", id });
+  const openPosting = (id: string) => pushModal({ type: "posting", id });
+  const openReport = (id: string) => pushModal({ type: "report", id });
   const empty = messages.length === 0;
 
   if (!ready || !signedIn)
@@ -373,7 +409,7 @@ export default function Home() {
           </button>
           <div className="flex rounded-full bg-white/5 p-1 text-sm backdrop-blur" role="group" aria-label="View">
             <span className="rounded-full bg-white/10 px-4 py-1.5 font-medium">Chat</span>
-            <button className="rounded-full px-4 py-1.5 text-zinc-400 hover:text-white" onClick={() => setModal({ type: "pool" })}>
+            <button className="rounded-full px-4 py-1.5 text-zinc-400 hover:text-white" onClick={() => pushModal({ type: "pool" })}>
               Jobs
             </button>
           </div>
@@ -432,8 +468,8 @@ export default function Home() {
                       streaming={busy && i === messages.length - 1}
                       onOpen={openPosting}
                       currentResumeId={resume?.status === "ready" ? resume.id : null}
-                      onViewAll={(rid) => setModal({ type: "matches", resumeId: rid })}
-                      onViewResults={(q) => setModal({ type: "pool", query: q })}
+                      onViewAll={(rid) => pushModal({ type: "matches", resumeId: rid })}
+                      onViewResults={(q) => pushModal({ type: "pool", query: q })}
                       onAttach={() => fileRef.current?.click()}
                       onRetry={i === messages.length - 1 ? retryLast : undefined}
                     />
@@ -453,7 +489,7 @@ export default function Home() {
               homeChoice={homeChoice}
               onView={() => openDocumentFile(auth, resume!.id)}
               onReplace={() => fileRef.current?.click()}
-              onManage={() => setModal({ type: "documents" })}
+              onManage={() => pushModal({ type: "documents" })}
               onChooseHome={(code) => {
                 setHomeChoice(code);
                 setHomeChoiceState(code);
@@ -528,24 +564,32 @@ export default function Home() {
       <Modal
         open={modal !== null}
         title={modal ? TITLES[modal.type]! : ""}
-        onClose={() => {
-          // The user may have removed or added documents in a modal: re-read the current resume.
-          if (modal?.type === "documents") loadResume().catch(() => undefined);
-          setModal(null);
-        }}
+        onClose={closeAllModals}
+        onBack={stack.length > 1 ? backModal : undefined}
+        backLabel={stack.length > 1 ? TITLES[stack[stack.length - 2]!.type] : undefined}
+        scroll={false}
       >
-        {modal?.type === "posting" && (
-          <PostingDetail id={modal.id} resumeId={resume?.status === "ready" ? resume.id : null} onReport={openReport} onNeedResume={() => {
-              setModal(null);
-              fileRef.current?.click();
-            }} />
-        )}
-        {modal?.type === "matches" && <MatchesView resumeId={modal.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
-        {modal?.type === "report" && <ReportView id={modal.id} onOpenTracker={() => setModal({ type: "tracker" })} />}
-        {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} onChange={reloadResume} />}
-        {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => setModal({ type: "pool" })} />}
-        {modal?.type === "metrics" && <MetricsView />}
-        {modal?.type === "pool" && <PoolView onOpen={openPosting} initialQuery={modal.query} />}
+        {stack.map((m, i) => (
+          <ModalPane key={`${i}:${m.type}`} active={i === stack.length - 1}>
+            {m.type === "posting" && (
+              <PostingDetail
+                id={m.id}
+                resumeId={resume?.status === "ready" ? resume.id : null}
+                onReport={openReport}
+                onNeedResume={() => {
+                  closeAllModals();
+                  fileRef.current?.click();
+                }}
+              />
+            )}
+            {m.type === "matches" && <MatchesView resumeId={m.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
+            {m.type === "report" && <ReportView id={m.id} onOpenTracker={() => pushModal({ type: "tracker" })} />}
+            {m.type === "documents" && <DocumentsView onOpenReport={openReport} onChange={reloadResume} />}
+            {m.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => pushModal({ type: "pool" })} />}
+            {m.type === "metrics" && <MetricsView />}
+            {m.type === "pool" && <PoolView onOpen={openPosting} initialQuery={m.query} />}
+          </ModalPane>
+        ))}
       </Modal>
     </div>
   );

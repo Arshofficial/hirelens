@@ -220,7 +220,19 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     if (!doc.storage_path) {
       return new Response(doc.raw_text ?? "", { headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": `inline; filename="${name}.txt"`, "cache-control": "private, no-store" } });
     }
-    const bytes = await deps.storage.get(doc.storage_path);
+    let bytes: Uint8Array;
+    try {
+      bytes = await deps.storage.get(doc.storage_path);
+    } catch (e) {
+      if (!(e instanceof AppError && e.code === "NOT_FOUND") && !/ENOENT/.test((e as Error).message)) throw e;
+      // The original file isn't in this server's storage (e.g. uploaded from a local dev server):
+      // show the text we extracted from it rather than an error.
+      c.get("log").warn({ documentId: id }, "document_file_missing");
+      const note = `${doc.title}\n(The original file isn't stored on this server — showing the text HireLens extracted from it. Re-upload the file to restore the original.)\n\n`;
+      return new Response(note + (doc.raw_text ?? ""), {
+        headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": `inline; filename="${name}.txt"`, "cache-control": "private, no-store", "x-hirelens-fallback": "text" },
+      });
+    }
     const mime = doc.mime_type ?? "application/octet-stream";
     const ext = mime === "application/pdf" ? "pdf" : mime.includes("wordprocessingml") ? "docx" : "bin";
     return new Response(Buffer.from(bytes), {

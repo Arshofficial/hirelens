@@ -28,6 +28,13 @@ if (existsSync("apps/api/.env")) {
 }
 
 // With a Supabase project configured, use real auth (email/password, Google) instead of dev sign-in.
+if (env.SUPABASE_URL && !env.SUPABASE_SERVICE_ROLE_KEY) {
+  console.warn(
+    "\n  ⚠  Using the live Supabase database, but uploads would be saved only on this Mac.\n" +
+      "     Add SUPABASE_SERVICE_ROLE_KEY to apps/api/.env so local uploads go to Supabase Storage too\n" +
+      "     (otherwise the live site can't open files you upload locally).\n",
+  );
+}
 if (env.SUPABASE_URL) {
   env.AUTH_MODE = env.AUTH_MODE === "dev" ? "supabase" : env.AUTH_MODE;
   env.NEXT_PUBLIC_DEV_AUTH = "false";

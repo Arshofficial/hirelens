@@ -51,6 +51,11 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   await matches.getByRole("button", { name: "Suggest resume bullets" }).first().click();
   await expect(matches.getByText(/Grounded in your resume|no evidence/).first()).toBeVisible({ timeout: 30_000 });
   await expect(matches.getByRole("link", { name: /Apply/ }).first()).toHaveAttribute("href", /^https?:\/\//);
+  // Back keeps earlier progress: open a job from the list, go back, the bullets are still there.
+  await matches.getByRole("button", { name: /: open details$/ }).first().click();
+  await expect(page.getByRole("dialog", { name: "Job posting" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Your matches" }).click();
+  await expect(page.getByRole("dialog", { name: "Your matches" }).getByText(/Grounded in your resume|no evidence/).first()).toBeVisible();
   await matches.getByRole("button", { name: "Close" }).click();
   await ask(page, "full-stack node developer jobs");
   await page.getByRole("button", { name: /Full-Stack Developer.*Job ID/ }).first().click();

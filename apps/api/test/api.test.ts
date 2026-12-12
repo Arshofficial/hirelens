@@ -270,3 +270,18 @@ describe("saved chats follow the account", () => {
     expect((await t.app.request(`/v1/chats/${id}`, { headers: auth(USER_A) })).status).toBe(404);
   });
 });
+
+describe("missing original file", () => {
+  it("shows the extracted text instead of an error", async () => {
+    const form = new FormData();
+    form.set("kind", "resume");
+    form.set("title", "Test Resume – Missing File");
+    form.set("file", new File([makePdf(["Test Resume Missing", "React developer in Noida, India"])], "m.pdf", { type: "application/pdf" }));
+    const { document } = await (await t.app.request("/v1/documents", { method: "POST", headers: auth(USER_A), body: form })).json();
+    await t.db.query("update public.documents set raw_text = 'Test extracted text', storage_path = $2 where id = $1", [document.id, "nowhere/missing.pdf"]);
+    const res = await t.app.request(`/v1/documents/${document.id}/file`, { headers: auth(USER_A) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-hirelens-fallback")).toBe("text");
+    expect(await res.text()).toContain("Test extracted text");
+  });
+});
