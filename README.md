@@ -78,6 +78,10 @@ _No live numbers yet._ After deploy, copy them from the metrics page and the eva
 
 ## Local setup
 
+Fastest: `npm run local` → http://localhost:3000 (installs, seeds demo, starts API + web; mock LLM, no keys).
+
+Step by step:
+
 ```bash
 git clone https://github.com/Arshofficial/hirelens && cd hirelens
 npm ci

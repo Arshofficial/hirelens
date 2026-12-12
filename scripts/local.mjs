@@ -1,0 +1,33 @@
+// One-command local run: embedded Postgres, offline mock LLM, dev sign-in, seeded demo.
+// Usage: npm run local   → http://localhost:3000
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+
+const env = {
+  ...process.env,
+  DATABASE_URL: process.env.DATABASE_URL ?? "pglite://./.data/pg",
+  LLM_PROVIDER: process.env.LLM_PROVIDER ?? "mock",
+  AUTH_MODE: "dev",
+  LOG_LEVEL: process.env.LOG_LEVEL ?? "warn",
+  WEB_ORIGINS: "http://localhost:3000",
+  NEXT_PUBLIC_DEV_AUTH: "true",
+  NEXT_PUBLIC_API_URL: "http://localhost:8787",
+  NEXT_TELEMETRY_DISABLED: "1",
+};
+const run = (cmd, args) => {
+  const r = spawnSync(cmd, args, { stdio: "inherit", env, shell: process.platform === "win32" });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+};
+
+if (!existsSync("node_modules")) run("npm", ["ci"]);
+if (!existsSync("packages/shared/dist")) run("npm", ["run", "build", "-w", "@hirelens/shared"]);
+run("npm", ["run", "seed"]);
+
+const procs = [
+  spawn("npm", ["run", "dev", "-w", "@hirelens/api"], { stdio: "inherit", env }),
+  spawn("npm", ["run", "dev", "-w", "@hirelens/web"], { stdio: "inherit", env }),
+];
+console.log("\n  HireLens → http://localhost:3000   (API http://localhost:8787)\n");
+const stop = () => procs.forEach((p) => p.kill("SIGTERM"));
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

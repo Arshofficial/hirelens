@@ -10,6 +10,7 @@
     "node": ">=20.11"
   },
   "scripts": {
+    "local": "node scripts/local.mjs",
     "dev:api": "npm run dev -w @hirelens/api",
     "dev:web": "npm run dev -w @hirelens/web",
     "build": "npm run build -w @hirelens/shared && npm run build -w @hirelens/api && npm run build -w @hirelens/web",
