@@ -46,6 +46,7 @@ const run = (cmd, args) => {
 if (!existsSync("node_modules")) run("npm", ["ci"]);
 // Always rebuild the shared package: a stale dist/ breaks the API after an update.
 run("npm", ["run", "build", "-w", "@hirelens/shared"]);
+run("npm", ["run", "migrate"]); // creates/updates tables (embedded DB or Supabase)
 run("npm", ["run", "seed"]);
 
 const procs = [
