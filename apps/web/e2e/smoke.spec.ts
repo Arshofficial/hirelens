@@ -58,6 +58,12 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
 
   await ask(page, "jobs that match my resume");
   await expect(page.getByRole("region", { name: "Closest to your resume" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: /View all .*matches/ }).click();
+  const matches = page.getByRole("dialog", { name: "Your matches" });
+  await matches.getByRole("button", { name: "Suggest resume bullets" }).first().click();
+  await expect(matches.getByText(/Grounded in your resume|no evidence/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(matches.getByRole("link", { name: /Apply/ }).first()).toHaveAttribute("href", /^https?:\/\//);
+  await matches.getByRole("button", { name: "Close" }).click();
   await ask(page, "full-stack node developer jobs");
   await page.getByRole("button", { name: /Full-Stack Developer.*Job ID/ }).first().click();
   const posting = page.getByRole("dialog", { name: "Job posting" });

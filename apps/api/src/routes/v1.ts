@@ -284,8 +284,13 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             await stream.writeSSE({ event: "action", data: JSON.stringify({ type: "need_resume" }) });
             await say("Attach your resume first (the + button), then ask again and I'll rank the pool against it.");
           } else {
-            const postings = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 8));
-            await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: "Closest to your resume", postings, total: postings.length, query: "resume" }) });
+            const ranked = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 100));
+            const relevant = ranked.filter((x) => (x.fit ?? 0) >= 30);
+            const postings = (relevant.length ? relevant : ranked).slice(0, 8);
+            await stream.writeSSE({
+              event: "postings",
+              data: JSON.stringify({ title: "Closest to your resume", postings, total: relevant.length, query: "resume", kind: "resume", resumeId }),
+            });
             await say(
               postings.length
                 ? "Ranked by how many of your resume's skills each job asks for, plus semantic similarity. Open a job and run “Match” for a scored, cited report."

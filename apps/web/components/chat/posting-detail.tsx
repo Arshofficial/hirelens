@@ -85,7 +85,7 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
         </Button>
         <Button variant="outline" asChild>
           <a href={p.url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink aria-hidden="true" /> Original posting
+            Apply on employer site <ExternalLink aria-hidden="true" />
           </a>
         </Button>
       </div>

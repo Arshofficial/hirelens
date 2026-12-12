@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Paperclip, Plus, SquarePen } from "lucide-react";
+import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { CitedChunk, DocumentDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { Citation } from "@/components/citation";
 import { JobCard } from "@/components/chat/job-card";
 import { PoolView } from "@/components/chat/pool-view";
+import { MatchesView } from "@/components/chat/matches-view";
 import { PostingDetail } from "@/components/chat/posting-detail";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
 import { Modal } from "@/components/modal";
@@ -29,7 +30,7 @@ type Msg = {
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
-  postings?: { title: string; postings: PostingDto[]; total: number };
+  postings?: { title: string; postings: PostingDto[]; total: number; kind?: "resume"; resumeId?: string };
   needResume?: boolean;
   error?: ApiError;
 };
@@ -37,10 +38,11 @@ type Msg = {
 type ModalState =
   | { type: "posting"; id: string }
   | { type: "report"; id: string }
+  | { type: "matches"; resumeId: string }
   | { type: "documents" | "tracker" | "metrics" | "pool" }
   | null;
 
-const TITLES: Record<string, string> = { posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool" };
+const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool" };
 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
@@ -313,6 +315,7 @@ export default function Home() {
                       m={m}
                       streaming={busy && i === messages.length - 1}
                       onOpen={openPosting}
+                      onViewAll={(rid) => setModal({ type: "matches", resumeId: rid })}
                       onAttach={() => fileRef.current?.click()}
                     />
                   )}
@@ -410,6 +413,7 @@ export default function Home() {
               fileRef.current?.click();
             }} />
         )}
+        {modal?.type === "matches" && <MatchesView resumeId={modal.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
         {modal?.type === "report" && <ReportView id={modal.id} onOpenTracker={() => setModal({ type: "tracker" })} />}
         {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} />}
         {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => setModal({ type: "pool" })} />}
@@ -420,7 +424,19 @@ export default function Home() {
   );
 }
 
-function AssistantMessage({ m, streaming, onOpen, onAttach }: { m: Msg; streaming: boolean; onOpen: (id: string) => void; onAttach: () => void }) {
+function AssistantMessage({
+  m,
+  streaming,
+  onOpen,
+  onAttach,
+  onViewAll,
+}: {
+  m: Msg;
+  streaming: boolean;
+  onOpen: (id: string) => void;
+  onAttach: () => void;
+  onViewAll: (resumeId: string) => void;
+}) {
   const byLabel = new Map((m.sources ?? []).map((s) => [s.label, s]));
   const parts = m.text.split(/(\[S\d+\])/g);
   return (
@@ -434,6 +450,11 @@ function AssistantMessage({ m, streaming, onOpen, onAttach }: { m: Msg; streamin
               <JobCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />
             ))}
           </div>
+          {m.postings.kind === "resume" && m.postings.resumeId && (
+            <Button className="hl-rim [--hl-r:6px]" variant="outline" onClick={() => onViewAll(m.postings!.resumeId!)}>
+              <Sparkles aria-hidden="true" /> View all {m.postings.total > m.postings.postings.length ? m.postings.total : ""} matches · get bullets or apply
+            </Button>
+          )}
         </section>
       )}
       {m.text ? (

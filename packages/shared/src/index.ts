@@ -101,7 +101,7 @@ export const PostingSearchQuery = z.object({
 });
 
 export const MatchPostingInput = z.object({ resumeId: Uuid });
-export const PostingsForResumeInput = z.object({ resumeId: Uuid, limit: z.coerce.number().int().min(1).max(30).default(10) });
+export const PostingsForResumeInput = z.object({ resumeId: Uuid, limit: z.coerce.number().int().min(1).max(100).default(10) });
 
 export type PostingDto = {
   id: string;
