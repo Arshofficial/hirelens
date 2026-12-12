@@ -30,7 +30,7 @@ type Msg = {
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
-  postings?: { title: string; postings: PostingDto[]; total: number; kind?: "resume"; resumeId?: string };
+  postings?: { title: string; postings: PostingDto[]; total: number; query?: string; kind?: "resume"; resumeId?: string };
   needResume?: boolean;
   error?: ApiError;
 };
@@ -39,7 +39,8 @@ type ModalState =
   | { type: "posting"; id: string }
   | { type: "report"; id: string }
   | { type: "matches"; resumeId: string }
-  | { type: "documents" | "tracker" | "metrics" | "pool" }
+  | { type: "documents" | "tracker" | "metrics" }
+  | { type: "pool"; query?: string }
   | null;
 
 const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool" };
@@ -322,6 +323,7 @@ export default function Home() {
                       onOpen={openPosting}
                       currentResumeId={resume?.status === "ready" ? resume.id : null}
                       onViewAll={(rid) => setModal({ type: "matches", resumeId: rid })}
+                      onViewResults={(q) => setModal({ type: "pool", query: q })}
                       onAttach={() => fileRef.current?.click()}
                     />
                   )}
@@ -424,7 +426,7 @@ export default function Home() {
         {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} />}
         {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => setModal({ type: "pool" })} />}
         {modal?.type === "metrics" && <MetricsView />}
-        {modal?.type === "pool" && <PoolView onOpen={openPosting} />}
+        {modal?.type === "pool" && <PoolView onOpen={openPosting} initialQuery={modal.query} />}
       </Modal>
     </div>
   );
@@ -436,6 +438,7 @@ function AssistantMessage({
   onOpen,
   onAttach,
   onViewAll,
+  onViewResults,
   currentResumeId,
 }: {
   m: Msg;
@@ -443,6 +446,7 @@ function AssistantMessage({
   onOpen: (id: string) => void;
   onAttach: () => void;
   onViewAll: (resumeId: string) => void;
+  onViewResults: (query: string) => void;
   currentResumeId: string | null;
 }) {
   // Older saved chats predate the "kind" flag: recognise them by title and use the current resume.
@@ -461,6 +465,11 @@ function AssistantMessage({
               <JobCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />
             ))}
           </div>
+          {!isResumeList && m.postings.total > m.postings.postings.length && m.postings.query && (
+            <Button variant="outline" onClick={() => onViewResults(m.postings!.query === "latest" ? "" : m.postings!.query!)}>
+              <Briefcase aria-hidden="true" /> View all {m.postings.total} results
+            </Button>
+          )}
           {isResumeList && viewAllId && (
             <Button className="hl-rim [--hl-r:6px]" variant="outline" onClick={() => onViewAll(viewAllId)}>
               <Sparkles aria-hidden="true" /> View all {m.postings.kind === "resume" && m.postings.total > m.postings.postings.length ? `${m.postings.total} ` : ""}matches · get

@@ -8,12 +8,12 @@ import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/use-api";
 import { JobCard, ago } from "./job-card";
 
-export function PoolView({ onOpen }: { onOpen: (id: string) => void }) {
+export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) => void; initialQuery?: string }) {
   const stats = useApi<{ stats: PoolStatsDto }>("/v1/postings/stats");
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
+  const [q, setQ] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
   const [remote, setRemote] = useState(false);
-  const list = useApi<{ postings: PostingDto[]; total: number }>(`/v1/postings?limit=24&q=${encodeURIComponent(query)}${remote ? "&remote=true" : ""}`);
+  const list = useApi<{ postings: PostingDto[]; total: number }>(`/v1/postings?limit=50&q=${encodeURIComponent(query)}${remote ? "&remote=true" : ""}`);
   const s = stats.data?.stats;
 
   return (
