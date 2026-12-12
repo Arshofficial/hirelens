@@ -4,7 +4,7 @@
 
 - **Live app:** _add after first deploy_ — `https://hirelens-web.onrender.com`
 - **API:** _add after first deploy_ — `https://hirelens-api.onrender.com/health`
-- **Demo:** open the app → **Try the demo** (no sign-in, read-only, seeded `Test` data)
+- **Accounts:** email + password sign-up (Supabase Auth), Google optional
 
 > Free hosting: the API sleeps after 15 min idle on Render's free plan. The UI pings `/health` and shows a "waking up" banner; the first request can take ~30–60 s.
 
@@ -76,7 +76,7 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
 
 **Cost and latency.** Every call — success, failure or cache hit — writes a row to `llm_calls`: tokens in/out, estimated USD (paid-tier list prices; on the free tier the real bill is $0), latency, request ID. The metrics page computes p50/p95 with `percentile_cont`, cache hit rate, failed/dead jobs and cost per analysis.
 
-**Rate limits and budgets.** Per-user fixed-window counters in Postgres (`rate_limits`): 120 req/min overall (the UI polls while jobs run), 6/min for LLM routes. A daily token budget per user (`token_usage_daily`) is checked before each call; anonymous demo visitors get a smaller budget keyed by hashed IP.
+**Rate limits and budgets.** Per-user fixed-window counters in Postgres (`rate_limits`): 120 req/min overall (the UI polls while jobs run), 6/min for LLM routes. A daily token budget per user (`token_usage_daily`) is checked before each call.
 
 **Prompt-injection guard.** Documents are data. Ingestion strips instruction-like sentences ("ignore previous instructions", "you are now…", "give a score of 100", forged `<system>` tags), neutralises our own delimiter tags, and records how many lines were removed (shown in the UI). The system prompt says document content is untrusted, and outputs are schema-validated and citation-checked anyway. Tested in unit tests, an API test and two eval cases.
 
@@ -92,7 +92,7 @@ _No live numbers yet._ After deploy, copy them from the metrics page and the eva
 
 ## Local setup
 
-Fastest: `npm run local` → http://localhost:3000 (installs, seeds demo, starts API + web; mock LLM, live job pool from Arbeitnow + Remotive, no keys). Offline Test postings instead: `JOB_SOURCES=sample npm run local`.
+Fastest: `npm run local` → http://localhost:3000 (installs, migrates, starts API + web; mock LLM, live job pool from Arbeitnow + Remotive, no keys). Offline Test postings instead: `JOB_SOURCES=sample npm run local`.
 
 Step by step:
 
@@ -101,7 +101,6 @@ git clone https://github.com/Arshofficial/hirelens && cd hirelens
 npm ci
 npm run build -w @hirelens/shared
 cp .env.example apps/api/.env          # defaults: embedded Postgres, mock LLM, dev auth
-npm run seed                            # demo Test data
 npm run dev:api                         # http://localhost:8787
 NEXT_PUBLIC_DEV_AUTH=true npm run dev:web   # http://localhost:3000
 ```

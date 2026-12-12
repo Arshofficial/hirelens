@@ -32,7 +32,6 @@ For the job-application agent that takes this repo from tested to live. Every st
 | `LLM_TIMEOUT_MS`, `PRICING_JSON` | no | tuning |
 | `CACHE_TTL_HOURS`, `RATE_LIMIT_PER_MINUTE`, `LLM_RATE_LIMIT_PER_MINUTE`, `DAILY_TOKEN_BUDGET`, `DEMO_DAILY_TOKEN_BUDGET`, `MAX_UPLOAD_BYTES` | no | guardrails (defaults in `.env.example`) |
 | `WORKER_ENABLED`, `WORKER_POLL_MS`, `JOB_MAX_ATTEMPTS`, `JOB_BACKOFF_BASE_MS` | no | queue tuning |
-| `DEMO_USER_ID` | no | fixed UUID for the demo account |
 | `JOB_SOURCES` | yes | e.g. `arbeitnow,remotive,adzuna` (+ `greenhouse,lever,ashby` with lists below) |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` | no | free key at developer.adzuna.com; `in` for India |
 | `GREENHOUSE_BOARDS`, `LEVER_COMPANIES`, `ASHBY_ORGS` | no | comma lists of board slugs; check each one loads first |
@@ -106,14 +105,6 @@ DATABASE_URL='postgresql://…' npm run migrate
 
 Migrations are plain SQL in `supabase/migrations/`, applied in order and tracked in `public.schema_migrations`. `supabase db push` works as well. `0000_local_shim.sql` is a no-op on Supabase.
 
-Seed the public demo once, with the **real** model, so demo reports are genuine Gemini output:
-
-```bash
-DATABASE_URL='postgresql://…' LLM_PROVIDER=gemini GEMINI_API_KEY=… AUTH_MODE=dev npm run seed
-```
-
-(`AUTH_MODE=dev` only skips the production checks for this one-off script; the seed never serves HTTP.)
-
 ## Running the evals
 
 ```bash
@@ -147,7 +138,7 @@ Results go to `evals/results/latest.json` and the CI job summary. With `EVAL_DAT
 - [ ] `npm run migrate` applied to Supabase (or applied by the Render build)
 - [ ] Render blueprint deployed; all required env vars set; `WEB_ORIGINS` and `NEXT_PUBLIC_API_URL` point at the real URLs
 - [ ] `GET /health/ready` returns `{ ok: true, db: true, provider: "gemini" }`
-- [ ] Demo seeded with the real model; **Try the demo** shows a report, bullets, chat and tracker
+- [ ] New account: sign up → confirm email → attach resume → search → match → tailor → track
 - [ ] Sign in with Google and with a magic link; upload a PDF and a DOCX; run a match, tailor and chat
 - [ ] Second account cannot see the first account's documents (RLS)
 - [ ] `GEMINI_API_KEY` and `EVAL_DATABASE_URL` added as GitHub secrets; one eval run stored; metrics page shows it

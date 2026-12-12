@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Loader2, ShieldCheck, ShieldX } from "lucide-react";
 import type { CitedChunk, MatchReportDto, Requirement, TailorResultDto } from "@hirelens/shared";
 import { Citation } from "@/components/citation";
@@ -17,9 +16,8 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { fmtDate } from "@/lib/utils";
 
-export function ReportView({ id, onOpenTracker }: { id: string | null; onOpenTracker?: () => void }) {
+export function ReportView({ id, onOpenTracker }: { id: string; onOpenTracker: () => void }) {
   const { data, error, loading, reload } = useApi<{ report: MatchReportDto }>(id ? `/v1/matches/${id}` : null);
-  if (!id) return <EmptyState title="No report selected" body="Open a report from your documents page." action={<Link className="underline" href="/dashboard/">Go to documents</Link>} />;
   if (loading && !data) return <LoadingState label="Loading report…" rows={5} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return null;
@@ -181,7 +179,7 @@ function Tailor({ reportId }: { reportId: string }) {
   );
 }
 
-function AddToTracker({ reportId, jdTitle, onOpenTracker }: { reportId: string; jdTitle: string; onOpenTracker?: () => void }) {
+function AddToTracker({ reportId, jdTitle, onOpenTracker }: { reportId: string; jdTitle: string; onOpenTracker: () => void }) {
   const { auth } = useSession();
   // Titles of JDs created from pooled postings look like "Role · Company".
   const split = jdTitle.lastIndexOf(" · ");
@@ -198,15 +196,9 @@ function AddToTracker({ reportId, jdTitle, onOpenTracker }: { reportId: string; 
         {state === "done" ? (
           <p className="text-success" role="status">
             Added.{" "}
-            {onOpenTracker ? (
-              <button className="underline" onClick={onOpenTracker}>
-                Open tracker
-              </button>
-            ) : (
-              <Link className="underline" href="/tracker/">
-                Open tracker
-              </Link>
-            )}
+<button className="underline" onClick={onOpenTracker}>
+              Open tracker
+            </button>
           </p>
         ) : (
           <form

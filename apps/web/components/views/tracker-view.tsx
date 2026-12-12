@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ApplicationStatus, type ApplicationDto } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -12,7 +11,7 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { cn, fmtDate } from "@/lib/utils";
 
-export function TrackerView({ onOpenReport }: { onOpenReport?: (id: string) => void }) {
+export function TrackerView({ onOpenReport, onFindJobs }: { onOpenReport: (id: string) => void; onFindJobs: () => void }) {
   const { auth } = useSession();
   const { data, error, loading, reload, setData } = useApi<{ applications: ApplicationDto[] }>("/v1/applications");
   const [saveError, setSaveError] = useState<ApiError | null>(null);
@@ -43,7 +42,15 @@ export function TrackerView({ onOpenReport }: { onOpenReport?: (id: string) => v
           ) : error ? (
             <ErrorState error={error} onRetry={reload} />
           ) : !data?.applications.length ? (
-            <EmptyState title="Nothing tracked yet" body="Open a match report and choose “Add to tracker”." action={<Link className="underline" href="/dashboard/">Go to documents</Link>} />
+            <EmptyState
+              title="Nothing tracked yet"
+              body="Open a job, run a match against your resume, then choose “Add to tracker”."
+              action={
+                <button className="text-sm underline underline-offset-2" onClick={onFindJobs}>
+                  Browse the job pool
+                </button>
+              }
+            />
           ) : (
             <Table>
               <TableCaption>{data.applications.length} application(s)</TableCaption>
@@ -80,14 +87,10 @@ export function TrackerView({ onOpenReport }: { onOpenReport?: (id: string) => v
                     </TableCell>
                     <TableCell className="text-muted-foreground">{fmtDate(a.createdAt)}</TableCell>
                     <TableCell>
-                      {a.reportId && onOpenReport ? (
+                      {a.reportId && (
                         <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(a.reportId!)}>
                           View report<span className="sr-only"> for {a.company}</span>
                         </button>
-                      ) : a.reportId && (
-                        <Link className="text-sm underline underline-offset-2" href={`/report/?id=${a.reportId}`}>
-                          View report<span className="sr-only"> for {a.company}</span>
-                        </Link>
                       )}
                     </TableCell>
                   </TableRow>

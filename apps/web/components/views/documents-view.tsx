@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, Trash2 } from "lucide-react";
 import type { DocumentDto, JobDto } from "@hirelens/shared";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -20,9 +19,8 @@ import { cn, fmtDate } from "@/lib/utils";
 
 type MatchSummary = { id: string; score: number; resumeTitle: string; jdTitle: string; createdAt: string };
 
-export function DocumentsView({ onOpenReport }: { onOpenReport?: (id: string) => void }) {
-  const router = useRouter();
-  const openReport = onOpenReport ?? ((id: string) => router.push(`/report/?id=${id}`));
+export function DocumentsView({ onOpenReport }: { onOpenReport: (id: string) => void }) {
+  const openReport = onOpenReport;
   const docs = useApi<{ documents: DocumentDto[] }>("/v1/documents");
   const matches = useApi<{ matches: MatchSummary[] }>("/v1/matches");
   const pending = docs.data?.documents.some((d) => d.status === "pending");

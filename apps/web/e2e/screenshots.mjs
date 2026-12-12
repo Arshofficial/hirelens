@@ -1,4 +1,5 @@
-// Capture README screenshots from a running local stack (demo mode). Usage: node e2e/screenshots.mjs
+// Capture README screenshots from a running local stack (dev sign-in, sample job source).
+// Usage: start API with AUTH_MODE=dev JOB_SOURCES=sample, serve the web build, then: node e2e/screenshots.mjs
 import { chromium } from "@playwright/test";
 const out = process.env.OUT ?? "../../docs/screenshots";
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
@@ -7,32 +8,20 @@ const ask = async (t) => {
   await page.getByLabel("Message HireLens").fill(t);
   await page.getByRole("button", { name: "Send" }).click();
 };
-await page.goto("http://localhost:3000/?demo=1");
+await page.goto("http://localhost:3000/login/");
+await page.getByLabel("Email").fill("test.screens@example.com");
+await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
+await page.waitForURL("http://localhost:3000/");
 await page.getByText(/live postings/).waitFor();
-await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/home.png` });
-await ask("React developer jobs in Bengaluru");
+await ask("remote react jobs");
 await page.getByRole("button", { name: /Job ID/ }).first().waitFor();
-await ask("Which cloud have I deployed services to?");
-await page.getByTestId("answer").nth(1).waitFor();
-await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/chat.png` });
 await page.getByRole("button", { name: /Job ID/ }).first().click();
 await page.getByRole("dialog", { name: "Job posting" }).getByRole("region", { name: "Job description" }).waitFor();
-await page.waitForTimeout(500);
 await page.screenshot({ path: `${out}/posting.png` });
 await page.keyboard.press("Escape");
-await page.getByRole("button", { name: "Documents" }).click();
-await page.getByRole("dialog").getByRole("button", { name: /Test JD – Frontend/ }).click();
-await page.getByRole("dialog", { name: "Match report" }).getByRole("button", { name: /suggest bullets/i }).click();
-await page.getByLabel("Grounded").first().waitFor();
-await page.screenshot({ path: `${out}/report.png` });
-await page.keyboard.press("Escape");
-await page.getByRole("button", { name: "Job pool" }).click();
+await page.getByRole("button", { name: "Job pool" }).first().click();
 await page.getByText(/matching postings/).waitFor();
 await page.screenshot({ path: `${out}/pool.png` });
-await page.keyboard.press("Escape");
-await page.getByRole("button", { name: "Metrics" }).click();
-await page.getByText("LLM calls").waitFor();
-await page.screenshot({ path: `${out}/metrics.png` });
 await browser.close();

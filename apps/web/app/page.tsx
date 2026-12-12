@@ -412,7 +412,7 @@ export default function Home() {
         )}
         {modal?.type === "report" && <ReportView id={modal.id} onOpenTracker={() => setModal({ type: "tracker" })} />}
         {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} />}
-        {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} />}
+        {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => setModal({ type: "pool" })} />}
         {modal?.type === "metrics" && <MetricsView />}
         {modal?.type === "pool" && <PoolView onOpen={openPosting} />}
       </Modal>
