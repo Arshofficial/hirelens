@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { JD, RESUME, USER_A, auth, setup } from "./helpers.js";
+import { JD, RESUME, USER_A, USER_B, auth, setup } from "./helpers.js";
 import { makePdf } from "./pdf.js";
 import { routeIntent } from "../src/pool/assistant.js";
 import { PoolIngestor, jobCode } from "../src/pool/ingest.js";
@@ -223,6 +223,27 @@ describe("chat + posting API", () => {
     // the chip's query really finds postings
     const out = await chat(body.suggestions[0].query);
     expect(out).toContain("event: postings");
+  });
+
+  it("ranks jobs the user can take from their country first, and marks the rest", async () => {
+    // USER_B has no resume: their device time zone says Germany, so on-site India jobs are "abroad".
+    const h = { ...auth(USER_B), "x-timezone": "Europe/Berlin" };
+    const res = await (await t.app.request("/v1/postings?q=engineer&limit=8", { headers: h })).json();
+    expect(res.home).toMatchObject({ code: "DE", from: "timezone" });
+    const flags = res.postings.map((x: { eligibility: { eligible: boolean } }) => x.eligibility.eligible);
+    expect(flags[0]).toBe(true); // Remote (Global) first
+    expect(flags.indexOf(false)).toBeGreaterThan(flags.lastIndexOf(true) - 1); // no eligible job after an ineligible one
+    expect(res.postings.find((x: { eligibility: { eligible: boolean } }) => !x.eligibility.eligible).eligibility.label).toMatch(/On-site · India|Remote · India only/);
+
+    // Asking for abroad keeps every job, ranked on relevance alone.
+    const all = await (await t.app.request("/v1/postings?q=engineer&limit=8&abroad=true", { headers: h })).json();
+    expect(all.abroad).toBe(true);
+    expect(all.postings.some((x: { eligibility: { eligible: boolean } }) => !x.eligibility.eligible)).toBe(true);
+
+    // The user's own choice wins over time zone.
+    const chosen = await (await t.app.request("/v1/postings?q=engineer&limit=8", { headers: { ...h, "x-home-country": "IN" } })).json();
+    expect(chosen.home).toMatchObject({ code: "IN", from: "choice" });
+    expect(chosen.postings[0].eligibility.eligible).toBe(true);
   });
 
   it("posting detail by Job ID and pool stats", async () => {

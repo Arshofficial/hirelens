@@ -5,10 +5,25 @@ import { AppError } from "../lib/errors.js";
 import { sha256 } from "../lib/text.js";
 import { enqueue } from "../services/queue.js";
 import { detectSkills, displaySkill, websearch } from "./suggest.js";
+import { eligibility, eligibilityTier } from "./geo.js";
 
-const COLS = "id, job_code, source, title, company, location, remote, url, tags, posted_at, left(description, 600) as description";
+/** Rank for the user's location: home = their country (null = unknown); abroad = they asked for jobs abroad. */
+export type HomeOpts = { home: string | null; abroad: boolean };
+const NO_HOME: HomeOpts = { home: null, abroad: false };
+const tagFor = (r: Row, home: string | null) =>
+  home ? eligibility(home, { location: r.location, remote: r.remote, source: r.source, country: r.country }) : undefined;
+/** Stable re-sort: jobs the user can take first (unless they asked for abroad), keeping the incoming order within a tier. */
+function byEligibility<T>(items: T[], status: (x: T) => string | undefined, opts: HomeOpts): T[] {
+  if (!opts.home || opts.abroad) return items;
+  return items
+    .map((x, i) => ({ x, i, t: eligibilityTier((status(x) ?? "unknown") as Parameters<typeof eligibilityTier>[0]) }))
+    .sort((a, b) => a.t - b.t || a.i - b.i)
+    .map((y) => y.x);
+}
 
-type Row = { id: string; job_code: string; source: string; title: string; company: string; location: string; remote: boolean; url: string; tags: string[]; posted_at: Date | null; description: string; distance?: number };
+const COLS = "id, job_code, source, title, company, location, remote, country, url, tags, posted_at, left(description, 600) as description";
+
+type Row = { id: string; job_code: string; source: string; title: string; company: string; location: string; remote: boolean; country?: string | null; url: string; tags: string[]; posted_at: Date | null; description: string; distance?: number };
 
 const snippet = (d: string) => d.replace(/\s+/g, " ").trim().slice(0, 220);
 
@@ -49,13 +64,22 @@ export function normalizeQuery(q: string): { text: string; remote: boolean | und
 }
 
 /** Job ID → exact match; keywords → Postgres full-text search ranked by relevance then recency. */
-export async function searchPostings(q: Queryable, args: { q?: string; remote?: boolean; limit: number; offset?: number }): Promise<{ postings: PostingDto[]; total: number; query: string }> {
+export async function searchPostings(
+  q: Queryable,
+  args: { q?: string; remote?: boolean; limit: number; offset?: number },
+  opts: HomeOpts = NO_HOME,
+): Promise<{ postings: PostingDto[]; total: number; query: string }> {
   const raw = args.q?.trim() ?? "";
   const code = raw.match(JOB_CODE_RE)?.[0]?.toUpperCase();
+  const withTag = (r: Row): PostingDto => ({ ...toPostingDto(r), ...(opts.home ? { eligibility: tagFor(r, opts.home) } : {}) });
   if (code) {
     const rows = await q.query<Row>(`select ${COLS} from public.postings where job_code = $1`, [code]);
-    return { postings: rows.map(toPostingDto), total: rows.length, query: code };
+    return { postings: rows.map(withTag), total: rows.length, query: code };
   }
+  // Location-aware: look at a wider window of the best keyword matches, then put the ones the user can take first.
+  const reorder = Boolean(opts.home && !opts.abroad && !(args.offset ?? 0));
+  const want = args.limit;
+  if (reorder) args = { ...args, limit: Math.min(200, want * 5) };
   const { text, remote: impliedRemote } = normalizeQuery(raw);
   const remote = args.remote ?? impliedRemote;
   // OR the terms so "react bengaluru" still finds React jobs elsewhere, ranked lower.
@@ -75,7 +99,9 @@ export async function searchPostings(q: Queryable, args: { q?: string; remote?: 
     tsq ? [...filters, args.limit, args.offset ?? 0, all] : [...filters, args.limit, args.offset ?? 0],
   );
   const [{ n } = { n: 0 }] = await q.query<{ n: number }>(`select count(*)::int as n from public.postings where ${where}`, filters);
-  return { postings: rows.map(toPostingDto), total: Number(n), query: text || "latest" };
+  const tagged = rows.map(withTag);
+  const postings = reorder ? byEligibility(tagged, (x) => x.eligibility?.status, opts).slice(0, want) : tagged;
+  return { postings, total: Number(n), query: text || "latest" };
 }
 
 export async function getPosting(q: Queryable, idOrCode: string): Promise<PostingDetailDto> {
@@ -95,7 +121,7 @@ export async function getPosting(q: Queryable, idOrCode: string): Promise<Postin
  *  3. title bonus — the posting's title names one of the candidate's core skills/roles
  * Candidates come from both full-text search on the resume's skills and vector search.
  */
-export async function postingsForResume(q: Queryable, userId: string, resumeId: string, limit: number): Promise<PostingDto[]> {
+export async function postingsForResume(q: Queryable, userId: string, resumeId: string, limit: number, opts: HomeOpts = NO_HOME): Promise<PostingDto[]> {
   const [doc] = await q.query<{ status: string; raw_text: string | null }>(
     "select status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
     [resumeId, userId],
@@ -126,9 +152,11 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
   );
   const seen = new Map<string, Cand>();
   for (const r of [...byFts, ...byVec]) if (!seen.has(r.id)) seen.set(r.id, r);
-  const scored = scoreForResume([...seen.values()], skills);
+  const scored = scoreForResume([...seen.values()], skills).map((x) => ({ ...x, e: tagFor(x.r, opts.home) }));
   scored.sort((a, b) => b.fit - a.fit);
-  return scored.slice(0, limit).map(({ r, matched, fit }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit }));
+  return byEligibility(scored, (x) => x.e?.status, opts)
+    .slice(0, limit)
+    .map(({ r, matched, fit, e }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit, ...(e ? { eligibility: e } : {}) }));
 }
 
 type Cand = Row & { full: string; distance: number | null };
@@ -167,8 +195,9 @@ export async function searchForResume(
   resumeId: string,
   query: string,
   limit: number,
+  opts: HomeOpts = NO_HOME,
 ): Promise<{ postings: PostingDto[]; total: number; query: string }> {
-  const found = await searchPostings(q, { q: query, limit: 60 });
+  const found = await searchPostings(q, { q: query, limit: 60 }, { ...opts, abroad: true });
   if (!found.postings.length || JOB_CODE_RE.test(query)) return { ...found, postings: found.postings.slice(0, limit) };
   const [doc] = await q.query<{ status: string; raw_text: string | null }>(
     "select status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
@@ -191,8 +220,13 @@ export async function searchForResume(
     combined: 0.55 * x.fit + 45 * (1 - (rank.get(x.r.id) ?? n) / n),
   }));
   scored.sort((a, b) => b.combined - a.combined);
+  const ranked = byEligibility(
+    scored.map((x) => ({ ...x, e: tagFor(x.r, opts.home) })),
+    (x) => x.e?.status,
+    opts,
+  );
   return {
-    postings: scored.slice(0, limit).map(({ r, matched, fit }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit })),
+    postings: ranked.slice(0, limit).map(({ r, matched, fit, e }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit, ...(e ? { eligibility: e } : {}) })),
     total: found.total,
     query: found.query,
   };

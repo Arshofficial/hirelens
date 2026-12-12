@@ -18,6 +18,8 @@ import {
   type ApplicationDto,
   type DocumentDto,
   type JobDto,
+  type HomeDto,
+  type PostingDto,
   type MeDto,
 } from "@hirelens/shared";
 import { callCtx, type AppEnv } from "../app.js";
@@ -34,6 +36,7 @@ import { getMetrics } from "../services/metrics.js";
 import { CONVERSE_JSON_SCHEMA, CONVERSE_PROMPT_VERSION, CONVERSE_SYSTEM, MATCH_PROMPT_VERSION, conversePrompt } from "../services/prompts.js";
 import { ConverseOutput, HELP_TEXT, guessSearch, routeIntent } from "../pool/assistant.js";
 import { getPosting, poolStats, postingToJd, postingsForResume, resumeProfile, searchForResume, searchPostings } from "../pool/search.js";
+import { countryShort, homeFromResume, homeFromTimeZone, wantsAbroad } from "../pool/geo.js";
 import { poolEvents, type PoolChange } from "../pool/events.js";
 import { resumeSuggestions } from "../pool/suggest.js";
 import { enqueue, type JobRow } from "../services/queue.js";
@@ -103,6 +106,25 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   const llmLimit = (c: C) => hitRateLimit(deps.db, p(c).subject, "llm", deps.env.LLM_RATE_LIMIT_PER_MINUTE);
   const asUser = <T>(c: C, fn: (q: Queryable) => Promise<T>) => deps.db.asUser(p(c).userId, fn);
 
+  /**
+   * Where the user works from: their own choice (x-home-country), else the location in their latest
+   * resume, else their device's time zone (x-timezone). Null when none of these tells us.
+   */
+  const resolveHome = async (c: C): Promise<HomeDto | null> => {
+    const choice = c.req.header("x-home-country")?.trim().toUpperCase();
+    if (choice && /^[A-Z]{2}$/.test(choice)) return { code: choice, name: countryShort(choice), from: "choice" };
+    const [r] = await asUser(c, (q) =>
+      q.query<{ raw_text: string | null }>(
+        "select raw_text from public.documents where user_id = $1 and kind = 'resume' and status = 'ready' order by created_at desc limit 1",
+        [p(c).userId],
+      ),
+    );
+    const fromResume = homeFromResume(r?.raw_text ?? "");
+    if (fromResume) return { code: fromResume, name: countryShort(fromResume), from: "resume" };
+    const fromTz = homeFromTimeZone(c.req.header("x-timezone"));
+    return fromTz ? { code: fromTz, name: countryShort(fromTz), from: "timezone" } : null;
+  };
+
   // ---------- me ----------
   app.get("/v1/me", async (c) => {
     const pr = p(c);
@@ -111,6 +133,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       demo: pr.demo,
       isAdmin: pr.isAdmin,
       budget: { dailyTokens: pr.budget, usedToday: await tokensUsedToday(deps.db, pr.subject) },
+      home: await resolveHome(c),
     };
     return c.json(body);
   });
@@ -181,6 +204,28 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const [job] = await deps.db.asUser(userId, (q) => q.query<JobRow>("select * from public.jobs where idempotency_key = $1", [`ingest:${doc.id}`]));
     return { document: toDoc(doc), job: job ? toJob(job) : null, duplicate: true };
   }
+
+  /** The original uploaded file (owner only), so the app can show it in a new tab. Text-only docs come back as plain text. */
+  app.get("/v1/documents/:id/file", async (c) => {
+    const { id } = parse(IdParam, c.req.param());
+    const [doc] = await asUser(c, (q) =>
+      q.query<{ title: string; storage_path: string | null; mime_type: string | null; raw_text: string | null }>(
+        "select title, storage_path, mime_type, raw_text from public.documents where id = $1 and user_id = $2",
+        [id, p(c).userId],
+      ),
+    );
+    if (!doc) throw new AppError("NOT_FOUND", "Document not found");
+    const name = doc.title.replace(/[^\w .-]+/g, "_").slice(0, 120) || "document";
+    if (!doc.storage_path) {
+      return new Response(doc.raw_text ?? "", { headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": `inline; filename="${name}.txt"`, "cache-control": "private, no-store" } });
+    }
+    const bytes = await deps.storage.get(doc.storage_path);
+    const mime = doc.mime_type ?? "application/octet-stream";
+    const ext = mime === "application/pdf" ? "pdf" : mime.includes("wordprocessingml") ? "docx" : "bin";
+    return new Response(Buffer.from(bytes), {
+      headers: { "content-type": mime, "content-disposition": `inline; filename="${name}.${ext}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" },
+    });
+  });
 
   app.delete("/v1/documents/:id", async (c) => {
     writable(c);
@@ -326,14 +371,31 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         );
         return r?.id;
       };
+      // Location: jobs the user can take from their country come first, unless they ask for abroad
+      // ("open to relocate", "jobs in Berlin"). Others still show, marked with where they are.
+      const home = await resolveHome(c);
+      const abroad = wantsAbroad(body.message, home?.code ?? null);
+      const geo = { home: home?.code ?? null, abroad };
+      const locationNote = (postings: PostingDto[]) => {
+        if (!home || !postings.length) return "";
+        const outside = postings.filter((x) => x.eligibility && !x.eligibility.eligible).length;
+        if (abroad) return outside ? ` Including jobs outside ${home.name}, as you asked.` : "";
+        const inside = postings.length - outside;
+        return outside
+          ? ` ${inside ? `Jobs you can take from ${home.name} come first; the` : "None of these are open to candidates in " + home.name + " — the"} ${outside} marked “outside ${home.name}” would need relocation.`
+          : ` All of these are open to you from ${home.name}.`;
+      };
       /** Keyword search; with a ready resume, the matches are ordered by fit. Streams the cards. */
       const showJobs = async (query: string, title?: string) => {
         const resumeId = await readyResumeId();
         const found = resumeId
-          ? await asUser(c, (q) => searchForResume(q, pr.userId, resumeId, query, 8)).catch(() => searchPostings(deps.db, { q: query, limit: 8 }))
-          : await searchPostings(deps.db, { q: query, limit: 8 });
+          ? await asUser(c, (q) => searchForResume(q, pr.userId, resumeId, query, 8, geo)).catch(() => searchPostings(deps.db, { q: query, limit: 8 }, geo))
+          : await searchPostings(deps.db, { q: query, limit: 8 }, geo);
         const personal = found.postings.some((p) => p.fit !== undefined);
-        await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: title ?? `Results for “${found.query}”${personal ? " · ranked for your resume" : ""}`, ...found }) });
+        await stream.writeSSE({
+          event: "postings",
+          data: JSON.stringify({ title: title ?? `Results for “${found.query}”${personal ? " · ranked for your resume" : ""}`, ...found, home, abroad }),
+        });
         return { found, personal };
       };
       try {
@@ -350,7 +412,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
           const ranked = await showJobs(q, intent.kind === "job_code" ? `Job ${intent.code}` : undefined);
           await say(
             ranked.found.postings.length
-              ? `Found ${ranked.found.total} posting${ranked.found.total === 1 ? "" : "s"} in the pool${ranked.found.total > ranked.found.postings.length ? ` — showing the top ${ranked.found.postings.length}` : ""}${ranked.personal ? ", ordered by how well they fit your resume" : ""}. Open one to see details or run a match.`
+              ? `Found ${ranked.found.total} posting${ranked.found.total === 1 ? "" : "s"} in the pool${ranked.found.total > ranked.found.postings.length ? ` — showing the top ${ranked.found.postings.length}` : ""}${ranked.personal ? ", ordered by how well they fit your resume" : ""}.${locationNote(ranked.found.postings)} Open one to see details or run a match.`
               : intent.kind === "job_code"
                 ? `No posting with ID ${intent.code} is in the pool (it may have expired).`
                 : "Nothing in the pool matches that yet. Try broader keywords — new jobs arrive every couple of minutes.",
@@ -394,18 +456,18 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             await stream.writeSSE({ event: "action", data: JSON.stringify({ type: "need_resume" }) });
             await say("Attach your resume first (the + button), then ask again and I'll rank the pool against it.");
           } else {
-            const ranked = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 100));
+            const ranked = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 100, geo));
             const relevant = ranked.filter((x) => (x.fit ?? 0) >= 30);
             // "top 2 jobs for me" → show exactly that many (1–8).
             const want = Number(body.message.match(/\btop\s+(\d{1,2})\b/i)?.[1] ?? 8);
             const postings = (relevant.length ? relevant : ranked).slice(0, Math.min(8, Math.max(1, want)));
             await stream.writeSSE({
               event: "postings",
-              data: JSON.stringify({ title: "Closest to your resume", postings, total: relevant.length, query: "resume", kind: "resume", resumeId }),
+              data: JSON.stringify({ title: "Closest to your resume", postings, total: relevant.length, query: "resume", kind: "resume", resumeId, home, abroad }),
             });
             await say(
               postings.length
-                ? "Ranked by how many of your resume's skills each job asks for, plus semantic similarity. Open a job and run “Match” for a scored, cited report."
+                ? `Ranked by how many of your resume's skills each job asks for, plus semantic similarity.${locationNote(postings)} Open a job and run “Match” for a scored, cited report.`
                 : "No postings have embeddings yet — the pool embeds a batch every refresh. Try a keyword search meanwhile.",
             );
           }
@@ -436,7 +498,9 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   // ---------- job pool ----------
   app.get("/v1/postings", async (c) => {
     const query = parse(PostingSearchQuery, c.req.query());
-    return c.json(await searchPostings(deps.db, query));
+    const home = await resolveHome(c);
+    const abroad = query.abroad ?? wantsAbroad(query.q ?? "", home?.code ?? null);
+    return c.json({ ...(await searchPostings(deps.db, query, { home: home?.code ?? null, abroad })), home, abroad });
   });
 
   app.get("/v1/postings/stats", async (c) => c.json({ stats: await poolStats(deps.db) }));
@@ -508,7 +572,10 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
 
   app.post("/v1/postings/for-resume", async (c) => {
     const body = parse(PostingsForResumeInput, await jsonBody(c.req));
-    return c.json({ postings: await asUser(c, (q) => postingsForResume(q, p(c).userId, body.resumeId, body.limit)) });
+    const home = await resolveHome(c);
+    const abroad = Boolean(body.includeAbroad);
+    const postings = await asUser(c, (q) => postingsForResume(q, p(c).userId, body.resumeId, body.limit, { home: home?.code ?? null, abroad }));
+    return c.json({ postings, home, abroad });
   });
 
   /** Posting → user's JD document → ingest job → match job (worker runs them in order). */

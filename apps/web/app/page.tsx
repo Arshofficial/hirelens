@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
-import type { CitedChunk, DocumentDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
+import type { CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { Citation } from "@/components/citation";
 import { JobCard } from "@/components/chat/job-card";
@@ -20,7 +20,9 @@ import { DocumentsView } from "@/components/views/documents-view";
 import { MetricsView } from "@/components/views/metrics-view";
 import { ReportView } from "@/components/views/report-view";
 import { TrackerView } from "@/components/views/tracker-view";
-import { ApiError, api, apiStream } from "@/lib/api";
+import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
+import { getHomeChoice, setHomeChoice } from "@/lib/home";
+import { ContextBar } from "@/components/chat/context-bar";
 import { useSession } from "@/lib/session";
 import { useLivePoolCount } from "@/lib/use-live-count";
 import { cn, uuid } from "@/lib/utils";
@@ -30,7 +32,7 @@ type Msg = {
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
-  postings?: { title: string; postings: PostingDto[]; total: number; query?: string; kind?: "resume"; resumeId?: string };
+  postings?: { title: string; postings: PostingDto[]; total: number; query?: string; kind?: "resume"; resumeId?: string; home?: HomeDto | null; abroad?: boolean };
   needResume?: boolean;
   error?: ApiError;
 };
@@ -55,6 +57,8 @@ export default function Home() {
   const [modal, setModal] = useState<ModalState>(null);
   const [resume, setResume] = useState<DocumentDto | null>(null);
   const [resumeChecked, setResumeChecked] = useState(false);
+  const [home, setHome] = useState<HomeDto | null>(null);
+  const [homeChoice, setHomeChoiceState] = useState<string | null>(null);
   const [skipResume, setSkipResume] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<ApiError | null>(null);
@@ -76,6 +80,18 @@ export default function Home() {
     setResumeChecked(true);
     return r;
   }, [auth, signedIn]);
+
+  const loadHome = useCallback(() => {
+    if (!signedIn) return;
+    api<MeDto>(auth, "/v1/me")
+      .then((me) => setHome(me.home))
+      .catch(() => undefined);
+  }, [auth, signedIn]);
+  useEffect(() => setHomeChoiceState(getHomeChoice()), []);
+  // Where the user works from can change with their resume.
+  useEffect(() => {
+    if (resume?.status !== "pending") loadHome();
+  }, [loadHome, resume?.id, resume?.status]);
 
   const reloadResume = useCallback(() => {
     loadResume().catch(() => undefined);
@@ -431,21 +447,19 @@ export default function Home() {
 
           {/* composer */}
           <div className={cn("mx-auto w-full max-w-3xl shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-5", !empty && "pt-2")}>
-            {resume && (
-              <div className="mb-2 flex items-center gap-2 text-xs text-zinc-400" aria-live="polite">
-                <Paperclip className="size-3" aria-hidden="true" />
-                <span>
-                  Resume: <span className="text-zinc-200">{resume.title}</span> ·{" "}
-                  {resume.status === "pending" ? (
-                    "processing…"
-                  ) : resume.status === "failed" ? (
-                    <span className="text-red-300">couldn&apos;t be read{resume.error ? ` (${resume.error})` : ""} — attach another with +</span>
-                  ) : (
-                    "ready"
-                  )}
-                </span>
-              </div>
-            )}
+            <ContextBar
+              resume={resume}
+              home={home}
+              homeChoice={homeChoice}
+              onView={() => openDocumentFile(auth, resume!.id)}
+              onReplace={() => fileRef.current?.click()}
+              onManage={() => setModal({ type: "documents" })}
+              onChooseHome={(code) => {
+                setHomeChoice(code);
+                setHomeChoiceState(code);
+                loadHome();
+              }}
+            />
             {uploadError && <ErrorState error={uploadError} />}
             <form
               id="composer"
@@ -568,7 +582,7 @@ function AssistantMessage({
           <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">{m.postings.title}</h2>
           <div className="grid gap-2.5 sm:grid-cols-2">
             {m.postings.postings.map((p) => (
-              <JobCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />
+              <JobCard key={p.id} p={p} home={m.postings!.home?.name} onOpen={() => onOpen(p.id)} />
             ))}
           </div>
           {!isResumeList && m.postings.total > m.postings.postings.length && m.postings.query && (

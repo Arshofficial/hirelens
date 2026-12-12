@@ -1,4 +1,5 @@
 import type { ApiErrorBody, ErrorCode } from "@hirelens/shared";
+import { getHomeChoice, timeZone } from "./home";
 
 /**
  * API base URL. Set NEXT_PUBLIC_API_URL in production. In `next dev` it defaults to the same-origin
@@ -30,7 +31,31 @@ export type Auth = { token: string | null };
 function headers(auth: Auth, extra: Record<string, string> = {}): Record<string, string> {
   const h: Record<string, string> = { ...extra };
   if (auth.token) h.authorization = `Bearer ${auth.token}`;
+  // Location for ranking: the user's own choice, else the API falls back to resume, then this time zone.
+  if (typeof window !== "undefined") {
+    const tz = timeZone();
+    if (tz) h["x-timezone"] = tz;
+    const home = getHomeChoice();
+    if (home) h["x-home-country"] = home;
+  }
   return h;
+}
+
+/** Open one of the user's documents (original file) in a new tab. */
+export async function openDocumentFile(auth: Auth, id: string): Promise<void> {
+  // Open the tab first (inside the click), so pop-up blockers allow it; fill it once the file arrives.
+  const tab = window.open("", "_blank");
+  try {
+    const res = await fetch(`${API_URL}/v1/documents/${id}/file`, { headers: headers(auth) });
+    if (!res.ok) throw await toError(res);
+    const url = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
 }
 
 async function toError(res: Response): Promise<ApiError> {

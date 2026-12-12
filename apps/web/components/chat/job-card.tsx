@@ -1,5 +1,6 @@
 import { MapPin, Wifi } from "lucide-react";
 import type { PostingDto } from "@hirelens/shared";
+import { EligibilityPill } from "./eligibility-pill";
 
 export function ago(iso: string | null): string {
   if (!iso) return "date n/a";
@@ -9,12 +10,12 @@ export function ago(iso: string | null): string {
   return `${Math.round(s / 86400)}d ago`;
 }
 
-export function JobCard({ p, onOpen }: { p: PostingDto; onOpen: () => void }) {
+export function JobCard({ p, onOpen, home }: { p: PostingDto; onOpen: () => void; home?: string | null }) {
   return (
     <button
       onClick={onOpen}
       className="hl-rim hl-rim-hover [--hl-r:12px] group flex w-full flex-col gap-1.5 rounded-xl border bg-card p-3.5 text-left transition hover:bg-accent focus-visible:outline-none"
-      aria-label={`${p.title} at ${p.company}, ${p.location}. Job ID ${p.jobCode}. Open details`}
+      aria-label={`${p.title} at ${p.company}, ${p.location}${p.eligibility && !p.eligibility.eligible ? ", outside your region" : ""}. Job ID ${p.jobCode}. Open details`}
     >
       <span className="flex items-start justify-between gap-2">
         <span className="font-medium leading-snug">{p.title}</span>
@@ -39,6 +40,7 @@ export function JobCard({ p, onOpen }: { p: PostingDto; onOpen: () => void }) {
           </span>
         )}
         <span>{ago(p.postedAt)}</span>
+        <EligibilityPill e={p.eligibility} home={home} />
         <span className="font-mono text-[11px] text-zinc-400">{p.jobCode}</span>
       </span>
       {p.matchedSkills && p.matchedSkills.length > 0 && (

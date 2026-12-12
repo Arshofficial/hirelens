@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowRight, Loader2, Search } from "lucide-react";
-import type { PoolStatsDto, PostingDto } from "@hirelens/shared";
+import type { HomeDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/use-api";
@@ -14,7 +14,11 @@ export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) =
   const [q, setQ] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [remote, setRemote] = useState(false);
-  const list = useApi<{ postings: PostingDto[]; total: number }>(`/v1/postings?limit=50&q=${encodeURIComponent(query)}${remote ? "&remote=true" : ""}`);
+  const [abroad, setAbroad] = useState(false);
+  const list = useApi<{ postings: PostingDto[]; total: number; home: HomeDto | null }>(
+    `/v1/postings?limit=50&q=${encodeURIComponent(query)}${remote ? "&remote=true" : ""}${abroad ? "&abroad=true" : ""}`,
+  );
+  const home = list.data?.home ?? null;
   const s = stats.data?.stats;
   // Search as you type (debounced); Enter or the button searches immediately.
   useEffect(() => {
@@ -67,6 +71,11 @@ export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) =
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={remote} onChange={(e) => setRemote(e.target.checked)} /> Remote only
         </label>
+        {home && (
+          <label className="flex items-center gap-2 text-sm" title={`Off: jobs you can take from ${home.name} come first`}>
+            <input type="checkbox" checked={abroad} onChange={(e) => setAbroad(e.target.checked)} /> Include jobs abroad equally
+          </label>
+        )}
       </form>
       {list.loading && !list.data ? (
         <LoadingState label="Searching the pool…" />
@@ -87,7 +96,7 @@ export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) =
           </p>
           <div className={cn("grid gap-3 transition-opacity sm:grid-cols-2 lg:grid-cols-3", searching && "opacity-50")} aria-busy={searching}>
             {list.data.postings.map((p) => (
-              <JobCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />
+              <JobCard key={p.id} p={p} home={home?.name} onOpen={() => onOpen(p.id)} />
             ))}
           </div>
         </>

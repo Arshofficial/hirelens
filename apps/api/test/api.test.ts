@@ -230,6 +230,21 @@ describe("rate limits + budgets", () => {
   });
 });
 
+describe("original resume file", () => {
+  it("serves the uploaded file to its owner only", async () => {
+    const form = new FormData();
+    form.set("kind", "resume");
+    form.set("title", "Test Resume – File");
+    form.set("file", new File([makePdf(["Test Resume File", "React developer in Noida, India"])], "r.pdf", { type: "application/pdf" }));
+    const { document } = await (await t.app.request("/v1/documents", { method: "POST", headers: auth(USER_A), body: form })).json();
+    const mine = await t.app.request(`/v1/documents/${document.id}/file`, { headers: auth(USER_A) });
+    expect(mine.status).toBe(200);
+    expect(mine.headers.get("content-type")).toBe("application/pdf");
+    expect(new TextDecoder().decode(new Uint8Array(await mine.arrayBuffer())).startsWith("%PDF")).toBe(true);
+    expect((await t.app.request(`/v1/documents/${document.id}/file`, { headers: auth(USER_B) })).status).toBe(404);
+  });
+});
+
 describe("saved chats follow the account", () => {
   const id = "33333333-3333-4333-8333-333333333333";
   const put = (user: string, body: unknown) =>

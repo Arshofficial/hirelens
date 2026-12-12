@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Briefcase, FileText, Loader2, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import { Briefcase, ExternalLink, FileText, Loader2, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import type { DocumentDto } from "@hirelens/shared";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { scoreTone } from "@/components/score";
 import { Button } from "@/components/ui/button";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { cn, fmtDate } from "@/lib/utils";
@@ -263,6 +263,9 @@ function ResumeDrop({ current, onDone }: { current: DocumentDto | null; onDone: 
               )}
             </div>
             <div className="flex w-full gap-2 sm:w-auto">
+              <Button size="sm" variant="ghost" onClick={() => openDocumentFile(auth, current.id).catch((e: ApiError) => setError(e))} aria-label={`View ${current.title} in a new tab`}>
+                <ExternalLink aria-hidden="true" /> View
+              </Button>
               <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={busy !== null}>
                 {busy === "upload" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} Replace
               </Button>

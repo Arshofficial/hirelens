@@ -111,10 +111,25 @@ export const PostingSearchQuery = z.object({
   remote: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   limit: z.coerce.number().int().min(1).max(50).default(12),
   offset: z.coerce.number().int().min(0).max(1000).default(0),
+  /** Rank jobs outside the user's country on fit alone (default: jobs they can take come first). */
+  abroad: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
 });
 
 export const MatchPostingInput = z.object({ resumeId: Uuid });
-export const PostingsForResumeInput = z.object({ resumeId: Uuid, limit: z.coerce.number().int().min(1).max(100).default(10) });
+export const PostingsForResumeInput = z.object({
+  resumeId: Uuid,
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  includeAbroad: z.boolean().optional(),
+});
+
+/** Where the user can work from, and how we know. */
+export type HomeDto = { code: string; name: string; from: "choice" | "resume" | "timezone" };
+export type EligibilityDto = {
+  /** local: in the user's country · remote: open to them · remote_restricted / abroad: not without relocating · unknown */
+  status: "local" | "remote" | "remote_restricted" | "abroad" | "unknown";
+  eligible: boolean;
+  label: string;
+};
 
 export type PostingDto = {
   id: string;
@@ -134,6 +149,8 @@ export type PostingDto = {
   matchedSkills?: string[];
   /** 0–100 fit for ranking resume-based search: skill overlap + semantic similarity. Not the LLM match score. */
   fit?: number;
+  /** Can the user take this job from their country? Present when their location is known. */
+  eligibility?: EligibilityDto;
 };
 
 export type PostingDetailDto = PostingDto & { description: string };
@@ -273,6 +290,8 @@ export type MeDto = {
   demo: boolean;
   isAdmin: boolean;
   budget: { dailyTokens: number; usedToday: number };
+  /** Where the user works from (their choice, resume or device time zone); null if unknown. */
+  home: HomeDto | null;
 };
 
 export const DEMO_HEADER = "x-hirelens-demo";

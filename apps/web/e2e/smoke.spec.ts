@@ -36,6 +36,14 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
 
+  // The resume line is a menu: view (new tab), replace, manage in Documents.
+  await page.getByRole("button", { name: /Resume: .*ready/ }).click();
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("menuitem", { name: /View resume/ }).click()]);
+  await tab.waitForURL(/^blob:/);
+  await tab.close();
+  // Location: the user's country decides which jobs come first.
+  await expect(page.getByRole("button", { name: /Jobs for / })).toBeVisible();
+
   await ask(page, "jobs that match my resume");
   await expect(page.getByRole("region", { name: "Closest to your resume" })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: /View all .*matches/ }).click();

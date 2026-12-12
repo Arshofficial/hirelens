@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, FileText, Loader2, MapPin, ShieldCheck, Sparkles, Wifi } from "lucide-react";
-import type { JobDto, PostingDto, TailorResultDto } from "@hirelens/shared";
+import type { HomeDto, JobDto, PostingDto, TailorResultDto } from "@hirelens/shared";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { cn, copyText } from "@/lib/utils";
 import { ago } from "./job-card";
+import { EligibilityPill } from "./eligibility-pill";
 
 type Phase = "idle" | "starting" | "preparing" | "scoring" | "writing" | "done" | "error";
 type RowState = { phase: Phase; reportId?: string; score?: number; tailor?: TailorResultDto; error?: ApiError | Error };
@@ -33,17 +34,24 @@ export function MatchesView({ resumeId, onOpenPosting, onOpenReport }: { resumeI
   const [error, setError] = useState<ApiError | null>(null);
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [minFit, setMinFit] = useState(30);
+  const [home, setHome] = useState<HomeDto | null>(null);
+  // Off: jobs the user can take from their country first, the rest after (marked). On: ranked on fit alone.
+  const [abroad, setAbroad] = useState(false);
   const alive = useRef(true);
 
   useEffect(() => {
     alive.current = true;
-    api<{ postings: PostingDto[] }>(auth, "/v1/postings/for-resume", { body: { resumeId, limit: 100 } })
-      .then((r) => setList(r.postings))
+    setList(null);
+    api<{ postings: PostingDto[]; home: HomeDto | null }>(auth, "/v1/postings/for-resume", { body: { resumeId, limit: 100, includeAbroad: abroad } })
+      .then((r) => {
+        setList(r.postings);
+        setHome(r.home);
+      })
       .catch((e: ApiError) => setError(e));
     return () => {
       alive.current = false;
     };
-  }, [auth, resumeId]);
+  }, [auth, resumeId, abroad]);
 
   const set = (id: string, patch: Partial<RowState>) => alive.current && setRows((r) => ({ ...r, [id]: { ...(r[id] ?? { phase: "idle" }), ...patch } }));
 
@@ -73,13 +81,27 @@ export function MatchesView({ resumeId, onOpenPosting, onOpenReport }: { resumeI
   if (error) return <ErrorState error={error} />;
   if (!list) return <LoadingState label="Ranking the job pool against your resume…" rows={5} />;
   const shown = list.filter((p) => (p.fit ?? 0) >= minFit);
+  const outside = shown.filter((p) => p.eligibility && !p.eligibility.eligible).length;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-400">
           {shown.length} of {list.length} ranked jobs · ranked by skills you have that each job asks for, plus meaning similarity
+          {home && (
+            <span className="block text-zinc-500">
+              {abroad
+                ? `Ranked on fit alone, including ${outside} outside ${home.name}.`
+                : `Jobs you can take from ${home.name} first${outside ? `; ${outside} outside ${home.name} follow, marked` : ""}.`}
+            </span>
+          )}
         </p>
+        <div className="flex flex-wrap items-center gap-3">
+        {home && (
+          <label className="flex items-center gap-2 text-sm text-zinc-300">
+            <input type="checkbox" checked={abroad} onChange={(e) => setAbroad(e.target.checked)} /> I can relocate (rank jobs abroad equally)
+          </label>
+        )}
         <label className="flex items-center gap-2 text-sm text-zinc-300">
           Minimum fit
           <select className="h-8 rounded-md border bg-background px-2" value={minFit} onChange={(e) => setMinFit(Number(e.target.value))}>
@@ -90,6 +112,7 @@ export function MatchesView({ resumeId, onOpenPosting, onOpenReport }: { resumeI
             ))}
           </select>
         </label>
+        </div>
       </div>
 
       {shown.length === 0 ? (
@@ -117,6 +140,7 @@ export function MatchesView({ resumeId, onOpenPosting, onOpenReport }: { resumeI
                       )}
                       <span>{ago(p.postedAt)}</span>
                       <span className="font-mono text-xs">{p.jobCode}</span>
+                      <EligibilityPill e={p.eligibility} home={home?.name} />
                     </span>
                     {p.matchedSkills && p.matchedSkills.length > 0 && (
                       <span className="mt-1 block text-xs text-emerald-300/90">Matches your {p.matchedSkills.join(", ")}</span>
