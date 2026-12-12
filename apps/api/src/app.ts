@@ -1,0 +1,78 @@
+import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
+import { DEMO_HEADER } from "@hirelens/shared";
+import { createAuthenticator, type Principal } from "./auth.js";
+import type { Deps } from "./deps.js";
+import { AppError, toErrorBody } from "./lib/errors.js";
+import type { Logger } from "./lib/logger.js";
+import type { CallCtx } from "./llm/service.js";
+import { hitRateLimit } from "./services/limits.js";
+import { registerRoutes } from "./routes/v1.js";
+
+export type AppVars = { requestId: string; log: Logger; principal: Principal };
+export type AppEnv = { Variables: AppVars };
+
+export function callCtx(p: Principal, requestId: string): CallCtx {
+  return { userId: p.userId, subject: p.subject, requestId, budget: p.budget };
+}
+
+export function createApp(deps: Deps) {
+  const app = new Hono<AppEnv>();
+  const authenticate = createAuthenticator(deps.env);
+  const startedAt = Date.now();
+
+  // ---- request id + structured access log ----
+  app.use("*", async (c, next) => {
+    const incoming = c.req.header("x-request-id");
+    const requestId = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+    const log = deps.log.child({ requestId });
+    c.set("requestId", requestId);
+    c.set("log", log);
+    c.header("x-request-id", requestId);
+    const t0 = performance.now();
+    await next();
+    log.info({ method: c.req.method, path: c.req.path, status: c.res.status, ms: Math.round(performance.now() - t0) }, "request");
+  });
+
+  app.use(
+    "*",
+    cors({
+      origin: deps.env.WEB_ORIGINS.split(",").map((s) => s.trim()),
+      allowHeaders: ["authorization", "content-type", "x-request-id", DEMO_HEADER],
+      exposeHeaders: ["x-request-id"],
+      maxAge: 600,
+    }),
+  );
+
+  // ---- one typed error format for everything ----
+  app.onError((err, c) => {
+    const requestId = c.get("requestId") ?? "unknown";
+    const appErr =
+      err instanceof AppError ? err : new AppError(err.name === "TimeoutError" ? "UPSTREAM_ERROR" : "INTERNAL", "Something went wrong");
+    if (appErr.status >= 500) (c.get("log") ?? deps.log).error({ err }, "unhandled_error");
+    return c.json(toErrorBody(appErr, requestId), appErr.status as 400);
+  });
+  app.notFound((c) => c.json(toErrorBody(new AppError("NOT_FOUND", "Route not found"), c.get("requestId")), 404));
+
+  // ---- health (used by the web app as a cold-start warm-up ping) ----
+  app.get("/health", (c) => c.json({ ok: true, uptimeS: Math.round((Date.now() - startedAt) / 1000) }));
+  app.get("/health/ready", async (c) => {
+    await deps.db.query("select 1");
+    return c.json({ ok: true, db: true, provider: deps.llm.provider.name, model: deps.llm.provider.generationModel });
+  });
+
+  // ---- /v1: auth → rate limit ----
+  app.use("/v1/*", bodyLimit({ maxSize: deps.env.MAX_UPLOAD_BYTES + 64 * 1024, onError: () => { throw new AppError("PAYLOAD_TOO_LARGE", "Request body too large"); } }));
+  app.use("/v1/*", async (c, next) => {
+    const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+    const principal = await authenticate(c.req.raw.headers, ip);
+    c.set("principal", principal);
+    await hitRateLimit(deps.db, principal.subject, "api", deps.env.RATE_LIMIT_PER_MINUTE);
+    await next();
+  });
+
+  registerRoutes(app, deps);
+  return app;
+}

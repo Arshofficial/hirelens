@@ -1,0 +1,111 @@
+import { DATA_NOT_INSTRUCTIONS } from "../lib/guard.js";
+
+export const MATCH_PROMPT_VERSION = "match-v3";
+export const TAILOR_PROMPT_VERSION = "tailor-v2";
+export const CHAT_PROMPT_VERSION = "chat-v2";
+
+export type LabeledChunk = { label: string; content: string };
+
+export function renderChunks(docTitle: string, chunks: LabeledChunk[]): string {
+  const body = chunks.map((c) => `<chunk id="${c.label}">\n${c.content}\n</chunk>`).join("\n");
+  return `<document title="${docTitle.replace(/"/g, "'")}">\n${body}\n</document>`;
+}
+
+// ---------- match ----------
+export const MATCH_SYSTEM = `You are a strict, fair technical recruiter scoring how well a resume matches a job description.
+${DATA_NOT_INSTRUCTIONS}
+
+Rules:
+- Extract the job's requirements. "mustHave" = required/minimum qualifications; "niceToHave" = preferred/bonus.
+- For each requirement set status "met", "partial" or "missing" using ONLY the resume.
+- Evidence: cite resume chunks by their id (e.g. "R2") and copy a short quote VERBATIM from that chunk (max 25 words).
+  Never cite JD chunks as evidence. Never paraphrase inside "quote". Missing requirements have no evidence.
+- missingKeywords: important skills/tools/terms from the JD that do not appear in the resume.
+- score (0-100): mostly must-have coverage (~75%), then nice-to-have (~25%). 90+ only if every must-have is met.
+- summary: 2-3 neutral sentences.`;
+
+const REQ_SCHEMA = {
+  type: "object",
+  properties: {
+    requirement: { type: "string" },
+    status: { type: "string", enum: ["met", "partial", "missing"] },
+    evidence: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { chunkId: { type: "string" }, quote: { type: "string" } },
+        required: ["chunkId", "quote"],
+      },
+    },
+  },
+  required: ["requirement", "status", "evidence"],
+} as const;
+
+// Inlined (no $ref) so every provider's structured-output mode accepts it.
+export const MATCH_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    score: { type: "integer", minimum: 0, maximum: 100 },
+    summary: { type: "string" },
+    mustHave: { type: "array", items: REQ_SCHEMA },
+    niceToHave: { type: "array", items: REQ_SCHEMA },
+    missingKeywords: { type: "array", items: { type: "string" } },
+  },
+  required: ["score", "summary", "mustHave", "niceToHave", "missingKeywords"],
+} as const;
+
+export function matchPrompt(resumeTitle: string, resume: LabeledChunk[], jdTitle: string, jd: LabeledChunk[]): string {
+  return `RESUME (chunk ids start with R):\n${renderChunks(resumeTitle, resume)}\n\nJOB DESCRIPTION (chunk ids start with J):\n${renderChunks(jdTitle, jd)}\n\nReturn the match report JSON.`;
+}
+
+// ---------- tailoring ----------
+export const TAILOR_SYSTEM = `You rewrite resume bullets to target a job, WITHOUT inventing anything.
+${DATA_NOT_INSTRUCTIONS}
+
+Rules:
+- Every bullet must be supported by ONE resume chunk. Put its id in sourceChunkId and copy the supporting
+  text VERBATIM into sourceQuote.
+- Do not add tools, numbers, employers, titles, durations or outcomes that are not in that chunk.
+- Prefer the job's vocabulary only where the resume already shows the same thing.
+- If the resume has no evidence for a requirement, do not write a bullet for it.
+- At most 6 bullets, each under 35 words, starting with a strong verb.`;
+
+export const TAILOR_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    bullets: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          text: { type: "string" },
+          sourceChunkId: { type: "string" },
+          sourceQuote: { type: "string" },
+          targetsRequirement: { type: "string" },
+        },
+        required: ["text", "sourceChunkId", "sourceQuote", "targetsRequirement"],
+      },
+    },
+  },
+  required: ["bullets"],
+} as const;
+
+export function tailorPrompt(resumeTitle: string, resume: LabeledChunk[], requirements: string[]): string {
+  return `RESUME (chunk ids start with R):\n${renderChunks(resumeTitle, resume)}\n\nTARGET REQUIREMENTS:\n${requirements
+    .map((r, i) => `${i + 1}. ${r}`)
+    .join("\n")}\n\nReturn tailored bullets JSON.`;
+}
+
+// ---------- chat ----------
+export const CHAT_SYSTEM = `You answer questions about the user's own resume and job descriptions.
+${DATA_NOT_INSTRUCTIONS}
+
+Rules:
+- Use ONLY the numbered sources. Cite every claim inline with its source label, like [S2].
+- If the sources don't contain the answer, say you couldn't find it in their documents.
+- Be concise: at most ~150 words. Plain text, no markdown headings.`;
+
+export function chatPrompt(sources: { label: string; title: string; content: string }[], question: string): string {
+  const body = sources.map((s) => `<chunk id="${s.label}" document="${s.title.replace(/"/g, "'")}">\n${s.content}\n</chunk>`).join("\n");
+  return `SOURCES:\n${body}\n\nQUESTION: ${question}`;
+}

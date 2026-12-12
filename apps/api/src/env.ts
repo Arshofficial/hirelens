@@ -1,0 +1,76 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0"])
+  .transform((v) => v === "true" || v === "1");
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().default(8787),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  // CORS: comma-separated list of allowed web origins.
+  WEB_ORIGINS: z.string().default("http://localhost:3000"),
+
+  // Postgres. Use the Supabase *session pooler* URI in production.
+  // `pglite://memory` or `pglite://./.data/pg` runs an embedded Postgres (dev, tests, e2e).
+  DATABASE_URL: z.string().min(1).default("pglite://./.data/pg"),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(20).default(5),
+
+  // Supabase (auth + storage). Optional in local dev with AUTH_MODE=dev.
+  SUPABASE_URL: z.url().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  SUPABASE_JWT_SECRET: z.string().optional(), // only for legacy HS256 projects
+  AUTH_MODE: z.enum(["supabase", "dev"]).default("supabase"),
+  ADMIN_EMAILS: z.string().default(""),
+
+  // LLM provider adapter
+  LLM_PROVIDER: z.enum(["gemini", "openai", "groq", "mock"]).default("gemini"),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_GENERATION_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-001"),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_BASE_URL: z.url().default("https://api.openai.com/v1"),
+  OPENAI_GENERATION_MODEL: z.string().default("gpt-4o-mini"),
+  OPENAI_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_GENERATION_MODEL: z.string().default("llama-3.3-70b-versatile"),
+  // Groq has no embeddings endpoint: embeddings fall back to EMBEDDING_PROVIDER.
+  EMBEDDING_PROVIDER: z.enum(["gemini", "openai", "mock"]).optional(),
+  EMBEDDING_DIM: z.coerce.number().int().default(768),
+  LLM_TIMEOUT_MS: z.coerce.number().int().default(45_000),
+
+  // Ops guardrails
+  CACHE_TTL_HOURS: z.coerce.number().int().min(0).default(168),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(20),
+  LLM_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(6),
+  DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(200_000),
+  DEMO_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(50_000),
+  MAX_UPLOAD_BYTES: z.coerce.number().int().default(5 * 1024 * 1024),
+
+  // Worker (runs in-process on the same free Render service)
+  WORKER_ENABLED: bool.default(true),
+  WORKER_POLL_MS: z.coerce.number().int().min(200).default(2_000),
+  JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+  JOB_BACKOFF_BASE_MS: z.coerce.number().int().min(100).default(5_000),
+
+  DEMO_USER_ID: z.uuid().default("00000000-0000-4000-8000-00000000d3e0"),
+  // Local file storage root when SUPABASE_URL is not set.
+  LOCAL_STORAGE_DIR: z.string().default("./.data/uploads"),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+  const parsed = EnvSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(`Invalid environment: ${issues}`);
+  }
+  const env = parsed.data;
+  if (env.NODE_ENV === "production") {
+    if (env.AUTH_MODE === "dev") throw new Error("AUTH_MODE=dev is not allowed in production");
+    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY)
+      throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required in production");
+  }
+  return env;
+}
