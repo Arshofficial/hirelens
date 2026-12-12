@@ -49,6 +49,8 @@ export function friendlyError(error: ApiError | Error): { title: string; hint?: 
   if (code === "RATE_LIMITED") return { title: "You're going a bit fast.", hint: `Try again in ${details?.retryAfterSeconds ?? 30}s.` };
   if (code === "BUDGET_EXCEEDED") return { title: "You've used today's AI allowance.", hint: "It resets at 05:30 IST (00:00 UTC)." };
   if (code === "NETWORK") return { title: "Can't reach the server.", hint: "Check your connection — the API may be waking up." };
+  if (/quota|429|per day limit|RESOURCE_EXHAUSTED/i.test(msg))
+    return { title: "Today's free AI limit is used up.", hint: "It resets at 05:30 IST (00:00 UTC). Job search and filters still work meanwhile." };
   if (/could not be processed|couldn't prepare this job posting/i.test(msg))
     return { title: "We couldn't prepare this job posting.", hint: "The AI service was busy. Try again — it usually works on the next go." };
   if (/couldn't be read/i.test(msg)) return { title: "Your resume couldn't be read.", hint: "Upload it again from Documents (PDF or DOCX with selectable text)." };

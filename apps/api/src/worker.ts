@@ -99,7 +99,7 @@ export class Worker {
       const outcome = await fail(deps.db, job, message, { retryable, baseMs: deps.env.JOB_BACKOFF_BASE_MS });
       log[outcome === "queued" ? "warn" : "error"]({ err: message, outcome }, "job_failed");
       if (outcome !== "queued" && job.type === "ingest") {
-        await markDocumentFailed(deps, String(job.payload.documentId), e instanceof AppError ? message : "Processing failed after retries");
+        await markDocumentFailed(deps, String(job.payload.documentId), e instanceof AppError ? message : `Processing failed after retries: ${message.slice(0, 200)}`);
       }
     }
   }

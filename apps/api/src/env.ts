@@ -83,6 +83,9 @@ const EnvSchema = z.object({
   // Small, frequent embedding batches stay inside free-tier per-minute limits (e.g. Gemini ~30k tokens/min).
   POOL_EMBED_BATCH: z.coerce.number().int().min(0).max(100).default(20),
   POOL_EMBED_MS: z.coerce.number().int().min(2_000).default(15_000),
+  // Pool postings embedded per UTC day. Gemini's free tier allows 1,000 embed requests/day in total;
+  // the rest is kept for users' resumes and job descriptions.
+  POOL_EMBED_DAILY_LIMIT: z.coerce.number().int().min(0).default(400),
   POOL_MAX_AGE_DAYS: z.coerce.number().int().min(1).default(45),
   POOL_MAX_ROWS: z.coerce.number().int().min(100).default(20_000),
   POOL_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(1_500_000),

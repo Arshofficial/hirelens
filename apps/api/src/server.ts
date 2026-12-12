@@ -48,6 +48,7 @@ if (env.POOL_ENABLED) {
   }
   deps.pool = new PoolIngestor(deps, sources, {
     embedBatch: env.POOL_EMBED_BATCH,
+    embedDailyLimit: env.POOL_EMBED_DAILY_LIMIT,
     maxAgeDays: env.POOL_MAX_AGE_DAYS,
     maxRows: env.POOL_MAX_ROWS,
     budget: env.POOL_DAILY_TOKEN_BUDGET,

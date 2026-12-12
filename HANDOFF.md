@@ -193,3 +193,12 @@ collection or commercial reuse, and they block bots.
 
 Not used, on purpose: Himalayas (its API terms forbid feeding other job boards) and Careerjet (a
 display API that needs each end user's IP, not meant for storing postings).
+
+## Gemini free-tier quotas
+
+- Embeddings (`gemini-embedding-001`): **1,000 requests per day** on the free tier, shared by everything.
+- The pool's background indexing is capped at `POOL_EMBED_DAILY_LIMIT` (default 400/day), leaving the rest for users.
+- If the daily quota still runs out, uploads and job prep **don't fail**: chunks are stored without vectors and the
+  embed loop fills them in after the reset (00:00 UTC = 05:30 IST). Matching works meanwhile; resume ranking and
+  chat search are a little less precise until then.
+- When the quota is out, the embed loop sleeps until the reset instead of retrying.

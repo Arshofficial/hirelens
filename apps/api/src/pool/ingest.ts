@@ -1,6 +1,11 @@
 import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
 import { sha256 } from "../lib/text.js";
+import { isDailyQuotaError, msUntilQuotaReset } from "../lib/quota.js";
+import { addUsage, tokensUsedToday } from "../services/limits.js";
+
+/** Daily counter of pool posting embeddings (stored in token_usage_daily; one unit = one text). */
+const POOL_EMBED_SUBJECT = "system:pool-embeds";
 import { poolEvents, type PoolChange } from "./events.js";
 import { enqueue } from "../services/queue.js";
 import type { JobSource, RawPosting } from "./sources.js";
@@ -21,7 +26,7 @@ type Cursor = { source: string; last_run_at: Date | null; backfill_page: number;
 export type RunResult = { source: string; mode: "new" | "backfill"; page: number; fetched: number; inserted: number; embedded: number; error?: string };
 export type TickResult = { status: "locked" | "idle" | "ran"; runs: RunResult[]; embedded: number };
 
-export type PoolOptions = { embedBatch: number; maxAgeDays: number; maxRows: number; budget: number; sourcesPerTick?: number };
+export type PoolOptions = { embedBatch: number; maxAgeDays: number; maxRows: number; budget: number; sourcesPerTick?: number; embedDailyLimit?: number };
 
 /**
  * One refresh tick (every ~2 minutes):
@@ -180,32 +185,48 @@ export class PoolIngestor {
     // Users' uploads and matches share the AI quota: let them go first.
     const [busy] = await this.deps.db.query<{ n: number }>("select count(*)::int as n from public.jobs where status in ('queued', 'running')");
     if (Number(busy?.n ?? 0) > 0) return 0;
-    const rows = await this.deps.db.query<{ id: string; title: string; company: string; location: string; description: string }>(
-      "select id, title, company, location, description from public.postings where embedding is null order by posted_at desc nulls last limit $1",
-      [this.opts.embedBatch],
-    );
-    if (!rows.length) return 0;
+    const ctx = { userId: null, subject: "system:pool", requestId: "pool", budget: this.opts.budget };
+    const model = this.deps.llm.embedder.embeddingModel;
     try {
+      // 1) Users' document chunks stored without vectors (quota was out when they uploaded) come first.
+      const chunks = await this.deps.db.query<{ id: string; content: string }>(
+        "select id, content from public.chunks where embedding is null order by id limit $1",
+        [this.opts.embedBatch],
+      );
+      if (chunks.length) {
+        const vectors = await this.deps.llm.embed(chunks.map((c) => c.content), "document", ctx);
+        for (let i = 0; i < chunks.length; i++)
+          await this.deps.db.query("update public.chunks set embedding = $2::vector, embedding_model = $3 where id = $1", [chunks[i]!.id, toVector(vectors[i]!), model]);
+        this.embedFailures = 0;
+        return chunks.length;
+      }
+
+      // 2) Pool postings, within their own daily allowance so users always keep quota for uploads.
+      const used = await tokensUsedToday(this.deps.db, POOL_EMBED_SUBJECT);
+      const room = Math.min(this.opts.embedBatch, (this.opts.embedDailyLimit ?? 400) - used);
+      if (room <= 0) return 0;
+      const rows = await this.deps.db.query<{ id: string; title: string; company: string; location: string; description: string }>(
+        "select id, title, company, location, description from public.postings where embedding is null order by posted_at desc nulls last limit $1",
+        [room],
+      );
+      if (!rows.length) return 0;
       const vectors = await this.deps.llm.embed(
         rows.map((r) => `${r.title} at ${r.company} (${r.location})\n${r.description.slice(0, 800)}`),
         "document",
-        { userId: null, subject: "system:pool", requestId: "pool", budget: this.opts.budget },
+        ctx,
       );
+      await addUsage(this.deps.db, POOL_EMBED_SUBJECT, rows.length);
       for (let i = 0; i < rows.length; i++) {
-        await this.deps.db.query("update public.postings set embedding = $2::vector, embedding_model = $3 where id = $1", [
-          rows[i]!.id,
-          toVector(vectors[i]!),
-          this.deps.llm.embedder.embeddingModel,
-        ]);
+        await this.deps.db.query("update public.postings set embedding = $2::vector, embedding_model = $3 where id = $1", [rows[i]!.id, toVector(vectors[i]!), model]);
       }
       this.embedFailures = 0;
       return rows.length;
     } catch (e) {
-      // Back off (30s, 1m, 2m … up to 10m) so a rate limit or bad key doesn't spin.
       this.embedFailures++;
-      const waitMs = Math.min(600_000, 30_000 * 2 ** (this.embedFailures - 1));
+      // A used-up daily quota won't come back until it resets: wait until then instead of retrying.
+      const waitMs = isDailyQuotaError(e) ? msUntilQuotaReset() : Math.min(600_000, 30_000 * 2 ** (this.embedFailures - 1));
       this.embedPauseUntil = Date.now() + waitMs;
-      this.deps.log.warn({ err: (e as Error).message, retryInMs: waitMs }, "pool_embed_failed");
+      this.deps.log.warn({ err: (e as Error).message.slice(0, 300), retryInMs: waitMs }, "pool_embed_failed");
       return 0;
     }
   }
@@ -221,7 +242,8 @@ export class PoolIngestor {
       [model],
     );
     const docs = await this.deps.db.query<{ document_id: string; user_id: string }>(
-      "select distinct document_id, user_id from public.chunks where embedding_model is distinct from $1",
+      // Chunks stored without vectors (quota) are filled in by the embed loop, not re-ingested.
+      "select distinct document_id, user_id from public.chunks where embedding is not null and embedding_model is distinct from $1",
       [model],
     );
     for (const d of docs) {
