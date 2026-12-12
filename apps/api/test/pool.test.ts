@@ -52,6 +52,7 @@ describe("chat intent router", () => {
     ["Which cloud have I deployed services to?", "ask_documents"],
     ["What does the platform job require that I'm missing?", "ask_documents"],
     ["help", "help"],
+    ["give me top 2 jobs most suitable for me from the pool", "jobs_for_resume"],
     ["hi", "converse"],
     ["how should I prepare for a system design interview?", "converse"],
     ["I want to move from banking into product management", "converse"],

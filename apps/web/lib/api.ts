@@ -38,6 +38,8 @@ async function toError(res: Response): Promise<ApiError> {
     const body = (await res.json()) as ApiErrorBody;
     return new ApiError(body.error.code, body.error.message, res.status, body.error.requestId, body.error.details);
   } catch {
+    // A non-JSON 5xx comes from a proxy in front of the API (it's restarting or waking up), not from the API itself.
+    if (res.status >= 500) return new ApiError("NETWORK", "The server is restarting — try again in a moment.", res.status, res.headers.get("x-request-id") ?? undefined);
     return new ApiError("INTERNAL", `Request failed (${res.status})`, res.status, res.headers.get("x-request-id") ?? undefined);
   }
 }

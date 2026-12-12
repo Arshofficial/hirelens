@@ -229,12 +229,20 @@ export default function Home() {
     }
   }
 
-  async function send(text: string) {
+  /** Re-send the last message after a failed reply. */
+  function retryLast() {
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastUser || busy) return;
+    setMessages((all) => all.slice(0, all.lastIndexOf(lastUser)));
+    void send(lastUser.text, messages.slice(0, messages.lastIndexOf(lastUser)));
+  }
+
+  async function send(text: string, before: Msg[] = messages) {
     if (!text.trim() || busy) return;
     if (!signedIn) return;
     setInput("");
     setBusy(true);
-    const history = messages
+    const history = before
       .filter((m) => m.text.trim() && !m.error)
       .slice(-6)
       .map((m) => ({ role: m.role, text: m.text.slice(0, 2000) }));
@@ -373,6 +381,7 @@ export default function Home() {
                       onViewAll={(rid) => setModal({ type: "matches", resumeId: rid })}
                       onViewResults={(q) => setModal({ type: "pool", query: q })}
                       onAttach={() => fileRef.current?.click()}
+                      onRetry={i === messages.length - 1 ? retryLast : undefined}
                     />
                   )}
                 </div>
@@ -496,8 +505,10 @@ function AssistantMessage({
   onViewAll,
   onViewResults,
   currentResumeId,
+  onRetry,
 }: {
   m: Msg;
+  onRetry?: () => void;
   streaming: boolean;
   onOpen: (id: string) => void;
   onAttach: () => void;
@@ -557,7 +568,7 @@ function AssistantMessage({
           <Paperclip aria-hidden="true" /> Attach resume
         </Button>
       )}
-      {m.error && <ErrorState error={m.error} />}
+      {m.error && <ErrorState error={m.error} onRetry={onRetry} />}
     </div>
   );
 }

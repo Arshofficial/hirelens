@@ -15,7 +15,7 @@ export type Intent =
   | { kind: "ask_documents" }
   | { kind: "converse" };
 
-const RESUME_MATCH = /\b(match|fit|suit(?:able|s)?|best|recommend\w*|relevant|right)\b[^.?!]*\b(my|me|i)\b[^.?!]*\b(resume|cv|profile|skills|experience)\b|\bjobs?\b[^.?!]*\b(for|matching|based on)\b[^.?!]*\b(my|me)\b/i;
+const RESUME_MATCH = /\b(match|fit|suit(?:able|s)?|best|recommend\w*|relevant|right)\b[^.?!]*\b(my|me|i)\b[^.?!]*\b(resume|cv|profile|skills|experience)\b|\bjobs?\b[^.?!]*\b(for|matching|based on)\b[^.?!]*\b(my|me)\b|\b(suit\w*|fit\w*|best|right|good|ideal|relevant)\b[^.?!]*\bfor me\b/i;
 const JOB_WORDS = /\b(jobs?|roles?|positions?|openings?|vacanc(?:y|ies)|postings?|hiring|opportunit(?:y|ies)|internships?)\b/i;
 const TITLE_WORDS = /\b(developer|engineer|analyst|manager|designer|architect|scientist|intern|lead|devops|sre|qa|tester|consultant|administrator|specialist)s?\b/i;
 const DOC_QUESTION = /\b(my|i|i'm|i've|me)\b/i;

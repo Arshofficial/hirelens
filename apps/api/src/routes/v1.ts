@@ -326,7 +326,9 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
           } else {
             const ranked = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 100));
             const relevant = ranked.filter((x) => (x.fit ?? 0) >= 30);
-            const postings = (relevant.length ? relevant : ranked).slice(0, 8);
+            // "top 2 jobs for me" → show exactly that many (1–8).
+            const want = Number(body.message.match(/\btop\s+(\d{1,2})\b/i)?.[1] ?? 8);
+            const postings = (relevant.length ? relevant : ranked).slice(0, Math.min(8, Math.max(1, want)));
             await stream.writeSSE({
               event: "postings",
               data: JSON.stringify({ title: "Closest to your resume", postings, total: relevant.length, query: "resume", kind: "resume", resumeId }),
