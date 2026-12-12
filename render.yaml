@@ -7,7 +7,7 @@ services:
     region: singapore
     branch: main
     autoDeploy: true
-    buildCommand: npm ci && npm run build -w @hirelens/shared && npm run build -w @hirelens/api && node apps/api/dist/src/db/migrate.js
+    buildCommand: npm ci --include=dev && npm run build -w @hirelens/shared && npm run build -w @hirelens/api && node apps/api/dist/src/db/migrate.js
     startCommand: node apps/api/dist/src/server.js
     healthCheckPath: /health
     envVars:
@@ -57,7 +57,7 @@ services:
     runtime: static
     branch: main
     autoDeploy: true
-    buildCommand: npm ci && npm run build -w @hirelens/shared && npm run build -w @hirelens/web
+    buildCommand: npm ci --include=dev && npm run build -w @hirelens/shared && npm run build -w @hirelens/web
     staticPublishPath: apps/web/out
     headers:
       - path: /*

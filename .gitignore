@@ -14,3 +14,4 @@ evals/results/*.json
 !evals/results/.gitkeep
 .data/
 *.tsbuildinfo
+_to_delete/
