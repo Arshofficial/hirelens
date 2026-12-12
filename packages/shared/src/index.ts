@@ -56,6 +56,11 @@ export const ChatInput = z.object({
   resumeId: Uuid.optional(),
   threadId: Uuid.optional(),
   documentIds: z.array(Uuid).max(10).optional(),
+  /** The last few turns of this conversation, so follow-ups ("show me those") make sense. */
+  history: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(2_000) }))
+    .max(8)
+    .optional(),
 });
 export type ChatInput = z.infer<typeof ChatInput>;
 

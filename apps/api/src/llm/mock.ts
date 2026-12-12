@@ -19,6 +19,7 @@ type HintChunk = { id: string; content: string };
 export type MatchHint = { task: "match"; resumeChunks: HintChunk[]; jdChunks: HintChunk[] };
 export type TailorHint = { task: "tailor"; resumeChunks: HintChunk[]; requirements: string[] };
 export type ChatHint = { task: "chat"; sources: { label: string; content: string }[]; question: string };
+export type ConverseHint = { task: "converse"; message: string; search: string | null };
 
 const GENERIC = new Set(
   "experience years year strong knowledge ability skills skill working work team plus good excellent understanding proficiency proficient familiarity familiar solid hands-on including etc must nice have preferred bonus required requirements role candidate ideal looking least minimum building production apps consuming".split(
@@ -146,8 +147,20 @@ export class MockProvider implements LlmProvider, EmbeddingProvider {
   constructor(readonly dim: number) {}
 
   async generateJson(req: JsonRequest) {
-    const h = req.hint as MatchHint | TailorHint | undefined;
-    const out = h?.task === "match" ? mockMatch(h) : h?.task === "tailor" ? mockTailor(h) : {};
+    const h = req.hint as MatchHint | TailorHint | ConverseHint | undefined;
+    const out =
+      h?.task === "match"
+        ? mockMatch(h)
+        : h?.task === "tailor"
+          ? mockTailor(h)
+          : h?.task === "converse"
+            ? {
+                reply: h.search
+                  ? `Happy to help with that. Here are postings from the live pool for “${h.search}”. Want me to narrow it by city or remote?`
+                  : "Happy to help. Tell me the kind of role you're after, or attach your resume with + and I'll rank jobs by how well they fit you.",
+                search: h.search,
+              }
+            : {};
     const text = JSON.stringify(out);
     return { text, usage: { inputTokens: Math.ceil(req.prompt.length / 4), outputTokens: Math.ceil(text.length / 4) } };
   }

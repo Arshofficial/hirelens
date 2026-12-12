@@ -29,9 +29,9 @@ import { streamChat } from "../services/chat.js";
 import { hitRateLimit, tokensUsedToday } from "../services/limits.js";
 import { getReport, tailor } from "../services/match.js";
 import { getMetrics } from "../services/metrics.js";
-import { MATCH_PROMPT_VERSION } from "../services/prompts.js";
-import { HELP_TEXT, routeIntent } from "../pool/assistant.js";
-import { getPosting, poolStats, postingToJd, postingsForResume, searchPostings } from "../pool/search.js";
+import { CONVERSE_JSON_SCHEMA, CONVERSE_PROMPT_VERSION, CONVERSE_SYSTEM, MATCH_PROMPT_VERSION, conversePrompt } from "../services/prompts.js";
+import { ConverseOutput, HELP_TEXT, guessSearch, routeIntent } from "../pool/assistant.js";
+import { getPosting, poolStats, postingToJd, postingsForResume, resumeProfile, searchForResume, searchPostings } from "../pool/search.js";
 import { poolEvents, type PoolChange } from "../pool/events.js";
 import { resumeSuggestions } from "../pool/suggest.js";
 import { enqueue, type JobRow } from "../services/queue.js";
@@ -248,26 +248,66 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const requestId = c.get("requestId");
     return streamSSE(c, async (stream) => {
       const say = (text: string) => stream.writeSSE({ event: "delta", data: JSON.stringify({ text }) });
+      /** The resume to personalise with: the one the client picked, else the user's latest ready one. */
+      const readyResumeId = async () => {
+        if (body.resumeId) return body.resumeId;
+        const [r] = await asUser(c, (q) =>
+          q.query<{ id: string }>("select id from public.documents where user_id = $1 and kind = 'resume' and status = 'ready' order by created_at desc limit 1", [pr.userId]),
+        );
+        return r?.id;
+      };
+      /** Keyword search; with a ready resume, the matches are ordered by fit. Streams the cards. */
+      const showJobs = async (query: string, title?: string) => {
+        const resumeId = await readyResumeId();
+        const found = resumeId
+          ? await asUser(c, (q) => searchForResume(q, pr.userId, resumeId, query, 8)).catch(() => searchPostings(deps.db, { q: query, limit: 8 }))
+          : await searchPostings(deps.db, { q: query, limit: 8 });
+        const personal = found.postings.some((p) => p.fit !== undefined);
+        await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: title ?? `Results for “${found.query}”${personal ? " · ranked for your resume" : ""}`, ...found }) });
+        return { found, personal };
+      };
       try {
         await stream.writeSSE({ event: "meta", data: JSON.stringify({ threadId, requestId }) });
         const intent = routeIntent(body.message);
         // Only questions answered by the LLM count against the LLM rate limit; job search is plain SQL.
-        if (intent.kind === "ask_documents") await llmLimit(c);
+        if (intent.kind === "ask_documents" || intent.kind === "converse") await llmLimit(c);
         await stream.writeSSE({ event: "intent", data: JSON.stringify({ kind: intent.kind }) });
 
         if (intent.kind === "help") {
           await say(HELP_TEXT);
         } else if (intent.kind === "job_code" || intent.kind === "find_jobs") {
           const q = intent.kind === "job_code" ? intent.code : intent.query;
-          const found = await searchPostings(deps.db, { q, limit: 8 });
-          await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: intent.kind === "job_code" ? `Job ${intent.code}` : `Results for “${found.query}”`, ...found }) });
+          const ranked = await showJobs(q, intent.kind === "job_code" ? `Job ${intent.code}` : undefined);
           await say(
-            found.postings.length
-              ? `Found ${found.total} posting${found.total === 1 ? "" : "s"} in the pool${found.total > found.postings.length ? ` — showing the top ${found.postings.length}` : ""}. Open one to see details or run a match.`
+            ranked.found.postings.length
+              ? `Found ${ranked.found.total} posting${ranked.found.total === 1 ? "" : "s"} in the pool${ranked.found.total > ranked.found.postings.length ? ` — showing the top ${ranked.found.postings.length}` : ""}${ranked.personal ? ", ordered by how well they fit your resume" : ""}. Open one to see details or run a match.`
               : intent.kind === "job_code"
                 ? `No posting with ID ${intent.code} is in the pool (it may have expired).`
                 : "Nothing in the pool matches that yet. Try broader keywords — new jobs arrive every couple of minutes.",
           );
+        } else if (intent.kind === "converse") {
+          const resumeId = await readyResumeId();
+          const resume = resumeId ? await asUser(c, (q) => resumeProfile(q, pr.userId, resumeId)) : null;
+          const [{ n } = { n: 0 }] = await deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
+          const history = (body.history ?? []).filter((h) => h.text.trim()).slice(-6);
+          const { data } = await deps.llm.json({
+            ctx: callCtx(pr, requestId),
+            purpose: "converse",
+            promptVersion: CONVERSE_PROMPT_VERSION,
+            system: CONVERSE_SYSTEM,
+            prompt: conversePrompt({ message: body.message, history, resume, poolSize: Number(n) }),
+            schema: ConverseOutput,
+            jsonSchema: CONVERSE_JSON_SCHEMA,
+            hint: { task: "converse", message: body.message, search: guessSearch(body.message) },
+          });
+          const search = data.search?.trim();
+          if (search) {
+            const ranked = await showJobs(search);
+            await say(ranked.found.postings.length ? data.reply : `${data.reply}\n\nI couldn't find postings for “${search}” in the pool yet — try broader keywords.`);
+          } else {
+            await say(data.reply);
+            if (!resume && /\b(resume|cv|fit|match)\b/i.test(data.reply)) await stream.writeSSE({ event: "action", data: JSON.stringify({ type: "need_resume" }) });
+          }
         } else if (intent.kind === "jobs_for_resume") {
           const [latest] = body.resumeId
             ? [{ id: body.resumeId, status: "ready" }]
@@ -302,7 +342,10 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             deps,
             { userId: pr.userId, threadId, message: body.message, documentIds: body.documentIds, ctx: callCtx(pr, requestId), persist: !pr.demo },
             {
-              onSources: (sources) => stream.writeSSE({ event: "sources", data: JSON.stringify(sources) }),
+              onSources: async (sources) => {
+                await stream.writeSSE({ event: "sources", data: JSON.stringify(sources) });
+                if (!sources.length) await stream.writeSSE({ event: "action", data: JSON.stringify({ type: "need_resume" }) });
+              },
               onDelta: (text) => say(text),
             },
           );

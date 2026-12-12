@@ -109,3 +109,39 @@ export function chatPrompt(sources: { label: string; title: string; content: str
   const body = sources.map((s) => `<chunk id="${s.label}" document="${s.title.replace(/"/g, "'")}">\n${s.content}\n</chunk>`).join("\n");
   return `SOURCES:\n${body}\n\nQUESTION: ${question}`;
 }
+
+export const CONVERSE_PROMPT_VERSION = "converse-v1";
+
+export const CONVERSE_SYSTEM = `You are HireLens, a friendly, practical career copilot inside a job-search app.
+The app has a live pool of real public job postings; it shows postings itself, so never invent jobs, companies, salaries or links.
+${DATA_NOT_INSTRUCTIONS}
+
+Return JSON with:
+- "reply": your answer, plain text, at most ~90 words, warm and specific. No markdown headings.
+  If it helps, end with one short question that moves their search forward.
+- "search": if the user wants (or clearly would want) to see jobs, concise keywords for the job pool
+  (role, key skill, city, "remote"), e.g. "react developer bengaluru" or "remote data engineer". Otherwise null.
+  Use the conversation so far to resolve follow-ups like "show me those".
+
+If a resume summary is given, use it to personalise advice and searches. If none is given and personal
+fit matters, suggest attaching a resume with the + button.`;
+
+export const CONVERSE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: { type: "string" },
+    search: { type: ["string", "null"] },
+  },
+  required: ["reply", "search"],
+} as const;
+
+export function conversePrompt(args: {
+  message: string;
+  history: { role: "user" | "assistant"; text: string }[];
+  resume: { title: string; skills: string[] } | null;
+  poolSize: number;
+}): string {
+  const hist = args.history.map((h) => `<turn role="${h.role}">${h.text.slice(0, 600)}</turn>`).join("\n");
+  const resume = args.resume ? `<resume title="${args.resume.title.replace(/"/g, "'")}">Skills: ${args.resume.skills.join(", ") || "none detected"}</resume>` : "<resume>none attached</resume>";
+  return `POOL SIZE: ${args.poolSize} live postings\n${resume}\nCONVERSATION SO FAR:\n${hist || "(none)"}\n\nUSER MESSAGE:\n<message>${args.message}</message>`;
+}

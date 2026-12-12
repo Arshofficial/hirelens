@@ -46,7 +46,7 @@ export async function streamChat(
 
   let answer = "";
   if (!sources.length) {
-    answer = "You don't have any processed documents yet. Upload a resume or job description first.";
+    answer = "I don't have a resume or job description from you yet. Attach your resume with the + button and I'll answer from it, with citations.";
     await ev.onDelta(answer);
   } else {
     const hint: ChatHint = { task: "chat", sources: sources.map((s) => ({ label: s.label, content: s.content })), question: args.message };

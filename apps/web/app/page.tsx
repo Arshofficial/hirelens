@@ -54,6 +54,8 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
   const [resume, setResume] = useState<DocumentDto | null>(null);
+  const [resumeChecked, setResumeChecked] = useState(false);
+  const [skipResume, setSkipResume] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<ApiError | null>(null);
   const [pool, setPool] = useState<PoolStatsDto | null>(null);
@@ -71,6 +73,7 @@ export default function Home() {
     const { documents } = await api<{ documents: DocumentDto[] }>(auth, "/v1/documents");
     const r = documents.find((d) => d.kind === "resume") ?? null;
     setResume(r);
+    setResumeChecked(true);
     return r;
   }, [auth, signedIn]);
 
@@ -81,6 +84,22 @@ export default function Home() {
       .then((r) => setPool(r.stats))
       .catch(() => undefined);
   }, [ready, signedIn, auth, loadResume]);
+
+  useEffect(() => {
+    try {
+      setSkipResume(window.localStorage.getItem(`hirelens.skipResume:${chatKey}`) === "1");
+    } catch {
+      /* ignore */
+    }
+  }, [chatKey]);
+  const dismissResumePrompt = () => {
+    setSkipResume(true);
+    try {
+      window.localStorage.setItem(`hirelens.skipResume:${chatKey}`, "1");
+    } catch {
+      /* ignore */
+    }
+  };
 
   const refreshChats = useCallback(() => setChats(listChats<Msg>(chatKey).map((c) => ({ id: c.id, title: c.title }))), [chatKey]);
 
@@ -211,10 +230,14 @@ export default function Home() {
     if (!signedIn) return;
     setInput("");
     setBusy(true);
+    const history = messages
+      .filter((m) => m.text.trim() && !m.error)
+      .slice(-6)
+      .map((m) => ({ role: m.role, text: m.text.slice(0, 2000) }));
     setMessages((m) => [...m, { role: "user", text }, { role: "assistant", text: "" }]);
     const patch = (fn: (m: Msg) => Msg) => setMessages((all) => [...all.slice(0, -1), fn(all[all.length - 1]!)]);
     try {
-      await apiStream(auth, "/v1/chat", { message: text, threadId: threadId.current, resumeId: resume?.status === "ready" ? resume.id : undefined }, (event, data) => {
+      await apiStream(auth, "/v1/chat", { message: text, threadId: threadId.current, resumeId: resume?.status === "ready" ? resume.id : undefined, history }, (event, data) => {
         if (event === "meta") threadId.current = (data as { threadId: string }).threadId;
         if (event === "sources") patch((m) => ({ ...m, sources: data as Source[] }));
         if (event === "postings") patch((m) => ({ ...m, postings: data as Msg["postings"] }));
@@ -296,7 +319,8 @@ export default function Home() {
           {empty ? (
             <div className="hl-rise mx-auto mb-6 w-full max-w-3xl px-4 text-center">
               <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Which job are we chasing today?</h1>
-              <p className="mt-2 text-sm text-zinc-400">
+              <p className="mt-2 text-sm text-zinc-500">Ask me anything about your job search, or search the pool directly.</p>
+              <p className="mt-1 text-sm text-zinc-400">
                 {liveCount !== null ? (
                   <span aria-live="polite">{liveCount.toLocaleString()} live postings</span>
                 ) : pool ? (
@@ -305,6 +329,26 @@ export default function Home() {
                   "Search jobs, drop in a Job ID, or attach your resume."
                 )}
               </p>
+              {resumeChecked && !resume && !skipResume && (
+                <div className="hl-rim mx-auto mt-6 max-w-md rounded-2xl [--hl-r:16px]" role="region" aria-label="Add your resume">
+                  <div className="rounded-2xl bg-zinc-950 p-5 text-left">
+                    <p className="flex items-center gap-2 font-medium">
+                      <FileText className="size-4 text-zinc-400" aria-hidden="true" /> Start with your resume
+                    </p>
+                    <p className="mt-1 text-sm text-zinc-400">
+                      Jobs get ranked by how well they fit you, and I can answer questions about your experience. PDF or DOCX; it stays private to your account.
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button size="sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
+                        {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Paperclip aria-hidden="true" />} Upload resume
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={dismissResumePrompt}>
+                        Just chat for now
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -414,7 +458,15 @@ export default function Home() {
         </main>
       </div>
 
-      <Modal open={modal !== null} title={modal ? TITLES[modal.type]! : ""} onClose={() => setModal(null)}>
+      <Modal
+        open={modal !== null}
+        title={modal ? TITLES[modal.type]! : ""}
+        onClose={() => {
+          // The user may have removed or added documents in a modal: re-read the current resume.
+          if (modal?.type === "documents") loadResume().catch(() => undefined);
+          setModal(null);
+        }}
+      >
         {modal?.type === "posting" && (
           <PostingDetail id={modal.id} resumeId={resume?.status === "ready" ? resume.id : null} onReport={openReport} onNeedResume={() => {
               setModal(null);
@@ -451,7 +503,8 @@ function AssistantMessage({
 }) {
   // Older saved chats predate the "kind" flag: recognise them by title and use the current resume.
   const isResumeList = m.postings?.kind === "resume" || m.postings?.title === "Closest to your resume";
-  const viewAllId = m.postings?.resumeId ?? currentResumeId;
+  // Always the CURRENT resume: an older message may point at one the user has since removed.
+  const viewAllId = currentResumeId;
   const byLabel = new Map((m.sources ?? []).map((s) => [s.label, s]));
   const parts = m.text.split(/(\[S\d+\])/g);
   return (
@@ -470,6 +523,11 @@ function AssistantMessage({
               <Briefcase aria-hidden="true" /> View all {m.postings.total} results
             </Button>
           )}
+          {isResumeList && !viewAllId && (
+            <Button size="sm" variant="outline" onClick={onAttach}>
+              <Paperclip aria-hidden="true" /> Attach a resume to see your matches
+            </Button>
+          )}
           {isResumeList && viewAllId && (
             <Button className="hl-rim [--hl-r:6px]" variant="outline" onClick={() => onViewAll(viewAllId)}>
               <Sparkles aria-hidden="true" /> View all {m.postings.kind === "resume" && m.postings.total > m.postings.postings.length ? `${m.postings.total} ` : ""}matches · get
@@ -479,7 +537,7 @@ function AssistantMessage({
         </section>
       )}
       {m.text ? (
-        <p className="leading-relaxed text-zinc-100" data-testid="answer">
+        <p className="leading-relaxed whitespace-pre-line text-zinc-100" data-testid="answer">
           {parts.map((p, i) => {
             const c = p.match(/^\[(S\d+)\]$/);
             return c ? <Citation key={i} label={c[1]!} chunk={byLabel.get(c[1]!)} /> : <span key={i}>{p}</span>;

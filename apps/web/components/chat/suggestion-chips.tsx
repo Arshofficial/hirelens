@@ -32,7 +32,7 @@ export function SuggestionChips({ resumeId, poolCount, onPick, compact }: { resu
     };
   }, [auth, resumeId, poolCount]);
 
-  const chip = "shrink-0 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white";
+  const chip = "shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white";
 
   return (
     <div className={cn("mt-3", compact ? "flex gap-2 overflow-x-auto pb-1" : "flex flex-wrap justify-center gap-2")} aria-label="Suggested searches" role="group">
@@ -62,7 +62,7 @@ export function SuggestionChips({ resumeId, poolCount, onPick, compact }: { resu
               {g}
             </button>
           ))}
-          <span className="self-center px-1 text-xs text-zinc-500">Attach your resume (+) for personalised picks</span>
+          {!compact && <span className="w-full text-center text-xs text-zinc-500">Attach your resume (+) for personalised picks</span>}
         </>
       )}
     </div>

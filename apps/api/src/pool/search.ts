@@ -104,7 +104,6 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
   if (doc.status !== "ready") throw new AppError("CONFLICT", "Your resume is still processing — try again in a few seconds");
   const skills = detectSkills(doc.raw_text ?? "");
 
-  type Cand = Row & { full: string; distance: number | null };
   const byFts = skills.length
     ? await q.query<Cand>(
         `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
@@ -127,9 +126,17 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
   );
   const seen = new Map<string, Cand>();
   for (const r of [...byFts, ...byVec]) if (!seen.has(r.id)) seen.set(r.id, r);
+  const scored = scoreForResume([...seen.values()], skills);
+  scored.sort((a, b) => b.fit - a.fit);
+  return scored.slice(0, limit).map(({ r, matched, fit }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit }));
+}
 
+type Cand = Row & { full: string; distance: number | null };
+
+/** Fit 0–100: share of the resume's skills the job asks for (65%), semantic similarity (25%), skill in the title (15%). */
+function scoreForResume(rows: Cand[], skills: string[]) {
   const denom = Math.max(1, Math.min(skills.length, 6));
-  const scored = [...seen.values()].map((r) => {
+  return rows.map((r) => {
     const postingSkills = new Set(detectSkills(`${r.title}\n${r.tags.join(" ")}\n${r.full}`));
     const matched = skills.filter((s) => postingSkills.has(s));
     const titleSkills = detectSkills(r.title).filter((s) => skills.includes(s));
@@ -138,8 +145,57 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
     const fit = Math.round(100 * Math.min(1, 0.65 * overlap + 0.25 * sim + (titleSkills.length ? 0.15 : 0)));
     return { r, matched, fit };
   });
-  scored.sort((a, b) => b.fit - a.fit);
-  return scored.slice(0, limit).map(({ r, matched, fit }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit }));
+}
+
+/** Skills and title of a ready resume (for personalising chat), or null. */
+export async function resumeProfile(q: Queryable, userId: string, resumeId: string): Promise<{ title: string; skills: string[] } | null> {
+  const [doc] = await q.query<{ title: string; status: string; raw_text: string | null }>(
+    "select title, status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
+    [resumeId, userId],
+  );
+  if (!doc || doc.status !== "ready") return null;
+  return { title: doc.title, skills: detectSkills(doc.raw_text ?? "").map(displaySkill).slice(0, 20) };
+}
+
+/**
+ * Keyword search re-ranked for a resume: the query decides WHICH postings qualify (best keyword
+ * matches first), the resume decides the order among them. Each result carries its fit score.
+ */
+export async function searchForResume(
+  q: Queryable,
+  userId: string,
+  resumeId: string,
+  query: string,
+  limit: number,
+): Promise<{ postings: PostingDto[]; total: number; query: string }> {
+  const found = await searchPostings(q, { q: query, limit: 60 });
+  if (!found.postings.length || JOB_CODE_RE.test(query)) return { ...found, postings: found.postings.slice(0, limit) };
+  const [doc] = await q.query<{ status: string; raw_text: string | null }>(
+    "select status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
+    [resumeId, userId],
+  );
+  if (!doc || doc.status !== "ready") return { ...found, postings: found.postings.slice(0, limit) };
+  const skills = detectSkills(doc.raw_text ?? "");
+  const ids = found.postings.map((p) => p.id);
+  const rows = await q.query<Cand>(
+    `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
+     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e) as distance
+       from public.postings p, c where p.id = any($2::uuid[])`,
+    [resumeId, ids],
+  );
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  const n = ids.length;
+  const scored = scoreForResume(rows, skills).map((x) => ({
+    ...x,
+    // Keep the keyword relevance in charge, but let a strong resume fit lift a posting.
+    combined: 0.55 * x.fit + 45 * (1 - (rank.get(x.r.id) ?? n) / n),
+  }));
+  scored.sort((a, b) => b.combined - a.combined);
+  return {
+    postings: scored.slice(0, limit).map(({ r, matched, fit }) => ({ ...toPostingDto(r), matchedSkills: matched.map(displaySkill), fit })),
+    total: found.total,
+    query: found.query,
+  };
 }
 
 /** Turn a pooled posting into one of the user's JD documents (idempotent) and queue its ingestion. */

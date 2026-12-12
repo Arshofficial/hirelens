@@ -51,7 +51,12 @@ describe("chat intent router", () => {
     ["which roles fit my profile best?", "jobs_for_resume"],
     ["Which cloud have I deployed services to?", "ask_documents"],
     ["What does the platform job require that I'm missing?", "ask_documents"],
-    ["hi", "help"],
+    ["help", "help"],
+    ["hi", "converse"],
+    ["how should I prepare for a system design interview?", "converse"],
+    ["I want to move from banking into product management", "converse"],
+    ["what jobs suit someone who likes data and design?", "converse"],
+    ["have I used Kubernetes?", "ask_documents"],
     ["remote react", "find_jobs"],
     ["spfx gurugram", "find_jobs"],
     ["summarise my experience", "ask_documents"],
@@ -190,6 +195,21 @@ describe("chat + posting API", () => {
     const { report } = await (await t.app.request(`/v1/matches/${done.job.result.reportId}`, { headers: auth(USER_A) })).json();
     expect(report.jdTitle).toMatch(/Full-Stack Developer.* · Test Company/);
     expect(report.score).toBeGreaterThan(0);
+  });
+
+  it("keyword search is re-ranked for the resume, with fit scores", async () => {
+    const out = await chat("developer jobs", { resumeId });
+    expect(out).toContain("ranked for your resume");
+    expect(out).toMatch(/"fit":\d+/);
+  });
+
+  it("open conversation goes to the LLM and can turn into a job search", async () => {
+    const small = await chat("hi there, I'm not sure where to start", { history: [{ role: "user", text: "Test history turn" }] });
+    expect(small).toContain('"kind":"converse"');
+    expect(small).not.toContain("event: postings");
+    const derived = await chat("I'd love to work as a data engineer, what's out there?", { resumeId });
+    expect(derived).toContain('"kind":"converse"');
+    expect(derived).toContain("event: postings");
   });
 
   it("suggests resume-based job categories with live counts", async () => {
