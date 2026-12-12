@@ -5,7 +5,8 @@ const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undef
 const problems = [];
 const ok = (m) => console.log("ok  ", m);
 const bad = (m) => { problems.push(m); console.log("FAIL", m); };
-async function check(name, fn) { try { await fn(); ok(name); } catch (e) { bad(`${name}: ${e.message.split("\n")[0]}`); } }
+let cur = null;
+async function check(name, fn) { try { await fn(); ok(name); } catch (e) { bad(`${name}: ${e.message.split("\n").slice(0, 3).join(" | ")}`); if (cur) await cur.screenshot({ path: `/tmp/fail-${name.slice(0, 20).replace(/\W+/g, "_")}.png` }).catch(() => {}); } }
 function watch(page, tag) {
   page.on("pageerror", (e) => bad(`[${tag}] pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|404|415/.test(m.text())) bad(`[${tag}] console: ${m.text().slice(0, 160)}`); });
@@ -24,7 +25,7 @@ const ask = async (p, t) => { await p.getByLabel("Message HireLens").fill(t); aw
 // ---------- guest → demo ----------
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  const p = await ctx.newPage(); watch(p, "guest/demo");
+  const p = await ctx.newPage(); cur = p; watch(p, "guest/demo");
   await p.goto(B);
   await check("guest typing a message opens sign-in, demo choice sends it", async () => {
     await ask(p, "remote data engineer");
@@ -67,6 +68,7 @@ const ask = async (p, t) => { await p.getByLabel("Message HireLens").fill(t); aw
     await p.getByRole("heading", { name: /which job/i }).waitFor();
   });
   await check("sidebar: toggle via shortcut, recents list and reopen a chat", async () => {
+    await p.goto(`${B}/?demo=1`);
     await p.getByRole("button", { name: /Open sidebar|Close sidebar/ }).first().waitFor();
     const before = await p.getByRole("complementary", { name: "Sidebar" }).boundingBox();
     await p.keyboard.press(process.platform === "darwin" ? "Shift+Meta+S" : "Shift+Control+S");
@@ -91,7 +93,7 @@ const ask = async (p, t) => { await p.getByLabel("Message HireLens").fill(t); aw
 // ---------- signed-in, new user ----------
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  const p = await ctx.newPage(); watch(p, "user");
+  const p = await ctx.newPage(); cur = p; watch(p, "user");
   await p.goto(`${B}/login/`);
   await p.getByLabel("Email").fill("test.audit@example.com");
   await p.getByRole("button", { name: /sign in \(dev\)/i }).click();

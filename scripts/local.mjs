@@ -13,8 +13,8 @@ const env = {
   NEXT_PUBLIC_DEV_AUTH: "true",
   NEXT_PUBLIC_API_URL: "http://localhost:8787",
   NEXT_TELEMETRY_DISABLED: "1",
-  // Offline sample job source by default; add real ones e.g. JOB_SOURCES=sample,arbeitnow,remotive
-  JOB_SOURCES: process.env.JOB_SOURCES ?? "sample",
+  // Live public job APIs by default (no keys needed). Offline Test data: JOB_SOURCES=sample
+  JOB_SOURCES: process.env.JOB_SOURCES ?? "arbeitnow,remotive",
   POOL_TICK_MS: process.env.POOL_TICK_MS ?? "120000",
 };
 const [major, minor] = process.versions.node.split(".").map(Number);

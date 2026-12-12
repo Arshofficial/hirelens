@@ -67,7 +67,7 @@ type ArbeitnowJob = { slug: string; company_name: string; title: string; descrip
 export function arbeitnow(): JobSource {
   return {
     key: "arbeitnow",
-    minIntervalMs: 10 * MIN,
+    minIntervalMs: 4 * MIN,
     paginated: true,
     async fetchPage(page, signal) {
       const json = (await getJson(`https://www.arbeitnow.com/api/job-board-api?page=${page}`, signal)) as { data?: ArbeitnowJob[]; links?: { next?: string | null } };

@@ -51,6 +51,9 @@ describe("chat intent router", () => {
     ["Which cloud have I deployed services to?", "ask_documents"],
     ["What does the platform job require that I'm missing?", "ask_documents"],
     ["hi", "help"],
+    ["remote react", "find_jobs"],
+    ["spfx gurugram", "find_jobs"],
+    ["summarise my experience", "ask_documents"],
   ])("%s → %s", (msg, kind) => {
     expect(routeIntent(msg).kind).toBe(kind);
   });

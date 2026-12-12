@@ -92,7 +92,7 @@ _No live numbers yet._ After deploy, copy them from the metrics page and the eva
 
 ## Local setup
 
-Fastest: `npm run local` → http://localhost:3000 (installs, seeds demo, starts API + web; mock LLM, offline sample job pool, no keys). Real job sources: `JOB_SOURCES=sample,arbeitnow,remotive npm run local`.
+Fastest: `npm run local` → http://localhost:3000 (installs, seeds demo, starts API + web; mock LLM, live job pool from Arbeitnow + Remotive, no keys). Offline Test postings instead: `JOB_SOURCES=sample npm run local`.
 
 Step by step:
 

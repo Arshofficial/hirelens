@@ -37,6 +37,14 @@ if (env.WORKER_ENABLED) {
 let poolTimer: NodeJS.Timeout | null = null;
 if (env.POOL_ENABLED) {
   const sources = createSources(env);
+  // Sample (Test) postings only belong in the pool while the sample source is enabled.
+  if (!sources.some((s) => s.key === "sample")) {
+    const removed = await db.query(
+      "delete from public.postings where source = 'sample' and id not in (select posting_id from public.documents where posting_id is not null) returning id",
+    );
+    await db.query("delete from public.source_cursors where source = 'sample'");
+    if (removed.length) log.info({ removed: removed.length }, "pool_removed_sample_postings");
+  }
   deps.pool = new PoolIngestor(deps, sources, {
     embedBatch: env.POOL_EMBED_BATCH,
     maxAgeDays: env.POOL_MAX_AGE_DAYS,

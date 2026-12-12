@@ -6,7 +6,7 @@ import { ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Paperclip, 
 import type { CitedChunk, DocumentDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { Citation } from "@/components/citation";
-import { JobCard, ago } from "@/components/chat/job-card";
+import { JobCard } from "@/components/chat/job-card";
 import { PoolView } from "@/components/chat/pool-view";
 import { PostingDetail } from "@/components/chat/posting-detail";
 import { Modal } from "@/components/modal";
@@ -299,7 +299,7 @@ export default function Home() {
             <div className="hl-rise mx-auto mb-6 w-full max-w-3xl px-4 text-center">
               <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Which job are we chasing today?</h1>
               <p className="mt-2 text-sm text-zinc-400">
-                {pool ? `${pool.total.toLocaleString()} live postings · refreshed every 2 min · newest ${ago(pool.newestPostedAt)}` : "Search jobs, drop in a Job ID, or attach your resume."}
+                {pool ? `${pool.total.toLocaleString()} live postings` : "Search jobs, drop in a Job ID, or attach your resume."}
               </p>
             </div>
           ) : (
@@ -371,13 +371,14 @@ export default function Home() {
                 id="chat-input"
                 rows={1}
                 maxLength={2000}
-                placeholder="Search jobs, paste a Job ID, or ask about your resume…"
-                className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[15px] placeholder:text-zinc-500 focus:outline-none"
+                placeholder="Search jobs, a Job ID, or ask about your resume…"
+                className="max-h-40 min-h-10 min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-2.5 text-[15px] placeholder:truncate placeholder:text-zinc-500 focus:outline-none"
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value);
                   e.target.style.height = "auto";
                   e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+                  e.target.style.overflowY = e.target.scrollHeight > 160 ? "auto" : "hidden";
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {

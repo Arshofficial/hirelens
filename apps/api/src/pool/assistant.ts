@@ -25,6 +25,10 @@ export function routeIntent(message: string): Intent {
   // "What does the platform job require that I'm missing?" is about the user's documents.
   if (JOB_WORDS.test(message) && !/\b(require|missing|my resume|my cv)\b/i.test(message)) return { kind: "find_jobs", query: message };
   if (TITLE_WORDS.test(message) && !DOC_QUESTION.test(message)) return { kind: "find_jobs", query: message };
+  // Short keyword queries ("remote react", "spfx gurugram") are job searches, not questions.
+  const words = message.trim().split(/\s+/);
+  if (words.length <= 5 && !/[?]/.test(message) && !DOC_QUESTION.test(message) && !/^(what|which|how|why|when|where|who|do|does|did|can|is|are|tell|summar|explain|list)\b/i.test(message))
+    return { kind: "find_jobs", query: message };
   return { kind: "ask_documents" };
 }
 
