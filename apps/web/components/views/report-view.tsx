@@ -47,12 +47,15 @@ export function ReportView({ id, onOpenTracker }: { id: string; onOpenTracker: (
 
       <Card>
         <CardHeader>
-          <CardTitle>Missing keywords</CardTitle>
-          <CardDescription>Terms from the job description that don&apos;t appear in your resume.</CardDescription>
+          <CardTitle>Skill gaps</CardTitle>
+          <CardDescription>
+            Skills this job asks for that your resume doesn&apos;t show. If you have them, add them to your resume (recruiter filters and ATS search
+            for these words); if not, they&apos;re what to learn for roles like this.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          {r.report.missingKeywords.length ? (
-            r.report.missingKeywords.map((k) => (
+          {skillGaps(r.report.missingKeywords).length ? (
+            skillGaps(r.report.missingKeywords).map((k) => (
               <Badge key={k} variant="outline">
                 {k}
               </Badge>
@@ -112,8 +115,11 @@ function Tailor({ reportId }: { reportId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Grounded resume bullets</CardTitle>
-        <CardDescription>Suggestions built only from facts in your resume. Each cites its source; anything unsupported is refused.</CardDescription>
+        <CardTitle>Tailored resume bullets</CardTitle>
+        <CardDescription>
+          Your existing experience rewritten in this job&apos;s language, ready to paste into your resume before you apply. Built only from facts in
+          your resume, each with its source, so nothing is invented.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <Button
@@ -231,4 +237,12 @@ function AddToTracker({ reportId, jdTitle, onOpenTracker }: { reportId: string; 
       </CardContent>
     </Card>
   );
+}
+
+/** Older reports listed places, hours and language levels as "keywords": keep only learnable skills. */
+const NOT_A_SKILL =
+  /\b(hours?|time ?zones?|overlap|[A-Z]{2,3}T|UTC|GMT|EU|EMEA|APAC|LATAM|US|USA|UK|remote|on-?site|hybrid|relocat\w*|visa|english|german|french|spanish|portuguese|[ABC][12]|fluent|native|junior|senior|mid-?level|years?)\b/i;
+const COUNTRY = /^(turkey|brazil|india|germany|france|spain|portugal|poland|canada|mexico|argentina|netherlands|italy|ireland|europe|asia|africa|americas?)$/i;
+function skillGaps(keywords: string[]): string[] {
+  return keywords.filter((k) => !NOT_A_SKILL.test(k) && !COUNTRY.test(k.trim()));
 }

@@ -1,376 +1,295 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Trash2 } from "lucide-react";
-import type { DocumentDto, JobDto } from "@hirelens/shared";
+import { useEffect, useRef, useState } from "react";
+import { Briefcase, FileText, Loader2, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import type { DocumentDto } from "@hirelens/shared";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { scoreTone } from "@/components/score";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { cn, fmtDate } from "@/lib/utils";
 
-type MatchSummary = { id: string; score: number; resumeTitle: string; jdTitle: string; createdAt: string };
+type MatchSummary = { id: string; score: number; resumeTitle: string; jdTitle: string; jdId?: string; createdAt: string };
 
-export function DocumentsView({ onOpenReport }: { onOpenReport: (id: string) => void }) {
-  const openReport = onOpenReport;
+const ACCEPT = ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Resume (one active, drag-and-drop to add or replace), the jobs saved from the pool, and match reports.
+ * Job descriptions come from the live pool, so there is no paste-a-JD form.
+ */
+export function DocumentsView({ onOpenReport, onChange }: { onOpenReport: (id: string) => void; onChange?: () => void }) {
   const docs = useApi<{ documents: DocumentDto[] }>("/v1/documents");
   const matches = useApi<{ matches: MatchSummary[] }>("/v1/matches");
   const pending = docs.data?.documents.some((d) => d.status === "pending");
+  const reloadDocs = docs.reload;
+  const changed = () => {
+    docs.reload();
+    onChange?.();
+  };
 
-  // Poll while ingestion jobs run in the background.
+  // Poll while ingestion runs in the background.
   useEffect(() => {
     if (!pending) return;
-    const t = setInterval(docs.reload, 2500);
+    const t = setInterval(() => {
+      reloadDocs();
+      onChange?.();
+    }, 2500);
     return () => clearInterval(t);
-  }, [pending, docs.reload]);
+  }, [pending, reloadDocs, onChange]);
+
+  const all = docs.data?.documents ?? [];
+  const resumes = all.filter((d) => d.kind === "resume");
+  const jobs = all.filter((d) => d.kind === "jd");
+  const [current, ...older] = resumes;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Documents</h2>
-        <p className="text-muted-foreground">Upload a resume, add job descriptions, then run a match.</p>
-      </div>
-      {(
-        <div className="grid gap-4 md:grid-cols-2">
-          <UploadResume onDone={docs.reload} />
-          <AddJd onDone={docs.reload} />
-        </div>
-      )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Your documents</CardTitle>
-          <CardDescription>Each file is parsed, cleaned of prompt injections, chunked and embedded by a background job.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {docs.loading && !docs.data ? (
-            <LoadingState label="Loading documents…" />
-          ) : docs.error ? (
-            <ErrorState error={docs.error} onRetry={docs.reload} />
-          ) : !docs.data?.documents.length ? (
-            <EmptyState title="No documents yet" body="Upload your resume (PDF or DOCX) and paste a job description to get started." />
-          ) : (
-            <DocumentTable docs={docs.data.documents} onChange={docs.reload} />
-          )}
-        </CardContent>
-      </Card>
-      {docs.data && <RunMatch docs={docs.data.documents} onReport={openReport} />}
-      <Card>
-        <CardHeader>
-          <CardTitle>Match reports</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {matches.loading && !matches.data ? (
-            <LoadingState label="Loading reports…" rows={2} />
-          ) : matches.error ? (
-            <ErrorState error={matches.error} onRetry={matches.reload} />
-          ) : !matches.data?.matches.length ? (
-            <EmptyState title="No reports yet" body="Pick a resume and a job description above and run a match." />
-          ) : (
-            <ul className="divide-y">
-              {matches.data.matches.map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-4 py-3">
-                  <div>
-                    <button onClick={() => openReport(m.id)} className="text-left font-medium underline-offset-2 hover:underline">
-                      {m.jdTitle}
-                    </button>
-                    <p className="text-sm text-muted-foreground">
-                      {m.resumeTitle} · {fmtDate(m.createdAt)}
-                    </p>
-                  </div>
-                  <span className={cn("text-xl font-bold", scoreTone(m.score))} aria-label={`Score ${m.score}`}>
-                    {m.score}
-                  </span>
-                </li>
+    <div className="space-y-8">
+      <Section title="Resume" hint="Used to rank jobs, answer questions about your experience and score matches. Private to your account.">
+        {docs.loading && !docs.data ? (
+          <LoadingState label="Loading…" rows={1} />
+        ) : docs.error ? (
+          <ErrorState error={docs.error} onRetry={docs.reload} />
+        ) : (
+          <ResumeDrop current={current ?? null} onDone={changed} />
+        )}
+        {older.length > 0 && (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-zinc-400 hover:text-zinc-200">Previous resumes ({older.length})</summary>
+            <ul className="mt-2 divide-y divide-white/5 rounded-xl border border-white/10">
+              {older.map((d) => (
+                <DocRow key={d.id} d={d} icon={FileText} onChange={changed} />
               ))}
             </ul>
-          )}
-        </CardContent>
-      </Card>
+          </details>
+        )}
+      </Section>
+
+      <Section title="Saved jobs" hint="Jobs you've matched from the pool. Open a report to see the score, evidence and bullets.">
+        {!docs.data ? null : jobs.length === 0 ? (
+          <EmptyState title="No saved jobs yet" body="Open any job from the chat or the Job pool and press Match — it appears here." />
+        ) : (
+          <ul className="divide-y divide-white/5 rounded-xl border border-white/10">
+            {jobs.map((d) => {
+              const report = matches.data?.matches.find((m) => m.jdTitle === d.title);
+              return (
+                <DocRow
+                  key={d.id}
+                  d={d}
+                  icon={Briefcase}
+                  onChange={changed}
+                  trailing={
+                    report ? (
+                      <button
+                        onClick={() => onOpenReport(report.id)}
+                        className={cn("rounded-full bg-white/5 px-2.5 py-0.5 text-sm font-semibold tabular-nums hover:bg-white/10", scoreTone(report.score))}
+                        aria-label={`Open match report, score ${report.score}`}
+                      >
+                        {report.score}
+                      </button>
+                    ) : null
+                  }
+                />
+              );
+            })}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Match reports">
+        {matches.loading && !matches.data ? (
+          <LoadingState label="Loading reports…" rows={2} />
+        ) : matches.error ? (
+          <ErrorState error={matches.error} onRetry={matches.reload} />
+        ) : !matches.data?.matches.length ? (
+          <EmptyState title="No reports yet" body="Run a match from any job posting to get a scored, cited report." />
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {matches.data.matches.map((m) => (
+              <li key={m.id}>
+                <button
+                  onClick={() => onOpenReport(m.id)}
+                  className="hl-rim-hover flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-left transition hover:bg-white/5 [--hl-r:12px]"
+                >
+                  <span className={cn("w-10 shrink-0 text-center text-xl font-bold tabular-nums", scoreTone(m.score))} aria-label={`Score ${m.score}`}>
+                    {m.score}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{m.jdTitle}</span>
+                    <span className="block truncate text-xs text-zinc-500">
+                      {m.resumeTitle} · {fmtDate(m.createdAt)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
     </div>
   );
 }
 
-function StatusBadge({ d }: { d: DocumentDto }) {
-  if (d.status === "pending")
-    return (
-      <Badge variant="secondary" className="gap-1">
-        <Loader2 className="size-3 animate-spin" aria-hidden="true" /> Processing
-      </Badge>
-    );
-  if (d.status === "failed") return <Badge variant="destructive">Failed</Badge>;
-  return <Badge variant="success">Ready</Badge>;
-}
-
-function DocumentTable({ docs, onChange }: { docs: DocumentDto[]; onChange: () => void }) {
-  const { auth } = useSession();
-  const [error, setError] = useState<ApiError | null>(null);
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <>
-      {error && <ErrorState error={error} />}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Title</TableHead>
-            <TableHead>Type</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Added</TableHead>
-            {<TableHead><span className="sr-only">Actions</span></TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {docs.map((d) => (
-            <TableRow key={d.id}>
-              <TableCell className="font-medium">
-                {d.title}
-                {d.error && <p className="text-xs text-destructive">{d.error}</p>}
-                {d.injectionFlags > 0 && (
-                  <p className="text-xs text-warning">Removed {d.injectionFlags} instruction-like line(s) — treated as data, not commands.</p>
-                )}
-              </TableCell>
-              <TableCell>
-                <Badge variant="outline">{d.kind === "jd" ? "Job description" : "Resume"}</Badge>
-              </TableCell>
-              <TableCell>
-                <StatusBadge d={d} />
-              </TableCell>
-              <TableCell className="text-muted-foreground">{fmtDate(d.createdAt)}</TableCell>
-              {(
-                <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Delete ${d.title}`}
-                    onClick={() =>
-                      api(auth, `/v1/documents/${d.id}`, { method: "DELETE" })
-                        .then(onChange)
-                        .catch((e: ApiError) => setError(e))
-                    }
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </TableCell>
-              )}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </>
+    <section aria-label={title}>
+      <h3 className="text-sm font-medium tracking-wide text-zinc-300 uppercase">{title}</h3>
+      {hint && <p className="mt-0.5 mb-3 text-sm text-zinc-500">{hint}</p>}
+      {!hint && <div className="mb-3" />}
+      {children}
+    </section>
   );
 }
 
-function UploadResume({ onDone }: { onDone: () => void }) {
+function Status({ d }: { d: DocumentDto }) {
+  if (d.status === "pending")
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-amber-300">
+        <Loader2 className="size-3 animate-spin" aria-hidden="true" /> Processing
+      </span>
+    );
+  if (d.status === "failed") return <span className="text-xs text-red-300">Couldn&apos;t read{d.error ? ` — ${d.error}` : ""}</span>;
+  return <span className="text-xs text-emerald-300">Ready</span>;
+}
+
+function DocRow({ d, icon: Icon, onChange, trailing }: { d: DocumentDto; icon: typeof FileText; onChange: () => void; trailing?: React.ReactNode }) {
   const { auth } = useSession();
-  const [title, setTitle] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file) return;
-    setBusy(true);
+  return (
+    <li className="flex items-center gap-3 px-3 py-2.5">
+      <Icon className="size-4 shrink-0 text-zinc-500" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{d.title}</p>
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
+          <Status d={d} /> <span>· {fmtDate(d.createdAt)}</span>
+        </p>
+        {error && <p className="text-xs text-red-300">{error.message}</p>}
+      </div>
+      {trailing}
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Remove ${d.title}`}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          api(auth, `/v1/documents/${d.id}`, { method: "DELETE" })
+            .then(onChange)
+            .catch((e: ApiError) => setError(e))
+            .finally(() => setBusy(false));
+        }}
+      >
+        {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+      </Button>
+    </li>
+  );
+}
+
+/** The active resume as a card, or a drop zone. Dropping or picking a file uploads it straight away. */
+function ResumeDrop({ current, onDone }: { current: DocumentDto | null; onDone: () => void }) {
+  const { auth } = useSession();
+  const input = useRef<HTMLInputElement>(null);
+  const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  async function upload(file: File) {
     setError(null);
+    if (!/\.(pdf|docx)$/i.test(file.name)) return setError(new ApiError("UNSUPPORTED_MEDIA", "Use a PDF or DOCX file.", 415));
+    if (file.size > MAX_BYTES) return setError(new ApiError("PAYLOAD_TOO_LARGE", "That file is over 5 MB.", 413));
+    setBusy("upload");
     const form = new FormData();
     form.set("kind", "resume");
-    form.set("title", title || file.name.replace(/\.(pdf|docx)$/i, ""));
+    form.set("title", file.name.replace(/\.(pdf|docx)$/i, "").slice(0, 200) || "Resume");
     form.set("file", file);
     try {
       await api(auth, "/v1/documents", { form });
-      setTitle("");
-      setFile(null);
-      (e.target as HTMLFormElement).reset();
       onDone();
-    } catch (err) {
-      setError(err as ApiError);
+    } catch (e) {
+      setError(e as ApiError);
     } finally {
-      setBusy(false);
+      setBusy(null);
+      if (input.current) input.current.value = "";
     }
   }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Upload resume</CardTitle>
-        <CardDescription>PDF or DOCX, up to 5 MB.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="resume-title">Title</Label>
-            <Input id="resume-title" placeholder="e.g. Resume – 2026" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="resume-file">File</Label>
-            <Input
-              id="resume-file"
-              type="file"
-              required
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </div>
-          {error && <ErrorState error={error} />}
-          <Button type="submit" disabled={busy || !file}>
-            {busy ? "Uploading…" : "Upload"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
-  );
-}
 
-function AddJd({ onDone }: { onDone: () => void }) {
-  const { auth } = useSession();
-  const [mode, setMode] = useState<"text" | "url">("text");
-  const [title, setTitle] = useState("");
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
+  async function remove() {
+    if (!current) return;
+    setBusy("remove");
     setError(null);
     try {
-      await api(auth, "/v1/documents", { body: { kind: "jd", title, [mode]: value } });
-      setTitle("");
-      setValue("");
+      await api(auth, `/v1/documents/${current.id}`, { method: "DELETE" });
       onDone();
-    } catch (err) {
-      setError(err as ApiError);
+    } catch (e) {
+      setError(e as ApiError);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDrag(true);
+    },
+    onDragLeave: () => setDrag(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDrag(false);
+      const f = e.dataTransfer.files?.[0];
+      if (f) void upload(f);
+    },
+  };
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Add job description</CardTitle>
-        <CardDescription>Paste the text, or give a public URL to fetch.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} className="space-y-3">
-          <fieldset className="flex gap-4 text-sm">
-            <legend className="sr-only">Job description source</legend>
-            {(["text", "url"] as const).map((m) => (
-              <label key={m} className="flex items-center gap-1.5">
-                <input type="radio" name="jd-mode" value={m} checked={mode === m} onChange={() => setMode(m)} />
-                {m === "text" ? "Paste text" : "From URL"}
-              </label>
-            ))}
-          </fieldset>
-          <div className="space-y-1.5">
-            <Label htmlFor="jd-title">Title</Label>
-            <Input id="jd-title" required maxLength={200} placeholder="e.g. Acme – Frontend Engineer" value={title} onChange={(e) => setTitle(e.target.value)} />
+    <div className="space-y-2">
+      <input ref={input} type="file" accept={ACCEPT} className="sr-only" tabIndex={-1} aria-label="Choose a resume file" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+      {current ? (
+        <div {...dropProps} className={cn("hl-rim rounded-2xl [--hl-r:16px]", drag && "is-busy")}>
+          <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-zinc-950 p-4">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/5">
+              <FileText className="size-5 text-zinc-300" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{current.title}</p>
+              <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
+                <Status d={current} /> <span>· added {fmtDate(current.createdAt)}</span>
+              </p>
+              {current.injectionFlags > 0 && (
+                <p className="mt-1 text-xs text-amber-300">Ignored {current.injectionFlags} instruction-like line(s) — treated as text, not commands.</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={busy !== null}>
+                {busy === "upload" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} Replace
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void remove()} disabled={busy !== null} aria-label={`Remove ${current.title}`}>
+                {busy === "remove" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />} Remove
+              </Button>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="jd-value">{mode === "text" ? "Job description" : "Job posting URL"}</Label>
-            {mode === "text" ? (
-              <Textarea id="jd-value" required minLength={40} rows={5} value={value} onChange={(e) => setValue(e.target.value)} />
-            ) : (
-              <Input id="jd-value" type="url" required placeholder="https://…" value={value} onChange={(e) => setValue(e.target.value)} />
-            )}
-          </div>
-          {error && <ErrorState error={error} />}
-          <Button type="submit" disabled={busy}>
-            {busy ? "Adding…" : "Add"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
-  );
-}
-
-function RunMatch({ docs, onReport }: { docs: DocumentDto[]; onReport: (id: string) => void }) {
-  const { auth } = useSession();
-  const resumes = useMemo(() => docs.filter((d) => d.kind === "resume" && d.status === "ready"), [docs]);
-  const jds = useMemo(() => docs.filter((d) => d.kind === "jd" && d.status === "ready"), [docs]);
-  const [resumeId, setResumeId] = useState("");
-  const [jdId, setJdId] = useState("");
-  const [job, setJob] = useState<JobDto | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const fired = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!job || job.status === "succeeded" || job.status === "failed" || job.status === "dead") return;
-    const t = setTimeout(
-      () =>
-        api<{ job: JobDto }>(auth, `/v1/jobs/${job.id}`)
-          .then((r) => setJob(r.job))
-          .catch((e: ApiError) => setError(e)),
-      1500,
-    );
-    return () => clearTimeout(t);
-  }, [job, auth]);
-
-  useEffect(() => {
-    if (job?.status === "succeeded" && job.result?.reportId && fired.current !== job.id) {
-      fired.current = job.id;
-      onReport(String(job.result.reportId));
-    }
-  }, [job, onReport]);
-
-  if (!resumes.length || !jds.length) return null;
-
-  const running = job && (job.status === "queued" || job.status === "running");
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Run a match</CardTitle>
-        <CardDescription>Runs as a background job: retrieval, structured LLM output, then every citation is verified.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setError(null);
-            api<{ job: JobDto }>(auth, "/v1/matches", { body: { resumeId: resumeId || resumes[0]!.id, jdId: jdId || jds[0]!.id } })
-              .then((r) => setJob(r.job))
-              .catch((err: ApiError) => setError(err));
-          }}
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="pick-resume">Resume</Label>
-            <select id="pick-resume" className="h-9 rounded-md border bg-background px-2 text-sm" value={resumeId} onChange={(e) => setResumeId(e.target.value)}>
-              {resumes.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pick-jd">Job description</Label>
-            <select id="pick-jd" className="h-9 rounded-md border bg-background px-2 text-sm" value={jdId} onChange={(e) => setJdId(e.target.value)}>
-              {jds.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Button type="submit" disabled={Boolean(running)}>
-            {running ? (
-              <>
-                <Loader2 className="animate-spin" aria-hidden="true" /> Analysing…
-              </>
-            ) : (
-              "Analyse match"
-            )}
-          </Button>
-        </form>
-        <div aria-live="polite" className="mt-3 text-sm">
-          {job?.status === "queued" && job.attempts > 0 && <p className="text-muted-foreground">Retrying (attempt {job.attempts + 1})…</p>}
-          {(job?.status === "failed" || job?.status === "dead") && <ErrorState error={new Error(job.lastError ?? "Match failed")} />}
-          {error && <ErrorState error={error} />}
         </div>
-      </CardContent>
-    </Card>
+      ) : (
+        <button
+          type="button"
+          {...dropProps}
+          onClick={() => input.current?.click()}
+          disabled={busy !== null}
+          className={cn(
+            "flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-10 text-center transition",
+            drag ? "border-violet-400/70 bg-violet-500/10" : "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]",
+          )}
+        >
+          {busy === "upload" ? <Loader2 className="size-7 animate-spin text-zinc-300" aria-hidden="true" /> : <UploadCloud className="size-7 text-zinc-300" aria-hidden="true" />}
+          <span className="font-medium">{busy === "upload" ? "Uploading…" : drag ? "Drop to upload" : "Drop your resume here, or click to browse"}</span>
+          <span className="text-xs text-zinc-500">PDF or DOCX · up to 5 MB</span>
+        </button>
+      )}
+      {current && <p className="text-xs text-zinc-500">Drop a new file on the card to replace it.</p>}
+      {error && <ErrorState error={error} />}
+    </div>
   );
 }

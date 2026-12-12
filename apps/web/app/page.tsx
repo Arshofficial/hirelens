@@ -77,6 +77,10 @@ export default function Home() {
     return r;
   }, [auth, signedIn]);
 
+  const reloadResume = useCallback(() => {
+    loadResume().catch(() => undefined);
+  }, [loadResume]);
+
   useEffect(() => {
     if (!ready || !signedIn) return;
     loadResume().catch(() => undefined);
@@ -475,7 +479,7 @@ export default function Home() {
         )}
         {modal?.type === "matches" && <MatchesView resumeId={modal.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
         {modal?.type === "report" && <ReportView id={modal.id} onOpenTracker={() => setModal({ type: "tracker" })} />}
-        {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} />}
+        {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} onChange={reloadResume} />}
         {modal?.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => setModal({ type: "pool" })} />}
         {modal?.type === "metrics" && <MetricsView />}
         {modal?.type === "pool" && <PoolView onOpen={openPosting} initialQuery={modal.query} />}

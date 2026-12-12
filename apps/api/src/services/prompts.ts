@@ -1,6 +1,6 @@
 import { DATA_NOT_INSTRUCTIONS } from "../lib/guard.js";
 
-export const MATCH_PROMPT_VERSION = "match-v3";
+export const MATCH_PROMPT_VERSION = "match-v4";
 export const TAILOR_PROMPT_VERSION = "tailor-v2";
 export const CHAT_PROMPT_VERSION = "chat-v2";
 
@@ -20,7 +20,8 @@ Rules:
 - For each requirement set status "met", "partial" or "missing" using ONLY the resume.
 - Evidence: cite resume chunks by their id (e.g. "R2") and copy a short quote VERBATIM from that chunk (max 25 words).
   Never cite JD chunks as evidence. Never paraphrase inside "quote". Missing requirements have no evidence.
-- missingKeywords: important skills/tools/terms from the JD that do not appear in the resume.
+- missingKeywords: up to 12 skills, tools, technologies or certifications the JD asks for that the resume does not show.
+  Only things a candidate could learn or add to a resume: never locations, countries, time zones, working hours, language levels, seniority or company names.
 - score (0-100): mostly must-have coverage (~75%), then nice-to-have (~25%). 90+ only if every must-have is met.
 - summary: 2-3 neutral sentences.`;
 

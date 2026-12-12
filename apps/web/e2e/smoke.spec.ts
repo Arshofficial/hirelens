@@ -77,4 +77,15 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   await report.getByRole("button", { name: /add to tracker/i }).click();
   await report.getByRole("button", { name: /open tracker/i }).click();
   await expect(page.getByRole("dialog", { name: "Application tracker" }).getByRole("cell", { name: "Test Company – E2E", exact: true })).toBeVisible();
+  await page.getByRole("dialog", { name: "Application tracker" }).getByRole("button", { name: "Close" }).click();
+
+  // Documents: the saved job and the report are listed; removing the resume clears it from the chat.
+  await page.getByRole("button", { name: "Documents" }).first().click();
+  const docs = page.getByRole("dialog", { name: "Your documents" });
+  await expect(docs.getByRole("region", { name: "Saved jobs" }).getByText(/Full-Stack Developer/).first()).toBeVisible();
+  await page.screenshot({ path: "test-results/documents.png" });
+  await docs.getByRole("button", { name: "Remove Test Resume - E2E" }).first().click();
+  await expect(docs.getByText(/Drop your resume here/)).toBeVisible();
+  await docs.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText(/Resume: .* ready/)).toHaveCount(0);
 });
