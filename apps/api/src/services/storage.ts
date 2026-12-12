@@ -21,7 +21,19 @@ export class SupabaseStorage implements Storage {
   }
 
   private headers(extra: Record<string, string> = {}) {
-    return { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey, ...extra };
+    // Legacy service_role keys are JWTs (sent as Bearer too); new "sb_secret_…" keys go in apikey only.
+    const jwt = this.serviceKey.split(".").length === 3;
+    return { ...(jwt ? { authorization: `Bearer ${this.serviceKey}` } : {}), apikey: this.serviceKey, ...extra };
+  }
+
+  /** Supabase's own error text (never contains the key), for a useful message. */
+  private static async reason(res: Response): Promise<string> {
+    try {
+      const body = (await res.json()) as { message?: string; error?: string };
+      return [body.error, body.message].filter(Boolean).join(": ").slice(0, 200);
+    } catch {
+      return "";
+    }
   }
 
   /** Create the private bucket if it doesn't exist (idempotent; 409/400 "already exists" is fine). */
@@ -31,7 +43,10 @@ export class SupabaseStorage implements Storage {
       headers: this.headers({ "content-type": "application/json" }),
       body: JSON.stringify({ id: this.bucket, name: this.bucket, public: false, file_size_limit: 5 * 1024 * 1024 }),
     });
-    if (!res.ok && res.status !== 409 && res.status !== 400) throw new Error(`ensureBucket failed (${res.status})`);
+    if (res.ok || res.status === 409) return;
+    const why = await SupabaseStorage.reason(res);
+    if (res.status === 400 && /exist|duplicate/i.test(why)) return;
+    throw new Error(`ensureBucket failed (${res.status}) ${why}`.trim());
   }
 
   async put(path: string, body: Uint8Array, contentType: string) {
@@ -40,7 +55,7 @@ export class SupabaseStorage implements Storage {
       headers: this.headers({ "content-type": contentType, "x-upsert": "true" }),
       body: Buffer.from(body),
     });
-    if (!res.ok) throw new AppError("UPSTREAM_ERROR", `Storage upload failed (${res.status})`);
+    if (!res.ok) throw new AppError("UPSTREAM_ERROR", `Storage upload failed (${res.status}) ${await SupabaseStorage.reason(res)}`.trim());
   }
 
   async get(path: string) {

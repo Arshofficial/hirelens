@@ -20,6 +20,10 @@ if (!process.env.SUPABASE_URL && existsSync(".env")) {
 }
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (key && !/^(eyJ|sb_secret_)/.test(key.trim())) {
+  console.error("That doesn't look like a service_role / secret key (it should start with eyJ… or sb_secret_…). Paste it again.");
+  process.exit(1);
+}
 if (!url || !key) {
   console.error("Set SUPABASE_URL (in apps/api/.env) and SUPABASE_SERVICE_ROLE_KEY (in your shell) first.");
   process.exit(1);
@@ -37,7 +41,7 @@ const walk = (dir: string): string[] =>
   });
 
 const storage = new SupabaseStorage(url, key);
-await storage.ensureBucket().catch(() => undefined);
+await storage.ensureBucket().catch((e: Error) => console.warn(`Bucket check: ${e.message}`));
 const types: Record<string, string> = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 let n = 0;
 for (const file of walk(root)) {
