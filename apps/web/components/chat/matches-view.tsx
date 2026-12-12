@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { cn } from "@/lib/utils";
+import { cn, copyText } from "@/lib/utils";
 import { ago } from "./job-card";
 
 type Phase = "idle" | "starting" | "preparing" | "scoring" | "writing" | "done" | "error";
@@ -165,7 +165,7 @@ export function MatchesView({ resumeId, onOpenPosting, onOpenReport }: { resumeI
 
 function Bullets({ t }: { t: TailorResultDto }) {
   const [copied, setCopied] = useState<number | "all" | null>(null);
-  const copy = (text: string, key: number | "all") => navigator.clipboard?.writeText(text).then(() => setCopied(key));
+  const copy = (text: string, key: number | "all") => copyText(text).then(() => setCopied(key));
   if (!t.bullets.length)
     return (
       <p className="mt-3 text-sm text-zinc-400">

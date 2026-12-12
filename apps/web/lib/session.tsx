@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Auth } from "./api";
 import { supabase } from "./supabase";
+import { uuid } from "./utils";
 
 type SessionState = {
   ready: boolean;
@@ -72,7 +73,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const devSignIn = useCallback((mail: string) => {
-    const id = crypto.randomUUID();
+    const id = uuid();
     const t = `dev:${id}:${mail}`;
     safeSet(window.localStorage, DEV_KEY, t);
     setToken(t);

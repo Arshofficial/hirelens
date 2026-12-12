@@ -23,7 +23,7 @@ import { TrackerView } from "@/components/views/tracker-view";
 import { ApiError, api, apiStream } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useLivePoolCount } from "@/lib/use-live-count";
-import { cn } from "@/lib/utils";
+import { cn, uuid } from "@/lib/utils";
 
 type Source = CitedChunk & { label: string };
 type Msg = {
@@ -59,7 +59,7 @@ export default function Home() {
   const [pool, setPool] = useState<PoolStatsDto | null>(null);
   const threadId = useRef<string | undefined>(undefined);
   const chatKey = email ?? "user";
-  const [chatId, setChatId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
+  const [chatId, setChatId] = useState(() => uuid());
   const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const liveCount = useLivePoolCount();
@@ -118,7 +118,7 @@ export default function Home() {
   const newChat = useCallback(() => {
     setMessages([]);
     threadId.current = undefined;
-    setChatId(crypto.randomUUID());
+    setChatId(uuid());
   }, []);
 
   // Each identity (guest, demo, account) has its own history; switching identity starts fresh.

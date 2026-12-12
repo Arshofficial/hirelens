@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { copyText } from "@/lib/utils";
 import { useApi } from "@/lib/use-api";
 import { ago } from "./job-card";
 
@@ -50,7 +51,7 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
         <div className="flex flex-wrap items-center gap-2">
           <button
             className="flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-xs hover:bg-accent"
-            onClick={() => navigator.clipboard?.writeText(p.jobCode).then(() => setCopied(true))}
+            onClick={() => copyText(p.jobCode).then(() => setCopied(true))}
             aria-label={`Copy Job ID ${p.jobCode}`}
           >
             {copied ? <Check className="size-3" aria-hidden="true" /> : <Copy className="size-3" aria-hidden="true" />} {p.jobCode}
