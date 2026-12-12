@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Paperclip, Plus, SquarePen } from "lucide-react";
+import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { CitedChunk, DocumentDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { Citation } from "@/components/citation";
@@ -13,7 +13,7 @@ import { PostingDetail } from "@/components/chat/posting-detail";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
 import { Modal } from "@/components/modal";
 import { Sidebar } from "@/components/shell/sidebar";
-import { deleteChat, listChats, saveChat, titleFrom } from "@/lib/chats";
+import { deleteChat, fetchChat, listChats, pushChat, removeChat as removeRemoteChat, saveChat, syncChats, titleFrom } from "@/lib/chats";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { DocumentsView } from "@/components/views/documents-view";
@@ -106,6 +106,16 @@ export default function Home() {
   };
 
   const refreshChats = useCallback(() => setChats(listChats<Msg>(chatKey).map((c) => ({ id: c.id, title: c.title }))), [chatKey]);
+  // True once the user has sent something in the open chat, so merely opening a chat doesn't re-save it.
+  const dirty = useRef(false);
+
+  // History lives on the account: merge it in (and upload chats that only this browser had).
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    syncChats<Msg>(auth, chatKey)
+      .then(setChats)
+      .catch(() => undefined);
+  }, [ready, signedIn, auth, chatKey]);
 
   // Sidebar: remember the user's choice; default open on wide screens. Shift+Cmd/Ctrl+S toggles.
   useEffect(() => {
@@ -155,6 +165,7 @@ export default function Home() {
       /* ignore */
     }
     const c = last ? listChats<Msg>(chatKey).find((x) => x.id === last) : undefined;
+    dirty.current = false;
     if (c) {
       setChatId(c.id);
       setMessages(c.messages);
@@ -174,23 +185,36 @@ export default function Home() {
 
   // Persist the current conversation once a reply has finished.
   useEffect(() => {
-    if (!ready || busy || !messages.length) return;
+    if (!ready || busy || !messages.length || !dirty.current) return;
+    dirty.current = false;
     const first = messages.find((m) => m.role === "user");
-    saveChat(chatKey, { id: chatId, title: titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) });
-    refreshChats();
-  }, [messages, busy, ready, chatKey, chatId, refreshChats]);
+    const chat = { id: chatId, title: titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) };
+    saveChat(chatKey, chat);
+    setChats((all) => [{ id: chat.id, title: chat.title }, ...all.filter((c) => c.id !== chat.id)]);
+    if (signedIn) pushChat(auth, chat).catch(() => undefined);
+  }, [messages, busy, ready, chatKey, chatId, signedIn, auth]);
 
-  const openChat = (id: string) => {
-    const c = listChats<Msg>(chatKey).find((x) => x.id === id);
-    if (!c) return;
+  const openChat = async (id: string) => {
+    if (window.innerWidth < 768) setSidebarOpen(false);
+    let c = listChats<Msg>(chatKey).find((x) => x.id === id);
+    if (!c) {
+      // Saved from another device: fetch it from the account, then cache it here.
+      try {
+        c = await fetchChat<Msg>(auth, id);
+        saveChat(chatKey, c);
+      } catch {
+        return;
+      }
+    }
+    dirty.current = false;
     setChatId(c.id);
     setMessages(c.messages);
     threadId.current = undefined;
-    if (window.innerWidth < 768) setSidebarOpen(false);
   };
   const removeChat = (id: string) => {
     deleteChat(chatKey, id);
-    refreshChats();
+    setChats((all) => all.filter((c) => c.id !== id));
+    removeRemoteChat(auth, id).catch(() => undefined);
     if (id === chatId) newChat();
   };
 
@@ -242,6 +266,7 @@ export default function Home() {
     if (!signedIn) return;
     setInput("");
     setBusy(true);
+    dirty.current = true;
     const history = before
       .filter((m) => m.text.trim() && !m.error)
       .slice(-6)
@@ -318,7 +343,18 @@ export default function Home() {
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <ApiStatus />
-        <header className="flex items-center justify-center gap-3 px-4 pt-3">
+        <header className="relative flex items-center justify-center gap-3 px-4 pt-3">
+          {/* Phones: the sidebar is a drawer, opened from here. */}
+          <button
+            onClick={toggleSidebar}
+            aria-label="Open menu"
+            className="absolute top-3 left-3 rounded-lg p-2 text-zinc-300 hover:bg-white/10 md:hidden"
+          >
+            <Menu className="size-5" aria-hidden="true" />
+          </button>
+          <button onClick={newChat} aria-label="New chat" className="absolute top-3 right-3 rounded-lg p-2 text-zinc-300 hover:bg-white/10 md:hidden">
+            <SquarePen className="size-5" aria-hidden="true" />
+          </button>
           <div className="flex rounded-full bg-white/5 p-1 text-sm backdrop-blur" role="group" aria-label="View">
             <span className="rounded-full bg-white/10 px-4 py-1.5 font-medium">Chat</span>
             <button className="rounded-full px-4 py-1.5 text-zinc-400 hover:text-white" onClick={() => setModal({ type: "pool" })}>
@@ -327,10 +363,11 @@ export default function Home() {
           </div>
         </header>
 
-        <main id="main" className={cn("flex min-h-0 flex-1 flex-col", empty && "justify-center")}>
+        <main id="main" className={cn("flex min-h-0 flex-1 flex-col", empty && "md:justify-center")}>
           {empty ? (
-            <div className="hl-rise mx-auto mb-6 w-full max-w-3xl px-4 text-center">
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Which job are we chasing today?</h1>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-none md:overflow-visible">
+            <div className="hl-rise mx-auto my-auto w-full max-w-3xl px-4 py-6 text-center md:mb-6 md:py-0">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">Which job are we chasing today?</h1>
               <p className="mt-2 text-sm text-zinc-500">Ask me anything about your job search, or search the pool directly.</p>
               <p className="mt-1 text-sm text-zinc-400">
                 {liveCount !== null ? (
@@ -362,6 +399,7 @@ export default function Home() {
                 </div>
               )}
             </div>
+            </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
             <div role="log" aria-live="polite" aria-label="Conversation" className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-6">
@@ -392,7 +430,7 @@ export default function Home() {
           )}
 
           {/* composer */}
-          <div className={cn("mx-auto w-full max-w-3xl shrink-0 px-4 pb-5", !empty && "pt-2")}>
+          <div className={cn("mx-auto w-full max-w-3xl shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-5", !empty && "pt-2")}>
             {resume && (
               <div className="mb-2 flex items-center gap-2 text-xs text-zinc-400" aria-live="polite">
                 <Paperclip className="size-3" aria-hidden="true" />
@@ -435,8 +473,8 @@ export default function Home() {
                 id="chat-input"
                 rows={1}
                 maxLength={2000}
-                placeholder="Search jobs, a Job ID, or ask about your resume…"
-                className="max-h-40 min-h-10 min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-2.5 text-[15px] placeholder:truncate placeholder:text-zinc-500 focus:outline-none"
+                placeholder="Ask anything or search jobs…"
+                className="max-h-40 min-h-10 min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-2.5 text-base md:text-[15px] placeholder:truncate placeholder:text-zinc-500 focus:outline-none"
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value);

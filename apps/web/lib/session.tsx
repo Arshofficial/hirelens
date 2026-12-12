@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Auth } from "./api";
 import { supabase } from "./supabase";
-import { uuid } from "./utils";
+
 
 type SessionState = {
   ready: boolean;
@@ -73,7 +73,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const devSignIn = useCallback((mail: string) => {
-    const id = uuid();
+    // Same email → same user id (like a real account), so history and documents follow the email.
+    const id = uuidFromEmail(mail);
     const t = `dev:${id}:${mail}`;
     safeSet(window.localStorage, DEV_KEY, t);
     setToken(t);
@@ -91,4 +92,16 @@ export function useSession() {
   const v = useContext(Ctx);
   if (!v) throw new Error("useSession outside SessionProvider");
   return v;
+}
+
+/** Deterministic UUID-shaped id from an email (dev sign-in only; not a security boundary). */
+function uuidFromEmail(email: string): string {
+  const text = email.trim().toLowerCase();
+  let h = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h = h.map((x, k) => Math.imul(x ^ (c + k * 31), 0x01000193 + k * 2) >>> 0);
+  }
+  const hex = h.map((x) => x.toString(16).padStart(8, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

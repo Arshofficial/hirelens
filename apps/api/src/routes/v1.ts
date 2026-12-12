@@ -11,7 +11,9 @@ import {
   MetricsQuery,
   PostingSearchQuery,
   PostingsForResumeInput,
+  SaveChatInput,
   UpdateApplicationInput,
+  Uuid,
   UploadResumeFields,
   type ApplicationDto,
   type DocumentDto,
@@ -238,6 +240,52 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const { id } = parse(IdParam, c.req.param());
     const { proposed: _proposed, ...result } = await tailor(deps, p(c).userId, id, callCtx(p(c), c.get("requestId")));
     return c.json({ tailoring: result });
+  });
+
+  // ---------- saved chats (history follows the account across devices) ----------
+  app.get("/v1/chats", async (c) => {
+    const rows = await asUser(c, (q) =>
+      q.query<{ id: string; title: string; updated_at: Date }>(
+        "select id, title, updated_at from public.chats where user_id = $1 order by updated_at desc limit 100",
+        [p(c).userId],
+      ),
+    );
+    return c.json({ chats: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: new Date(r.updated_at).toISOString() })) });
+  });
+
+  app.get("/v1/chats/:id", async (c) => {
+    const id = parse(Uuid, c.req.param("id"));
+    const [r] = await asUser(c, (q) =>
+      q.query<{ id: string; title: string; messages: unknown[]; updated_at: Date }>(
+        "select id, title, messages, updated_at from public.chats where id = $1 and user_id = $2",
+        [id, p(c).userId],
+      ),
+    );
+    if (!r) throw new AppError("NOT_FOUND", "Chat not found");
+    return c.json({ chat: { id: r.id, title: r.title, messages: r.messages, updatedAt: new Date(r.updated_at).toISOString() } });
+  });
+
+  app.put("/v1/chats/:id", async (c) => {
+    const id = parse(Uuid, c.req.param("id"));
+    const body = parse(SaveChatInput, await jsonBody(c.req));
+    const json = JSON.stringify(body.messages);
+    if (json.length > 600_000) throw new AppError("PAYLOAD_TOO_LARGE", "This chat is too long to save. Start a new chat.");
+    const userId = p(c).userId;
+    await asUser(c, (q) =>
+      q.query(
+        `insert into public.chats (id, user_id, title, messages) values ($1, $2, $3, $4::jsonb)
+         on conflict (id) do update set title = excluded.title, messages = excluded.messages, updated_at = now()
+         where public.chats.user_id = excluded.user_id`,
+        [id, userId, body.title, json],
+      ),
+    );
+    return c.json({ ok: true });
+  });
+
+  app.delete("/v1/chats/:id", async (c) => {
+    const id = parse(Uuid, c.req.param("id"));
+    await asUser(c, (q) => q.query("delete from public.chats where id = $1 and user_id = $2", [id, p(c).userId]));
+    return c.body(null, 204);
   });
 
   // ---------- chat (SSE) ----------

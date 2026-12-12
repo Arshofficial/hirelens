@@ -64,6 +64,14 @@ export const ChatInput = z.object({
 });
 export type ChatInput = z.infer<typeof ChatInput>;
 
+/** A saved conversation (messages are the web app's own message objects). */
+export const SaveChatInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  messages: z.array(z.record(z.string(), z.unknown())).max(80),
+});
+export type SaveChatInput = z.infer<typeof SaveChatInput>;
+export type ChatSummaryDto = { id: string; title: string; updatedAt: string };
+
 export const ApplicationStatus = z.enum([
   "analysed",
   "applied",

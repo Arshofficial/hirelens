@@ -229,3 +229,29 @@ describe("rate limits + budgets", () => {
     await s.db.close();
   });
 });
+
+describe("saved chats follow the account", () => {
+  const id = "33333333-3333-4333-8333-333333333333";
+  const put = (user: string, body: unknown) =>
+    t.app.request(`/v1/chats/${id}`, { method: "PUT", headers: { ...auth(user), "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  it("saves, lists, reopens and deletes a chat; other users can't see or overwrite it", async () => {
+    const messages = [{ role: "user", text: "Test chat – remote react" }, { role: "assistant", text: "Found 3 postings" }];
+    expect((await put(USER_A, { title: "Test chat – remote react", messages })).status).toBe(200);
+
+    const list = await (await t.app.request("/v1/chats", { headers: auth(USER_A) })).json();
+    expect(list.chats[0]).toMatchObject({ id, title: "Test chat – remote react" });
+    const one = await (await t.app.request(`/v1/chats/${id}`, { headers: auth(USER_A) })).json();
+    expect(one.chat.messages).toHaveLength(2);
+
+    // another account: not listed, not readable, and can't overwrite it
+    expect((await (await t.app.request("/v1/chats", { headers: auth(USER_B) })).json()).chats).toHaveLength(0);
+    expect((await t.app.request(`/v1/chats/${id}`, { headers: auth(USER_B) })).status).toBe(404);
+    await put(USER_B, { title: "Test hijack", messages: [] });
+    const still = await (await t.app.request(`/v1/chats/${id}`, { headers: auth(USER_A) })).json();
+    expect(still.chat.title).toBe("Test chat – remote react");
+
+    expect((await t.app.request(`/v1/chats/${id}`, { method: "DELETE", headers: auth(USER_A) })).status).toBe(204);
+    expect((await t.app.request(`/v1/chats/${id}`, { headers: auth(USER_A) })).status).toBe(404);
+  });
+});

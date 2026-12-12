@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+import { makePdf } from "./helpers";
+
+// Every main screen at phone, tablet and desktop widths: nothing may overflow sideways.
+// Screenshots land in test-results/responsive/ for a visual check.
+const SIZES = [
+  { name: "phone", width: 390, height: 844 },
+  { name: "tablet", width: 768, height: 1024 },
+  { name: "desktop", width: 1280, height: 800 },
+] as const;
+
+async function noSideScroll(page: Page, label: string) {
+  const { scroll, inner } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  expect(scroll, `${label}: page is wider than the screen`).toBeLessThanOrEqual(inner);
+}
+
+for (const size of SIZES) {
+  test(`responsive layout · ${size.name} (${size.width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const shot = async (n: string) => {
+      await noSideScroll(page, `${size.name}/${n}`);
+      await page.screenshot({ path: `test-results/responsive/${size.name}-${n}.png` });
+    };
+    const openNav = async (label: string) => {
+      if (size.width < 768) await page.getByRole("button", { name: "Open menu" }).click();
+      await page.getByRole("button", { name: label, exact: true }).first().click();
+    };
+
+    await page.goto("/login/");
+    await shot("login");
+    await page.getByLabel("Email").fill(`test.${size.name}@example.com`);
+    await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
+    await page.waitForURL(/localhost:3000\/$/);
+    await expect(page.getByText("Start with your resume")).toBeVisible();
+    await page.waitForTimeout(600);
+    await shot("home");
+
+    await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({
+      name: `Test Resume - ${size.name}.pdf`,
+      mimeType: "application/pdf",
+      buffer: makePdf(["Test Resume", "- Built React and TypeScript dashboards.", "- Node.js APIs with PostgreSQL on Azure; Docker; Kubernetes."]),
+    });
+    await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
+
+    await page.getByLabel("Message HireLens").fill("platform engineer jobs");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByRole("button", { name: /Job ID/ }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await shot("chat");
+
+    if (size.width < 768) {
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await page.waitForTimeout(300);
+      await shot("menu");
+      await page.getByRole("button", { name: /^Close sidebar \(/ }).click();
+      await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeHidden();
+    }
+
+    await page.getByRole("button", { name: /Job ID/ }).first().click();
+    const posting = page.getByRole("dialog", { name: "Job posting" });
+    await expect(posting.getByRole("region", { name: "Job description" })).toBeVisible();
+    await shot("posting");
+    await posting.getByRole("button", { name: /match with my resume/i }).click();
+    const report = page.getByRole("dialog", { name: "Match report" });
+    await expect(report.getByRole("figure", { name: /match score/i })).toBeVisible({ timeout: 30_000 });
+    await shot("report");
+    await report.getByRole("button", { name: "Close" }).click();
+
+    for (const [label, dialog] of [
+      ["Job pool", "Job pool"],
+      ["Documents", "Your documents"],
+      ["Tracker", "Application tracker"],
+      ["Metrics", "LLM ops metrics"],
+    ] as const) {
+      await openNav(label);
+      const d = page.getByRole("dialog", { name: dialog });
+      await expect(d).toBeVisible();
+      await page.waitForTimeout(700);
+      await shot(label.toLowerCase().replace(/\s+/g, "-"));
+      await d.getByRole("button", { name: "Close" }).click();
+    }
+  });
+}

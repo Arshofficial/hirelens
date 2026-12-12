@@ -49,12 +49,12 @@ export function Sidebar({
   return (
     <>
       {/* mobile backdrop */}
-      {open && <button aria-label="Close sidebar" className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={onToggle} />}
+      {open && <button aria-label="Close sidebar" className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm md:hidden" onClick={onToggle} />}
       <aside
         aria-label="Sidebar"
         className={cn(
           "z-40 flex shrink-0 flex-col border-r border-white/5 bg-black/80 backdrop-blur transition-[width] duration-200",
-          open ? "fixed inset-y-0 left-0 w-72 md:relative md:w-64" : "relative w-14",
+          open ? "fixed inset-y-0 left-0 w-[85vw] max-w-72 md:relative md:w-64" : "relative hidden w-14 md:flex",
         )}
       >
         {/* header */}
@@ -129,6 +129,8 @@ export function Sidebar({
               onClick={(e) => {
                 it.onClick();
                 if (e.detail > 0) e.currentTarget.blur();
+                // Phones: the drawer covers the screen, so close it once something is picked.
+                if (open && window.innerWidth < 768) onToggle();
               }}
               title={open ? undefined : it.label}
               aria-label={it.label}

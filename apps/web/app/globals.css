@@ -170,3 +170,12 @@ dialog.hl-rim { overflow: visible; }
   .hl-ambient { animation: none !important; opacity: 0.22; }
   .hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow, .hl-frame-glow::before, .hl-rise { animation: none !important; }
 }
+
+/* Phones: 16px form text stops iOS Safari zooming in on focus. */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

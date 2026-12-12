@@ -253,7 +253,7 @@ function ResumeDrop({ current, onDone }: { current: DocumentDto | null; onDone: 
             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/5">
               <FileText className="size-5 text-zinc-300" aria-hidden="true" />
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-40">
               <p className="truncate font-medium">{current.title}</p>
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
                 <Status d={current} /> <span>· added {fmtDate(current.createdAt)}</span>
@@ -262,7 +262,7 @@ function ResumeDrop({ current, onDone }: { current: DocumentDto | null; onDone: 
                 <p className="mt-1 text-xs text-amber-300">Ignored {current.injectionFlags} instruction-like line(s) — treated as text, not commands.</p>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex w-full gap-2 sm:w-auto">
               <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={busy !== null}>
                 {busy === "upload" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} Replace
               </Button>
