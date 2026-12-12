@@ -46,3 +46,11 @@ export class RetryableError extends Error {
     this.name = "RetryableError";
   }
 }
+
+/** A dependency (e.g. a document still ingesting) isn't ready yet: retry soon, with a short fixed delay. */
+export class NotReadyError extends RetryableError {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotReadyError";
+  }
+}

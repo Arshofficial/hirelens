@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Deps } from "./deps.js";
-import { AppError, RetryableError } from "./lib/errors.js";
+import { AppError, NotReadyError, RetryableError } from "./lib/errors.js";
 import { markDocumentFailed, runIngest } from "./services/ingest.js";
 import { runMatch } from "./services/match.js";
 import { claimNext, complete, fail, requeueStale, type JobRow } from "./services/queue.js";
@@ -79,6 +79,20 @@ export class Worker {
     } catch (e) {
       const retryable = e instanceof RetryableError || !(e instanceof AppError);
       const message = e instanceof Error ? e.message : String(e);
+      // Waiting on another job (e.g. JD ingestion): re-check in 1s without using up a retry,
+      // but give up after 2 minutes so a stuck dependency can't loop forever.
+      if (e instanceof NotReadyError) {
+        const [requeued] = await deps.db.query(
+          `update public.jobs set status = 'queued', attempts = attempts - 1, run_at = now() + interval '1 second',
+                  last_error = $2, locked_at = null, locked_by = null, updated_at = now()
+            where id = $1 and created_at > now() - interval '2 minutes' returning id`,
+          [job.id, message],
+        );
+        if (requeued) {
+          log.info({ err: message }, "job_waiting_on_dependency");
+          return;
+        }
+      }
       const outcome = await fail(deps.db, job, message, { retryable, baseMs: deps.env.JOB_BACKOFF_BASE_MS });
       log[outcome === "queued" ? "warn" : "error"]({ err: message, outcome }, "job_failed");
       if (outcome !== "queued" && job.type === "ingest") {

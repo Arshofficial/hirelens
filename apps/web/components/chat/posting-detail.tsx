@@ -17,6 +17,8 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
   const [job, setJob] = useState<JobDto | null>(null);
   const [matchError, setMatchError] = useState<ApiError | null>(null);
   const [copied, setCopied] = useState(false);
+  // Flip to a busy state the instant the button is pressed, before the API answers.
+  const [starting, setStarting] = useState(false);
   const fired = useRef(false);
 
   useEffect(() => {
@@ -35,7 +37,8 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return null;
   const p = data.posting;
-  const running = job && (job.status === "queued" || job.status === "running");
+  const running = starting || Boolean(job && (job.status === "queued" || job.status === "running"));
+  const phase = starting ? "Starting match…" : job?.status === "queued" ? "Preparing job description…" : "Scoring against your resume…";
 
   return (
     <article className="space-y-5">
@@ -63,19 +66,22 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
 
       <div className="flex flex-wrap gap-2">
         <Button
-          className="hl-rim rounded-md [--hl-r:6px] bg-zinc-900 text-white hover:bg-zinc-800"
-          disabled={Boolean(running)}
+          className={`hl-rim rounded-md [--hl-r:6px] bg-zinc-900 text-white hover:bg-zinc-800 ${running ? "is-busy" : ""}`}
+          disabled={running}
+          aria-busy={running}
           onClick={() => {
             if (!resumeId) return onNeedResume();
             setMatchError(null);
+            setStarting(true);
             fired.current = false;
             api<{ job: JobDto }>(auth, `/v1/postings/${p.id}/match`, { body: { resumeId } })
               .then((r) => setJob(r.job))
-              .catch((e: ApiError) => setMatchError(e));
+              .catch((e: ApiError) => setMatchError(e))
+              .finally(() => setStarting(false));
           }}
         >
           {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-          {running ? "Scoring against your resume…" : resumeId ? "Match with my resume" : "Attach a resume to match"}
+          {running ? phase : resumeId ? "Match with my resume" : "Attach a resume to match"}
         </Button>
         <Button variant="outline" asChild>
           <a href={p.url} target="_blank" rel="noopener noreferrer">
