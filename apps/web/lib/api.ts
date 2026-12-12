@@ -46,7 +46,7 @@ export async function api<T>(auth: Auth, path: string, init: { method?: string; 
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-/** POST + parse a text/event-stream response. */
+/** POST (or GET when body is null) + parse a text/event-stream response. */
 export async function apiStream(
   auth: Auth,
   path: string,
@@ -55,11 +55,12 @@ export async function apiStream(
   signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: headers(auth, { "content-type": "application/json", accept: "text/event-stream" }),
-    body: JSON.stringify(body),
+    method: body === null ? "GET" : "POST",
+    headers: headers(auth, body === null ? { accept: "text/event-stream" } : { "content-type": "application/json", accept: "text/event-stream" }),
+    body: body === null ? undefined : JSON.stringify(body),
     signal,
-  }).catch(() => {
+  }).catch((e: Error) => {
+    if (e.name === "AbortError") throw e;
     throw new ApiError("NETWORK", "Can't reach the API. It may be waking up — try again in a few seconds.", 0);
   });
   if (!res.ok || !res.body) throw await toError(res);

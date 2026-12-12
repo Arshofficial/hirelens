@@ -32,6 +32,7 @@ import { getMetrics } from "../services/metrics.js";
 import { MATCH_PROMPT_VERSION } from "../services/prompts.js";
 import { HELP_TEXT, routeIntent } from "../pool/assistant.js";
 import { getPosting, poolStats, postingToJd, postingsForResume, searchPostings } from "../pool/search.js";
+import { poolEvents, type PoolChange } from "../pool/events.js";
 import { enqueue, type JobRow } from "../services/queue.js";
 
 type C = Context<AppEnv>;
@@ -318,6 +319,26 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   });
 
   app.get("/v1/postings/stats", async (c) => c.json({ stats: await poolStats(deps.db) }));
+
+  /** Live pool size: pushed to the browser the moment a refresh adds (or prunes) postings. */
+  app.get("/v1/postings/live", (c) =>
+    streamSSE(c, async (stream) => {
+      const send = (data: PoolChange) => stream.writeSSE({ event: "count", data: JSON.stringify(data) });
+      const [row] = await deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
+      await send({ total: Number(row?.n ?? 0), inserted: 0, at: new Date().toISOString() });
+      const onChange = (d: PoolChange) => void send(d).catch(() => undefined);
+      poolEvents.on("change", onChange);
+      stream.onAbort(() => {
+        poolEvents.off("change", onChange);
+      });
+      // Heartbeat keeps proxies (Render) from closing an idle stream.
+      while (!stream.aborted) {
+        await stream.sleep(25_000);
+        if (!stream.aborted) await stream.writeSSE({ event: "ping", data: "{}" });
+      }
+      poolEvents.off("change", onChange);
+    }),
+  );
 
   app.get("/v1/postings/:id", async (c) => {
     const id = c.req.param("id");

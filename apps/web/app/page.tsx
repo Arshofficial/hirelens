@@ -20,6 +20,7 @@ import { ReportView } from "@/components/views/report-view";
 import { TrackerView } from "@/components/views/tracker-view";
 import { ApiError, api, apiStream } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { useLivePoolCount } from "@/lib/use-live-count";
 import { cn } from "@/lib/utils";
 
 type Source = CitedChunk & { label: string };
@@ -58,6 +59,7 @@ export default function Home() {
   const [chatId, setChatId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
   const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const liveCount = useLivePoolCount();
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -287,7 +289,13 @@ export default function Home() {
             <div className="hl-rise mx-auto mb-6 w-full max-w-3xl px-4 text-center">
               <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Which job are we chasing today?</h1>
               <p className="mt-2 text-sm text-zinc-400">
-                {pool ? `${pool.total.toLocaleString()} live postings` : "Search jobs, drop in a Job ID, or attach your resume."}
+                {liveCount !== null ? (
+                  <span aria-live="polite">{liveCount.toLocaleString()} live postings</span>
+                ) : pool ? (
+                  `${pool.total.toLocaleString()} live postings`
+                ) : (
+                  "Search jobs, drop in a Job ID, or attach your resume."
+                )}
               </p>
             </div>
           ) : (

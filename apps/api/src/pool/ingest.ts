@@ -1,6 +1,7 @@
 import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
 import { sha256 } from "../lib/text.js";
+import { poolEvents, type PoolChange } from "./events.js";
 import type { JobSource, RawPosting } from "./sources.js";
 
 const LOCK = "__lock__";
@@ -78,6 +79,11 @@ export class PoolIngestor {
         }
       }
 
+      const inserted = results.reduce((n, r) => n + r.inserted, 0);
+      if (inserted > 0) {
+        const [row] = await this.deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
+        poolEvents.emit("change", { total: Number(row?.n ?? 0), inserted, at: new Date().toISOString() } satisfies PoolChange);
+      }
       const embedded = await this.embedBatch();
       if (results.length) results[results.length - 1]!.embedded = embedded;
       if (now.getTime() - this.lastPrune > 3600_000) {
@@ -187,5 +193,7 @@ export class PoolIngestor {
       [this.opts.maxRows],
     );
     await this.deps.db.query("delete from public.ingest_runs where created_at < now() - interval '14 days'");
+    const [row] = await this.deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
+    poolEvents.emit("change", { total: Number(row?.n ?? 0), inserted: 0, at: new Date().toISOString() } satisfies PoolChange);
   }
 }

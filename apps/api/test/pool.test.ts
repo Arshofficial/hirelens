@@ -184,6 +184,27 @@ describe("chat + posting API", () => {
     expect(stats.sources[0].source).toBe("sample");
   });
 
+  it("pushes the live pool count when a refresh adds postings", async () => {
+    const res = await t.app.request("/v1/postings/live", { headers: auth(USER_A) });
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    const next = async () => {
+      let buf = "";
+      while (!buf.includes("\n\n")) buf += dec.decode((await reader.read()).value);
+      return JSON.parse(buf.match(/data: (.*)/)![1]!) as { total: number; inserted: number };
+    };
+    const first = await next();
+    expect(first.total).toBeGreaterThan(0);
+    await t.db.query("update public.source_cursors set last_run_at = null where source = 'sample'");
+    const later = new Date(Date.now() + 30 * 60_000);
+    const fresh = new PoolIngestor(t.deps, [sample(() => later)], { embedBatch: 0, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
+    void fresh.tick(later);
+    const pushed = await next();
+    expect(pushed.inserted).toBe(3);
+    expect(pushed.total).toBe(first.total + 3);
+    await reader.cancel();
+  });
+
   it("still answers document questions with RAG", async () => {
     await t.app.request("/v1/documents", { method: "POST", headers: { ...auth(USER_A), "content-type": "application/json" }, body: JSON.stringify({ kind: "jd", title: "Test JD", text: JD }) });
     const out = await chat("Which cloud have I deployed services to?");
