@@ -80,8 +80,11 @@ for (const size of SIZES) {
       if (label === "Job pool") {
         // Infinite scroll: keep scrolling the modal until every posting is listed.
         await d.getByText(/showing \d+/).waitFor();
-        for (let i = 0; i < 20 && !(await d.getByText(/reached the end/).isVisible()); i++) await d.locator("div.overflow-y-auto").first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
-        await expect(d.getByText(/reached the end · all \d+ postings shown/)).toBeVisible();
+        for (let i = 0; i < 30 && !(await d.getByText(/reached the end/).isVisible()); i++) {
+          await d.locator("div.overflow-y-auto").first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
+          await page.waitForTimeout(400);
+        }
+        await expect(d.getByText(/reached the end · all \d+ postings shown/)).toBeVisible({ timeout: 10_000 });
       }
       await d.getByRole("button", { name: "Close" }).click();
     }
