@@ -3,7 +3,7 @@
 **A job-match copilot that shows its receipts.** One chat window over a live pool of public job postings (refreshed every 2 minutes) — search by keywords or Job ID, attach a resume, and open any job in a modal to score the match. Upload a resume and job descriptions; HireLens scores the fit, cites the exact resume lines behind every claim, suggests resume bullets it can prove from your own words, and lets you chat with your documents — run like a production LLM system: background queue, cache, rate limits, token budgets, cost tracking, evals in CI.
 
 - **Live app:** _add after first deploy_ — `https://hirelens-web.onrender.com`
-- **API:** _add after first deploy_ — `https://hirelens-api.onrender.com/health`
+- **API:** _add after first deploy_ — `https://hirelens-api-oop3.onrender.com/health`
 - **Accounts:** email + password sign-up (Supabase Auth), Google optional
 
 > Free hosting: the API sleeps after 15 min idle on Render's free plan. The UI pings `/health` and shows a "waking up" banner; the first request can take ~30–60 s.

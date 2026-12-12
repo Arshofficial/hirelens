@@ -45,7 +45,7 @@ For the job-application agent that takes this repo from tested to live. Every st
 
 | Name | Required | Notes |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | yes | `https://hirelens-api.onrender.com` |
+| `NEXT_PUBLIC_API_URL` | yes | `https://hirelens-api-oop3.onrender.com` |
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | same as `SUPABASE_URL` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | anon / publishable key |
 | `NEXT_PUBLIC_DEV_AUTH` | no | must be unset or `false` in production |
@@ -78,7 +78,7 @@ For the job-application agent that takes this repo from tested to live. Every st
 ```sql
 select cron.schedule('hirelens-pool-tick', '*/2 * * * *', $$
   select net.http_post(
-    url := 'https://hirelens-api.onrender.com/internal/pool/tick',
+    url := 'https://hirelens-api-oop3.onrender.com/internal/pool/tick',
     headers := jsonb_build_object('x-cron-secret', '<CRON_SECRET>', 'content-type', 'application/json'),
     body := '{}'::jsonb,
     timeout_milliseconds := 60000);
@@ -86,6 +86,27 @@ $$);
 ```
 
 This keeps the free API awake 24/7: about 744 h/month of Render's 750 free instance hours. Don't run a second always-on free service in the same Render workspace. To stop the refresh, run `select cron.unschedule('hirelens-pool-tick');`.
+
+**Check the refresh is really running** (should list a run every few minutes):
+
+```sql
+select jobname, schedule, active from cron.job where jobname = 'hirelens-pool-tick';
+select status, return_message, start_time from cron.job_run_details
+  where jobid = (select jobid from cron.job where jobname = 'hirelens-pool-tick')
+  order by start_time desc limit 5;
+select source, mode, fetched, inserted, ok, created_at from public.ingest_runs order by created_at desc limit 10;
+```
+
+If the job was scheduled with the old host (`hirelens-api.onrender.com`), unschedule it and run the block above again with the real host.
+
+### Bulk import into the pool (admins)
+
+`POST /v1/admin/postings/import` with an admin's bearer token (email listed in `ADMIN_EMAILS`) and a JSON body
+`{ "source": "linkedin-manual", "postings": [RawPosting, ...] }` (up to 5,000 per call). Re-importing the same
+`externalId`s updates rows instead of duplicating them. The data travels in the request only: keep harvested files
+under the git-ignored `.data/` folder and never commit them. Imported rows age out with `POOL_MAX_AGE_DAYS` like any other posting.
+
+`POOL_SOURCES_PER_TICK` (default 4) sets how many due sources each tick fetches, so long Greenhouse/Lever/Ashby lists keep up with the 2-minute tick.
 
 ## Render setup (free plan)
 

@@ -36,19 +36,22 @@ services:
       - key: ADMIN_EMAILS
         sync: false
       - key: JOB_SOURCES
-        value: arbeitnow,remotive,adzuna
+        value: arbeitnow,remotive,adzuna,greenhouse,lever,ashby
       - key: ADZUNA_COUNTRY
         value: in
       - key: ADZUNA_APP_ID
         sync: false
       - key: ADZUNA_APP_KEY
         sync: false
+      # Public ATS boards (no keys needed), checked Dec 2026 to list India/remote roles.
       - key: GREENHOUSE_BOARDS
-        sync: false
+        value: gitlab,grafanalabs,groww,hackerrank,circleci,datadog,mongodb,canonical,druva,airtable,elastic
       - key: LEVER_COMPANIES
-        sync: false
+        value: paytm,zeta,mindtickle,cred
       - key: ASHBY_ORGS
-        sync: false
+        value: atlan,clickup,linear,posthog,ramp,replit,sarvam,supabase,plane,neon
+      - key: POOL_SOURCES_PER_TICK
+        value: "4"
       - key: CRON_SECRET
         generateValue: true
 

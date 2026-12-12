@@ -21,7 +21,7 @@ type Cursor = { source: string; last_run_at: Date | null; backfill_page: number;
 export type RunResult = { source: string; mode: "new" | "backfill"; page: number; fetched: number; inserted: number; embedded: number; error?: string };
 export type TickResult = { status: "locked" | "idle" | "ran"; runs: RunResult[]; embedded: number };
 
-export type PoolOptions = { embedBatch: number; maxAgeDays: number; maxRows: number; budget: number };
+export type PoolOptions = { embedBatch: number; maxAgeDays: number; maxRows: number; budget: number; sourcesPerTick?: number };
 
 /**
  * One refresh tick (every ~2 minutes):
@@ -68,16 +68,19 @@ export class PoolIngestor {
       const due = this.sources.filter((s) => now.getTime() - lastRun(s) >= s.minIntervalMs).sort((a, b) => lastRun(a) - lastRun(b));
       const results: RunResult[] = [];
 
-      const src = due[0];
-      if (src) {
+      // Fetch the newest page from up to `sourcesPerTick` due sources (oldest-run first), so a
+      // long list of company boards keeps up with a 2-minute tick instead of queueing behind each other.
+      const batch = due.slice(0, Math.max(1, this.opts.sourcesPerTick ?? 1));
+      let anyNew = false;
+      for (const src of batch) {
         const r = await this.run(src, "new", 1, now);
         results.push(r);
-        if (r.inserted === 0 && !r.error) {
-          // Nothing new: fill in older postings instead.
-          const candidates = [src, ...due.slice(1)].filter((s) => s.paginated && !cur.get(s.key)?.backfill_done);
-          const back = candidates[0];
-          if (back) results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
-        }
+        if (r.inserted > 0) anyNew = true;
+      }
+      if (batch.length && !anyNew && results.every((r) => !r.error)) {
+        // Nothing new anywhere: fill in older postings from one paginated source instead.
+        const back = due.filter((s) => s.paginated && !cur.get(s.key)?.backfill_done)[0];
+        if (back) results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
       }
 
       const inserted = results.reduce((n, r) => n + r.inserted, 0);

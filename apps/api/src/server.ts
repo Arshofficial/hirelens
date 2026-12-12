@@ -51,6 +51,7 @@ if (env.POOL_ENABLED) {
     maxAgeDays: env.POOL_MAX_AGE_DAYS,
     maxRows: env.POOL_MAX_ROWS,
     budget: env.POOL_DAILY_TOKEN_BUDGET,
+    sourcesPerTick: env.POOL_SOURCES_PER_TICK,
   });
   await deps.pool.reconcileEmbeddings().catch((e: Error) => log.warn({ err: e.message }, "reconcile_failed"));
   deps.kickWorker();

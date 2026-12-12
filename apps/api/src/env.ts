@@ -62,6 +62,7 @@ const EnvSchema = z.object({
   // Job pool (public vacancies). Sources: sample,arbeitnow,remotive,greenhouse,lever,ashby,adzuna
   POOL_ENABLED: bool.default(true),
   POOL_TICK_MS: z.coerce.number().int().min(10_000).default(120_000),
+  POOL_SOURCES_PER_TICK: z.coerce.number().int().min(1).max(10).default(4),
   JOB_SOURCES: z.string().default("arbeitnow,remotive"),
   GREENHOUSE_BOARDS: z.string().default(""),
   LEVER_COMPANIES: z.string().default(""),

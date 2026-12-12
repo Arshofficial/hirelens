@@ -37,6 +37,28 @@ import { getPosting, poolStats, postingToJd, postingsForResume, resumeProfile, s
 import { poolEvents, type PoolChange } from "../pool/events.js";
 import { resumeSuggestions } from "../pool/suggest.js";
 import { enqueue, type JobRow } from "../services/queue.js";
+import { z } from "zod";
+
+const ImportPostingsInput = z.object({
+  source: z.string().trim().regex(/^[a-z0-9][a-z0-9:_-]{1,40}$/),
+  postings: z
+    .array(
+      z.object({
+        externalId: z.string().trim().min(1).max(200),
+        title: z.string().trim().min(1).max(300),
+        company: z.string().trim().max(200).default(""),
+        location: z.string().trim().max(200).default(""),
+        remote: z.boolean().default(false),
+        country: z.string().trim().max(8).nullish(),
+        url: z.string().url().max(1000),
+        description: z.string().max(50_000).default(""),
+        tags: z.array(z.string().max(60)).max(30).default([]),
+        postedAt: z.string().datetime({ offset: true }).nullish(),
+      }),
+    )
+    .min(1)
+    .max(5000),
+});
 
 type C = Context<AppEnv>;
 
@@ -418,6 +440,39 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   });
 
   app.get("/v1/postings/stats", async (c) => c.json({ stats: await poolStats(deps.db) }));
+
+  /**
+   * Admin-only bulk import into the shared pool (e.g. a harvested postings file).
+   * Data is sent in the request body, never committed to the repo. Idempotent:
+   * re-importing the same externalIds updates rows instead of duplicating them.
+   */
+  app.post("/v1/admin/postings/import", async (c) => {
+    if (!p(c).isAdmin) throw new AppError("FORBIDDEN", "Pool import is for admins");
+    if (!deps.pool) throw new AppError("BAD_REQUEST", "Job pool is disabled");
+    const body = parse(ImportPostingsInput, await jsonBody(c.req));
+    const postings = body.postings.map((x) => ({
+      externalId: x.externalId,
+      title: x.title,
+      company: x.company,
+      location: x.location,
+      remote: x.remote,
+      country: x.country ?? null,
+      url: x.url,
+      description: x.description,
+      tags: x.tags,
+      postedAt: x.postedAt ? new Date(x.postedAt) : null,
+    }));
+    const inserted = await deps.pool.upsert(body.source, postings);
+    await deps.db.query(
+      "insert into public.ingest_runs (source, mode, page, fetched, inserted, ok, error, ms) values ($1,'new',1,$2,$3,true,null,0)",
+      [body.source, postings.length, inserted],
+    );
+    if (inserted > 0) {
+      const [row] = await deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
+      poolEvents.emit("change", { total: Number(row?.n ?? 0), inserted, at: new Date().toISOString() } satisfies PoolChange);
+    }
+    return c.json({ source: body.source, received: postings.length, inserted, updated: postings.length - inserted });
+  });
 
   /** Live pool size: pushed to the browser the moment a refresh adds (or prunes) postings. */
   app.get("/v1/postings/live", (c) =>
