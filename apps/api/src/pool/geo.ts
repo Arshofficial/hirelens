@@ -48,6 +48,11 @@ const C: Country[] = [
   { code: "IL", name: "Israel", aliases: ["israel"], cities: ["tel aviv", "jerusalem", "haifa"] },
   { code: "AE", name: "the UAE", aliases: ["united arab emirates", "uae"], cities: ["dubai", "abu dhabi"] },
   { code: "SA", name: "Saudi Arabia", aliases: ["saudi arabia", "ksa"], cities: ["riyadh", "jeddah"] },
+  { code: "QA", name: "Qatar", aliases: ["qatar"], cities: ["doha"] },
+  { code: "KW", name: "Kuwait", aliases: ["kuwait"], cities: ["kuwait city"] },
+  { code: "OM", name: "Oman", aliases: ["oman"], cities: ["muscat"] },
+  { code: "BH", name: "Bahrain", aliases: ["bahrain"], cities: ["manama"] },
+  { code: "BT", name: "Bhutan", aliases: ["bhutan"], cities: ["thimphu"] },
   { code: "SG", name: "Singapore", aliases: ["singapore"], cities: [] },
   { code: "MY", name: "Malaysia", aliases: ["malaysia"], cities: ["kuala lumpur", "penang"] },
   { code: "ID", name: "Indonesia", aliases: ["indonesia"], cities: ["jakarta", "bali"] },
@@ -88,17 +93,17 @@ const C: Country[] = [
 
 const EU = ["DE", "NL", "FR", "ES", "PT", "IT", "AT", "PL", "SE", "DK", "FI", "BE", "CZ", "RO", "GR", "IE", "EE", "LT", "HU", "BG", "HR", "CY", "MT", "LU"];
 const EUROPE = [...EU, "GB", "CH", "NO", "UA", "RS", "TR"];
-const APAC = ["IN", "SG", "MY", "ID", "PH", "VN", "TH", "JP", "KR", "CN", "HK", "TW", "AU", "NZ", "PK", "BD", "LK", "NP"];
+const APAC = ["IN", "BT", "SG", "MY", "ID", "PH", "VN", "TH", "JP", "KR", "CN", "HK", "TW", "AU", "NZ", "PK", "BD", "LK", "NP"];
 const ASIA = APAC.filter((c) => c !== "AU" && c !== "NZ").concat(["AE", "SA", "IL"]);
 const REGIONS: { re: RegExp; countries: string[]; name?: string }[] = [
   { re: /\b(eu|european union|europe|european|eea|cet|cest)\b/, countries: EUROPE, name: "Europe" },
   { name: "EMEA", re: /\bemea\b/, countries: [...EUROPE, "AE", "SA", "IL", "EG", "ZA", "NG", "KE"] },
   { name: "DACH", re: /\b(dach)\b/, countries: ["DE", "AT", "CH"] },
   { name: "APAC", re: /\b(apac|asia[- ]pacific|asia)\b/, countries: [...APAC, ...ASIA] },
-  { re: /\b(south asia|ist|indian standard time)\b/, countries: ["IN", "PK", "BD", "LK", "NP"] },
+  { re: /\b(south asia|ist|indian standard time)\b/, countries: ["IN", "PK", "BD", "LK", "NP", "BT"] },
   { name: "LATAM", re: /\b(latam|latin america|south america|central america)\b/, countries: ["BR", "MX", "AR", "CO", "CL"] },
   { name: "North America", re: /\b(north america|americas|est|pst|cst|mst|us time ?zones?|usa time ?zones?)\b/, countries: ["US", "CA", "MX"] },
-  { name: "Middle East", re: /\b(middle east|mena|gcc)\b/, countries: ["AE", "SA", "IL", "EG", "TR"] },
+  { name: "Gulf", re: /\b(middle east|mena|gcc|gulf)\b/, countries: ["AE", "SA", "QA", "KW", "OM", "BH", "IL", "EG", "TR"] },
   { name: "Africa", re: /\b(africa)\b/, countries: ["ZA", "NG", "KE", "EG"] },
 ];
 const WORLDWIDE = /\b(worldwide|world ?wide|anywhere|global(ly)?|international|any (country|location|time ?zone)|all countries|fully remote)\b/;

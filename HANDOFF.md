@@ -36,6 +36,9 @@ For the job-application agent that takes this repo from tested to live. Every st
 | `WORKER_ENABLED`, `WORKER_POLL_MS`, `JOB_MAX_ATTEMPTS`, `JOB_BACKOFF_BASE_MS` | no | queue tuning |
 | `JOB_SOURCES` | yes | e.g. `arbeitnow,remotive,adzuna` (+ `greenhouse,lever,ashby` with lists below) |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` | no | free key at developer.adzuna.com; `in` for India |
+| `ADZUNA_COUNTRIES` | no | several Adzuna countries with one key, e.g. `in,us,gb,ca,au,br` or `all` (19 countries); the ~250 calls/day free quota is spread across them |
+| `JOOBLE_API_KEY`, `JOOBLE_LOCATIONS`, `JOOBLE_KEYWORDS` | no | free key on request at jooble.org/api/about; one search per location twice a day (South Asia, Gulf, etc.) |
+| `JOBICY_GEOS` | no | Jobicy remote-job regions (no key), default `apac,emea,latam,usa,canada,uk,europe,anywhere` |
 | `GREENHOUSE_BOARDS`, `LEVER_COMPANIES`, `ASHBY_ORGS` | no | comma lists of board slugs; check each one loads first |
 | `CRON_SECRET` | yes | 32+ random chars; Render generates it from the blueprint |
 | `POOL_ENABLED`, `POOL_TICK_MS`, `POOL_EMBED_BATCH` (20), `POOL_EMBED_MS` (15s), `POOL_MAX_AGE_DAYS`, `POOL_MAX_ROWS`, `POOL_DAILY_TOKEN_BUDGET` | no | pool tuning |
@@ -171,3 +174,22 @@ Results go to `evals/results/latest.json` and the CI job summary. With `EVAL_DAT
 - [ ] README: live links filled in, screenshots replaced with live ones
 - [ ] `docs/RESUME_BULLETS.md` filled **only** with numbers read from the metrics page and the eval run
 - [ ] Walkthrough video recorded from `docs/WALKTHROUGH_SCRIPT.md`
+
+
+## Job sources by region (legal feeds only)
+
+HireLens only uses official APIs and public feeds. It does **not** scrape Naukri, Indeed, Monster,
+LinkedIn, Rozee, Bdjobs, Bayt, GulfTalent, Zhaopin and similar sites: their terms prohibit automated
+collection or commercial reuse, and they block bots.
+
+| Region | Covered by | Key |
+| --- | --- | --- |
+| India | Adzuna (`in`), Jooble, company boards (Greenhouse/Lever/Ashby), admin import | Adzuna, Jooble (free) |
+| Pakistan, Bangladesh, Nepal, Sri Lanka, Bhutan | Jooble searches per country; Jobicy APAC remote | Jooble (free) |
+| Gulf (UAE, Saudi Arabia, Qatar, Kuwait, Oman, Bahrain) | Jooble; Jobicy EMEA remote | Jooble (free) |
+| Europe | Arbeitnow, Adzuna (`de,fr,nl,pl,gb,…`), Jobicy Europe/UK | Adzuna (free) |
+| USA, Canada, Australia, Brazil | Adzuna (`us,ca,au,br`), Jooble, Jobicy | Adzuna, Jooble (free) |
+| China | No legal open feed found; global remote boards only | — |
+
+Not used, on purpose: Himalayas (its API terms forbid feeding other job boards) and Careerjet (a
+display API that needs each end user's IP, not meant for storing postings).

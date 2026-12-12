@@ -110,7 +110,7 @@ export const PostingSearchQuery = z.object({
   q: z.string().trim().max(200).optional(),
   remote: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   limit: z.coerce.number().int().min(1).max(50).default(12),
-  offset: z.coerce.number().int().min(0).max(1000).default(0),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
   /** Rank jobs outside the user's country on fit alone (default: jobs they can take come first). */
   abroad: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
 });

@@ -36,9 +36,15 @@ services:
       - key: ADMIN_EMAILS
         sync: false
       - key: JOB_SOURCES
-        value: arbeitnow,remotive,adzuna,greenhouse,lever,ashby
+        value: arbeitnow,remotive,adzuna,jooble,jobicy,greenhouse,lever,ashby
       - key: ADZUNA_COUNTRY
         value: in
+      # One free Adzuna key covers every country it serves; the daily quota is spread across them.
+      - key: ADZUNA_COUNTRIES
+        value: in,us,gb,ca,au,br,de,fr,nl,pl,sg,za
+      # Free key on request at jooble.org/api/about (covers South Asia, the Gulf, etc.).
+      - key: JOOBLE_API_KEY
+        sync: false
       - key: ADZUNA_APP_ID
         sync: false
       - key: ADZUNA_APP_KEY

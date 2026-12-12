@@ -189,10 +189,13 @@ export const normalizeAshby = (j: AshbyJob, org: string): RawPosting => ({
 
 // ---------- Adzuna (free API key; country-wide aggregator, paginated, newest first) ----------
 type AdzunaJob = { id: string | number; title: string; redirect_url: string; description?: string; created?: string; company?: { display_name?: string }; location?: { display_name?: string }; category?: { label?: string }; contract_time?: string };
-export function adzuna(appId: string, appKey: string, country: string): JobSource {
+/** Countries Adzuna's job API covers. */
+export const ADZUNA_COUNTRIES = ["in", "us", "gb", "ca", "au", "br", "de", "fr", "nl", "pl", "at", "ch", "be", "es", "it", "mx", "nz", "sg", "za"];
+
+export function adzuna(appId: string, appKey: string, country: string, minIntervalMs = 15 * MIN): JobSource {
   return {
     key: `adzuna:${country}`,
-    minIntervalMs: 15 * MIN, // free tier: ~250 calls/day
+    minIntervalMs, // free tier is ~250 calls/day across all countries: spread by createSources
     paginated: true,
     async fetchPage(page, signal) {
       const qs = new URLSearchParams({ app_id: appId, app_key: appKey, results_per_page: "50", sort_by: "date", "content-type": "application/json" });
@@ -213,6 +216,76 @@ export const normalizeAdzuna = (j: AdzunaJob, country: string): RawPosting => ({
   description: htmlToText(str(j.description)),
   tags: [str(j.category?.label), str(j.contract_time)].filter(Boolean),
   postedAt: toDate(j.created),
+});
+
+// ---------- Jooble (free API key on request; 60+ countries; POST, paginated) ----------
+// Docs: https://jooble.org/api/about. Keys have usage limits, so each location refreshes rarely.
+type JoobleJob = { id?: string | number; title?: string; location?: string; snippet?: string; salary?: string; source?: string; type?: string; link?: string; company?: string; updated?: string };
+export function jooble(apiKey: string, location: string, keywords: string, minIntervalMs = 12 * 60 * MIN): JobSource {
+  const slug = location.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return {
+    key: `jooble:${slug}`,
+    minIntervalMs,
+    paginated: true,
+    async fetchPage(page, signal) {
+      let res: Response;
+      try {
+        res = await fetch(`https://jooble.org/api/${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { ...UA, "content-type": "application/json" },
+          body: JSON.stringify({ keywords, location, page: String(page), ResultOnPage: "50" }),
+          signal,
+        });
+      } catch (e) {
+        throw new RetryableError(`fetch failed: ${(e as Error).message}`);
+      }
+      if (res.status === 429 || res.status >= 500) throw new RetryableError(`HTTP ${res.status} from jooble.org`);
+      if (!res.ok) throw new Error(`HTTP ${res.status} from jooble.org`);
+      const json = (await res.json()) as { jobs?: JoobleJob[]; totalCount?: number };
+      const jobs = (json.jobs ?? []).filter((j) => j.link && j.title);
+      // Few pages per location: the key's quota is shared by every location.
+      return { postings: jobs.map((j) => normalizeJooble(j, location)), hasMore: jobs.length >= 20 && page < 3 };
+    },
+  };
+}
+export const normalizeJooble = (j: JoobleJob, searchedLocation: string): RawPosting => ({
+  externalId: String(j.id ?? j.link),
+  title: htmlToText(str(j.title)),
+  company: str(j.company) || "Unknown company",
+  // Jooble's location is often just a city: keep the searched country with it so location matching works.
+  location: [str(j.location), searchedLocation].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", "),
+  remote: isRemote(j.title, j.location, j.type, j.snippet),
+  url: str(j.link),
+  description: htmlToText(str(j.snippet)),
+  tags: [str(j.type), str(j.source)].filter(Boolean),
+  postedAt: toDate(j.updated),
+});
+
+// ---------- Jobicy (free, no key; remote jobs filtered by where candidates may live) ----------
+// Docs: https://jobicy.com/jobs-rss-feed — "query a few times a day", so each region refreshes every 6h.
+type JobicyJob = { id: number; url: string; jobTitle: string; companyName: string; jobGeo?: string; jobType?: string[] | string; jobIndustry?: string[] | string; jobExcerpt?: string; jobDescription?: string; pubDate?: string };
+export function jobicy(geo: string): JobSource {
+  return {
+    key: `jobicy:${geo}`,
+    minIntervalMs: 6 * 60 * MIN,
+    paginated: false,
+    async fetchPage(_page, signal) {
+      const json = (await getJson(`https://jobicy.com/api/v2/remote-jobs?count=50&geo=${encodeURIComponent(geo)}`, signal)) as { jobs?: JobicyJob[] };
+      return { postings: (json.jobs ?? []).map(normalizeJobicy), hasMore: false };
+    },
+  };
+}
+const arr = (v: unknown) => (Array.isArray(v) ? v.map(str) : v ? [str(v)] : []);
+export const normalizeJobicy = (j: JobicyJob): RawPosting => ({
+  externalId: String(j.id),
+  title: htmlToText(str(j.jobTitle)),
+  company: str(j.companyName) || "Unknown company",
+  location: `Remote · ${str(j.jobGeo) || "Anywhere"}`,
+  remote: true,
+  url: str(j.url),
+  description: htmlToText(str(j.jobDescription) || str(j.jobExcerpt)),
+  tags: [...arr(j.jobIndustry), ...arr(j.jobType)].map((t) => htmlToText(t)).filter(Boolean).slice(0, 8),
+  postedAt: toDate(j.pubDate),
 });
 
 // ---------- Sample (offline, for local dev/tests/e2e). Always labelled "Test". ----------
@@ -285,6 +358,12 @@ export type SourceConfig = {
   ADZUNA_APP_ID?: string;
   ADZUNA_APP_KEY?: string;
   ADZUNA_COUNTRY: string;
+  /** Comma-separated Adzuna country codes, or "all". Overrides ADZUNA_COUNTRY. */
+  ADZUNA_COUNTRIES?: string;
+  JOOBLE_API_KEY?: string;
+  JOOBLE_LOCATIONS: string;
+  JOOBLE_KEYWORDS: string;
+  JOBICY_GEOS: string;
 };
 
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -298,6 +377,14 @@ export function createSources(cfg: SourceConfig): JobSource[] {
   if (enabled.has("greenhouse")) out.push(...list(cfg.GREENHOUSE_BOARDS).map(greenhouse));
   if (enabled.has("lever")) out.push(...list(cfg.LEVER_COMPANIES).map(lever));
   if (enabled.has("ashby")) out.push(...list(cfg.ASHBY_ORGS).map(ashby));
-  if (enabled.has("adzuna") && cfg.ADZUNA_APP_ID && cfg.ADZUNA_APP_KEY) out.push(adzuna(cfg.ADZUNA_APP_ID, cfg.ADZUNA_APP_KEY, cfg.ADZUNA_COUNTRY));
+  if (enabled.has("adzuna") && cfg.ADZUNA_APP_ID && cfg.ADZUNA_APP_KEY) {
+    const wanted = cfg.ADZUNA_COUNTRIES?.trim() === "all" ? ADZUNA_COUNTRIES : list(cfg.ADZUNA_COUNTRIES || cfg.ADZUNA_COUNTRY).map((c) => c.toLowerCase());
+    const countries = wanted.filter((c) => ADZUNA_COUNTRIES.includes(c));
+    // ~200 calls/day budget shared by all countries (free tier ≈ 250/day).
+    const every = Math.max(15, Math.ceil((countries.length * 24 * 60) / 200)) * MIN;
+    out.push(...countries.map((c) => adzuna(cfg.ADZUNA_APP_ID!, cfg.ADZUNA_APP_KEY!, c, every)));
+  }
+  if (enabled.has("jooble") && cfg.JOOBLE_API_KEY) out.push(...list(cfg.JOOBLE_LOCATIONS).map((l) => jooble(cfg.JOOBLE_API_KEY!, l, cfg.JOOBLE_KEYWORDS)));
+  if (enabled.has("jobicy")) out.push(...list(cfg.JOBICY_GEOS).map(jobicy));
   return out;
 }

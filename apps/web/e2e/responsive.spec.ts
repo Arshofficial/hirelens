@@ -77,6 +77,12 @@ for (const size of SIZES) {
       await expect(d).toBeVisible();
       await page.waitForTimeout(700);
       await shot(label.toLowerCase().replace(/\s+/g, "-"));
+      if (label === "Job pool") {
+        // Infinite scroll: keep scrolling the modal until every posting is listed.
+        await d.getByText(/showing \d+/).waitFor();
+        for (let i = 0; i < 20 && !(await d.getByText(/reached the end/).isVisible()); i++) await d.locator("div.overflow-y-auto").first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
+        await expect(d.getByText(/reached the end · all \d+ postings shown/)).toBeVisible();
+      }
       await d.getByRole("button", { name: "Close" }).click();
     }
   });

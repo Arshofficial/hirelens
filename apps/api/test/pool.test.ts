@@ -8,6 +8,9 @@ import { detectSkills } from "../src/pool/suggest.js";
 import {
   htmlToText,
   normalizeAdzuna,
+  normalizeJobicy,
+  normalizeJooble,
+  createSources,
   normalizeArbeitnow,
   normalizeAshby,
   normalizeGreenhouse,
@@ -36,9 +39,37 @@ describe("source adapters normalise each API", () => {
     expect(normalizeLever({ id: "a1", text: "PM", hostedUrl: "https://l/a1", createdAt: 1765000000000, workplaceType: "remote", categories: { location: "Pune" } }, "co")).toMatchObject({ remote: true, location: "Pune" });
     expect(normalizeAshby({ id: "b2", title: "Data Eng", jobUrl: "https://a/b2", isRemote: false, location: "Bengaluru", descriptionPlain: "Spark" }, "org")).toMatchObject({ description: "Spark", remote: false });
     expect(normalizeAdzuna({ id: 3, title: "<strong>Java</strong> Developer", redirect_url: "https://z/3", company: { display_name: "Z" }, location: { display_name: "Noida" }, created: "2026-12-10T00:00:00Z" }, "in")).toMatchObject({ title: "Java Developer", country: "in" });
+    expect(normalizeJooble({ id: 9, title: "React Developer", location: "Lahore", company: "Test Co", link: "https://jooble.org/desc/9", snippet: "<b>React</b> role", updated: "2026-12-10T00:00:00" }, "Pakistan")).toMatchObject({
+      externalId: "9",
+      location: "Lahore, Pakistan",
+      description: "React role",
+      remote: false,
+    });
+    expect(normalizeJobicy({ id: 5, url: "https://jobicy.com/jobs/5", jobTitle: "Test Frontend Engineer", companyName: "Test Co", jobGeo: "APAC", jobType: ["full-time"], jobIndustry: ["Engineering"], pubDate: "2026-12-10 10:00:00" })).toMatchObject({
+      location: "Remote · APAC",
+      remote: true,
+      tags: ["Engineering", "full-time"],
+    });
   });
   it("htmlToText strips markup", () => {
     expect(htmlToText("<h1>Hi</h1><script>x</script>")).toContain("HI");
+  });
+});
+
+describe("source configuration", () => {
+  const base = { JOB_SOURCES: "adzuna,jooble,jobicy", GREENHOUSE_BOARDS: "", LEVER_COMPANIES: "", ASHBY_ORGS: "", ADZUNA_COUNTRY: "in", JOOBLE_LOCATIONS: "India,Pakistan", JOOBLE_KEYWORDS: "developer", JOBICY_GEOS: "apac,emea" };
+  it("adds one Adzuna source per country, spreading the free daily quota", () => {
+    const s = createSources({ ...base, ADZUNA_APP_ID: "x", ADZUNA_APP_KEY: "y", ADZUNA_COUNTRIES: "all" });
+    const adz = s.filter((x) => x.key.startsWith("adzuna:"));
+    expect(adz.map((x) => x.key)).toContain("adzuna:br");
+    expect(adz.length).toBe(19);
+    expect(adz[0]!.minIntervalMs * (200 / adz.length)).toBeGreaterThanOrEqual(24 * 3600_000 - 60_000); // ≤ ~200 calls/day in total
+  });
+  it("needs keys for Adzuna and Jooble; Jobicy needs none", () => {
+    const keys = createSources(base).map((x) => x.key);
+    expect(keys).toEqual(["jobicy:apac", "jobicy:emea"]);
+    const withJooble = createSources({ ...base, JOOBLE_API_KEY: "k" }).map((x) => x.key);
+    expect(withJooble).toEqual(expect.arrayContaining(["jooble:india", "jooble:pakistan"]));
   });
 });
 
@@ -244,6 +275,19 @@ describe("chat + posting API", () => {
     const chosen = await (await t.app.request("/v1/postings?q=engineer&limit=8", { headers: { ...h, "x-home-country": "IN" } })).json();
     expect(chosen.home).toMatchObject({ code: "IN", from: "choice" });
     expect(chosen.postings[0].eligibility.eligible).toBe(true);
+  });
+
+  it("pages through the whole pool in one stable order (no repeats, nothing skipped)", async () => {
+    const ids: string[] = [];
+    let total = 0;
+    for (let offset = 0; offset < 500; offset += 5) {
+      const r = await (await t.app.request(`/v1/postings?limit=5&offset=${offset}&abroad=true`, { headers: auth(USER_A) })).json();
+      total = r.total;
+      ids.push(...r.postings.map((x: { id: string }) => x.id));
+      if (r.postings.length < 5) break;
+    }
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(total);
   });
 
   it("posting detail by Job ID and pool stats", async () => {

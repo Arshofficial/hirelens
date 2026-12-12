@@ -92,8 +92,8 @@ export async function searchPostings(
   const order = tsq
     ? `(case when search @@ plainto_tsquery('english', $5) then 1 else 0 end) desc,
        (ts_rank(search, websearch_to_tsquery('english', $2)) + case when to_tsvector('english', title) @@ websearch_to_tsquery('english', $2) then 0.5 else 0 end)
-         / (1 + extract(epoch from now() - coalesce(posted_at, fetched_at)) / 2592000.0) desc`
-    : "posted_at desc nulls last";
+         / (1 + extract(epoch from now() - coalesce(posted_at, fetched_at)) / 2592000.0) desc, id`
+    : "posted_at desc nulls last, id";
   const rows = await q.query<Row>(
     `select ${COLS} from public.postings where ${where} order by ${order} limit $3 offset $4`,
     tsq ? [...filters, args.limit, args.offset ?? 0, all] : [...filters, args.limit, args.offset ?? 0],

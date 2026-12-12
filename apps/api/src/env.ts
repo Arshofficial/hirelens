@@ -70,6 +70,16 @@ const EnvSchema = z.object({
   ADZUNA_APP_ID: z.string().optional(),
   ADZUNA_APP_KEY: z.string().optional(),
   ADZUNA_COUNTRY: z.string().default("in"),
+  // Adzuna countries to pull ("all" = every country Adzuna covers); one free key covers them all.
+  ADZUNA_COUNTRIES: z.string().optional(),
+  // Jooble (free key on request, jooble.org/api/about): one search per location, refreshed twice a day.
+  JOOBLE_API_KEY: z.string().optional(),
+  JOOBLE_LOCATIONS: z
+    .string()
+    .default("India,Pakistan,Bangladesh,Nepal,Sri Lanka,Bhutan,United Arab Emirates,Saudi Arabia,Qatar,Kuwait,Oman,Bahrain,Australia,Canada,United States,Brazil,United Kingdom,Germany"),
+  JOOBLE_KEYWORDS: z.string().default("software developer"),
+  // Jobicy remote-job regions (free, no key).
+  JOBICY_GEOS: z.string().default("apac,emea,latam,usa,canada,uk,europe,anywhere"),
   // Small, frequent embedding batches stay inside free-tier per-minute limits (e.g. Gemini ~30k tokens/min).
   POOL_EMBED_BATCH: z.coerce.number().int().min(0).max(100).default(20),
   POOL_EMBED_MS: z.coerce.number().int().min(2_000).default(15_000),
