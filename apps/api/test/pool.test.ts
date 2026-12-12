@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { JD, RESUME, USER_A, auth, setup } from "./helpers.js";
+import { makePdf } from "./pdf.js";
+import { routeIntent } from "../src/pool/assistant.js";
+import { PoolIngestor, jobCode } from "../src/pool/ingest.js";
+import { normalizeQuery, searchPostings } from "../src/pool/search.js";
+import {
+  htmlToText,
+  normalizeAdzuna,
+  normalizeArbeitnow,
+  normalizeAshby,
+  normalizeGreenhouse,
+  normalizeLever,
+  normalizeRemotive,
+  sample,
+  type JobSource,
+} from "../src/pool/sources.js";
+
+describe("source adapters normalise each API", () => {
+  it("arbeitnow", () => {
+    const p = normalizeArbeitnow({ slug: "react-dev-1", company_name: "Acme", title: "React Dev", description: "<p>Build <b>UI</b></p>", remote: false, url: "https://x/1", tags: ["React"], job_types: ["full time"], location: "Berlin", created_at: 1765000000 });
+    expect(p).toMatchObject({ externalId: "react-dev-1", company: "Acme", description: "Build UI", tags: ["React", "full time"], remote: false });
+    expect(p.postedAt?.getUTCFullYear()).toBe(2025);
+  });
+  it("remotive", () => {
+    expect(normalizeRemotive({ id: 7, url: "https://r/7", title: "SRE", company_name: "Co", candidate_required_location: "India", publication_date: "2026-12-01T10:00:00", description: "<ul><li>K8s</li></ul>" })).toMatchObject({ externalId: "7", remote: true, location: "India" });
+  });
+  it("greenhouse decodes escaped HTML", () => {
+    const p = normalizeGreenhouse({ id: 9, title: "Engineer", absolute_url: "https://g/9", location: { name: "Remote - India" }, content: "&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;" }, "acme");
+    expect(p.description).toBe("Hello & welcome");
+    expect(p.remote).toBe(true);
+    expect(p.company).toBe("acme");
+  });
+  it("lever, ashby, adzuna", () => {
+    expect(normalizeLever({ id: "a1", text: "PM", hostedUrl: "https://l/a1", createdAt: 1765000000000, workplaceType: "remote", categories: { location: "Pune" } }, "co")).toMatchObject({ remote: true, location: "Pune" });
+    expect(normalizeAshby({ id: "b2", title: "Data Eng", jobUrl: "https://a/b2", isRemote: false, location: "Bengaluru", descriptionPlain: "Spark" }, "org")).toMatchObject({ description: "Spark", remote: false });
+    expect(normalizeAdzuna({ id: 3, title: "<strong>Java</strong> Developer", redirect_url: "https://z/3", company: { display_name: "Z" }, location: { display_name: "Noida" }, created: "2026-12-10T00:00:00Z" }, "in")).toMatchObject({ title: "Java Developer", country: "in" });
+  });
+  it("htmlToText strips markup", () => {
+    expect(htmlToText("<h1>Hi</h1><script>x</script>")).toContain("HI");
+  });
+});
+
+describe("chat intent router", () => {
+  it.each([
+    ["HL-ABCD234 details", "job_code"],
+    ["react developer jobs in bangalore", "find_jobs"],
+    ["remote data engineer", "find_jobs"],
+    ["show me jobs that match my resume", "jobs_for_resume"],
+    ["which roles fit my profile best?", "jobs_for_resume"],
+    ["Which cloud have I deployed services to?", "ask_documents"],
+    ["What does the platform job require that I'm missing?", "ask_documents"],
+    ["hi", "help"],
+  ])("%s → %s", (msg, kind) => {
+    expect(routeIntent(msg).kind).toBe(kind);
+  });
+  it("normalises queries and city aliases", () => {
+    expect(normalizeQuery("Find remote React jobs in Bangalore")).toEqual({ text: "react bengaluru", remote: true });
+  });
+  it("job codes are stable and well-formed", () => {
+    expect(jobCode("sample", "x")).toBe(jobCode("sample", "x"));
+    expect(jobCode("sample", "x")).toMatch(/^HL-[A-Z2-9]{7}$/);
+  });
+});
+
+describe("pool ingestion: new batch, otherwise backfill", () => {
+  let t: Awaited<ReturnType<typeof setup>>;
+  beforeAll(async () => {
+    t = await setup();
+  });
+  afterAll(async () => t.db.close());
+
+  it("first tick inserts the newest page; repeat ticks backfill older pages until done", async () => {
+    const fixed = new Date("2026-12-12T12:00:00Z");
+    let clock = fixed;
+    const pool = new PoolIngestor(t.deps, [sample(() => clock)], { embedBatch: 50, maxAgeDays: 365, maxRows: 10_000, budget: 10_000_000 });
+    const r1 = await pool.tick(fixed);
+    expect(r1.runs[0]).toMatchObject({ mode: "new", page: 1, inserted: 18 });
+    const r2 = await pool.tick(fixed);
+    expect(r2.runs.map((r) => [r.mode, r.page])).toEqual([["new", 1], ["backfill", 2]]);
+    expect(r2.runs[1]!.inserted).toBe(15);
+    for (let i = 0; i < 10; i++) await pool.tick(fixed);
+    const [c] = await t.db.query<{ backfill_page: number; backfill_done: boolean }>("select backfill_page, backfill_done from public.source_cursors where source = 'sample'");
+    expect(c).toEqual({ backfill_page: 8, backfill_done: true });
+    const later = new Date(fixed.getTime() + 11 * 60_000);
+    clock = later;
+    const r3 = await pool.tick(later);
+    expect(r3.runs).toHaveLength(1);
+    expect(r3.runs[0]!.inserted).toBe(3); // the new 10-minute batch
+    const [{ n }] = (await t.db.query<{ n: number }>("select count(*)::int as n from public.postings where embedding is not null")) as [{ n: number }];
+    expect(n).toBeGreaterThan(50);
+  });
+
+  it("a held lease makes concurrent ticks skip", async () => {
+    const pool = new PoolIngestor(t.deps, [sample()], { embedBatch: 0, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
+    await t.db.query("update public.source_cursors set updated_at = now() where source = '__lock__'");
+    expect((await pool.tick()).status).toBe("locked");
+    await t.db.query("update public.source_cursors set updated_at = 'epoch' where source = '__lock__'");
+  });
+
+  it("a failing source is logged and does not break the tick", async () => {
+    const broken: JobSource = { key: "broken", minIntervalMs: 0, paginated: true, fetchPage: async () => { throw new Error("boom"); } };
+    const pool = new PoolIngestor(t.deps, [broken], { embedBatch: 0, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
+    const r = await pool.tick();
+    expect(r.runs[0]).toMatchObject({ source: "broken", error: "boom" });
+    const [run] = await t.db.query<{ ok: boolean }>("select ok from public.ingest_runs where source = 'broken'");
+    expect(run!.ok).toBe(false);
+  });
+
+  it("searches by Job ID, keywords and remote", async () => {
+    const all = await searchPostings(t.db, { q: "spfx sharepoint", limit: 5 });
+    expect(all.postings[0]!.title).toMatch(/SharePoint/);
+    const byCode = await searchPostings(t.db, { q: `tell me about ${all.postings[0]!.jobCode.toLowerCase()}`, limit: 5 });
+    expect(byCode.postings).toHaveLength(1);
+    const remote = await searchPostings(t.db, { q: "remote react", limit: 10 });
+    expect(remote.postings.every((p) => p.remote)).toBe(true);
+    const city = await searchPostings(t.db, { q: "react jobs in bangalore", limit: 10 });
+    expect(city.postings[0]!.location).toMatch(/Bengaluru/);
+  });
+});
+
+describe("chat + posting API", () => {
+  let t: Awaited<ReturnType<typeof setup>>;
+  let resumeId = "";
+  beforeAll(async () => {
+    t = await setup({ CRON_SECRET: "test-cron-secret-123456" });
+    t.deps.pool = new PoolIngestor(t.deps, [sample()], { embedBatch: 100, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
+    for (let i = 0; i < 3; i++) await t.deps.pool.tick();
+  });
+  afterAll(async () => t.db.close());
+
+  const chat = async (message: string, extra: Record<string, unknown> = {}) =>
+    (await t.app.request("/v1/chat", { method: "POST", headers: { ...auth(USER_A), "content-type": "application/json" }, body: JSON.stringify({ message, ...extra }) })).text();
+
+  it("cron endpoint requires the secret", async () => {
+    expect((await t.app.request("/internal/pool/tick", { method: "POST" })).status).toBe(401);
+    const ok = await t.app.request("/internal/pool/tick", { method: "POST", headers: { "x-cron-secret": "test-cron-secret-123456" } });
+    expect(ok.status).toBe(200);
+  });
+
+  it("keyword chat returns posting cards", async () => {
+    const out = await chat("platform engineer jobs");
+    expect(out).toContain("event: postings");
+    expect(out).toMatch(/Platform Engineer/);
+  });
+
+  it("asks for a resume before resume-based matching", async () => {
+    const out = await chat("jobs that match my resume");
+    expect(out).toContain('"type":"need_resume"');
+  });
+
+  it("ranks the pool against an uploaded resume, then matches one posting end to end", async () => {
+    const form = new FormData();
+    form.set("kind", "resume");
+    form.set("title", "Test Resume – Pool");
+    form.set("file", new File([makePdf(RESUME.split("\n"))], "r.pdf", { type: "application/pdf" }));
+    resumeId = (await (await t.app.request("/v1/documents", { method: "POST", headers: auth(USER_A), body: form })).json()).document.id;
+    await t.drain();
+    const out = await chat("which jobs fit my resume best?", { resumeId });
+    expect(out).toContain("Closest to your resume");
+    expect(out).toMatch(/"similarity":0\.\d+/);
+
+    const { postings } = await (await t.app.request("/v1/postings?q=full-stack node", { headers: auth(USER_A) })).json();
+    const res = await t.app.request(`/v1/postings/${postings[0].id}/match`, { method: "POST", headers: { ...auth(USER_A), "content-type": "application/json" }, body: JSON.stringify({ resumeId }) });
+    expect(res.status).toBe(202);
+    const { job } = await res.json();
+    await t.drain();
+    const done = await (await t.app.request(`/v1/jobs/${job.id}`, { headers: auth(USER_A) })).json();
+    expect(done.job.status).toBe("succeeded");
+    const { report } = await (await t.app.request(`/v1/matches/${done.job.result.reportId}`, { headers: auth(USER_A) })).json();
+    expect(report.jdTitle).toMatch(/Full-Stack Developer/);
+    expect(report.score).toBeGreaterThan(0);
+  });
+
+  it("posting detail by Job ID and pool stats", async () => {
+    const { postings } = await (await t.app.request("/v1/postings?q=data engineer", { headers: auth(USER_A) })).json();
+    const d = await (await t.app.request(`/v1/postings/${postings[0].jobCode}`, { headers: auth(USER_A) })).json();
+    expect(d.posting.description).toContain("Requirements");
+    const { stats } = await (await t.app.request("/v1/postings/stats", { headers: auth(USER_A) })).json();
+    expect(stats.total).toBeGreaterThan(30);
+    expect(stats.sources[0].source).toBe("sample");
+  });
+
+  it("still answers document questions with RAG", async () => {
+    await t.app.request("/v1/documents", { method: "POST", headers: { ...auth(USER_A), "content-type": "application/json" }, body: JSON.stringify({ kind: "jd", title: "Test JD", text: JD }) });
+    const out = await chat("Which cloud have I deployed services to?");
+    expect(out).toContain("event: sources");
+  });
+});

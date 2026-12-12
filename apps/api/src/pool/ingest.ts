@@ -1,0 +1,191 @@
+import type { Deps } from "../deps.js";
+import { toVector, type Queryable } from "../db/index.js";
+import { sha256 } from "../lib/text.js";
+import type { JobSource, RawPosting } from "./sources.js";
+
+const LOCK = "__lock__";
+const B32 = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Stable short public Job ID derived from source + external id, e.g. HL-7K2QX9M. */
+export function jobCode(source: string, externalId: string): string {
+  const h = sha256(`${source}:${externalId}`);
+  let out = "";
+  for (let i = 0; i < 7; i++) out += B32[parseInt(h.slice(i * 2, i * 2 + 2), 16) % B32.length];
+  return `HL-${out}`;
+}
+
+type Cursor = { source: string; last_run_at: Date | null; backfill_page: number; backfill_done: boolean };
+
+export type RunResult = { source: string; mode: "new" | "backfill"; page: number; fetched: number; inserted: number; embedded: number; error?: string };
+export type TickResult = { status: "locked" | "idle" | "ran"; runs: RunResult[]; embedded: number };
+
+export type PoolOptions = { embedBatch: number; maxAgeDays: number; maxRows: number; budget: number };
+
+/**
+ * One refresh tick (every ~2 minutes):
+ *  1. take a DB lease so only one instance ingests at a time
+ *  2. pick the source that is due and least recently run; fetch its NEWEST page
+ *  3. if that produced no new postings, BACKFILL: fetch the next older page of a paginated source
+ *  4. embed a small batch of un-embedded postings (keeps free-tier embedding quota in check)
+ *  5. prune old postings (hourly)
+ */
+export class PoolIngestor {
+  private lastPrune = 0;
+  constructor(
+    private readonly deps: Deps,
+    private readonly sources: JobSource[],
+    private readonly opts: PoolOptions,
+  ) {}
+
+  private async acquire(): Promise<boolean> {
+    const rows = await this.deps.db.query(
+      `insert into public.source_cursors (source, updated_at) values ($1, now())
+       on conflict (source) do update set updated_at = now()
+         where public.source_cursors.updated_at < now() - interval '5 minutes'
+       returning source`,
+      [LOCK],
+    );
+    return rows.length > 0;
+  }
+
+  private async release() {
+    await this.deps.db.query("update public.source_cursors set updated_at = 'epoch' where source = $1", [LOCK]);
+  }
+
+  private async cursors(): Promise<Map<string, Cursor>> {
+    const rows = await this.deps.db.query<Cursor>("select source, last_run_at, backfill_page, backfill_done from public.source_cursors where source <> $1", [LOCK]);
+    return new Map(rows.map((r) => [r.source, r]));
+  }
+
+  async tick(now = new Date()): Promise<TickResult> {
+    if (!this.sources.length) return { status: "idle", runs: [], embedded: 0 };
+    if (!(await this.acquire())) return { status: "locked", runs: [], embedded: 0 };
+    try {
+      const cur = await this.cursors();
+      const lastRun = (s: JobSource) => cur.get(s.key)?.last_run_at?.getTime() ?? 0;
+      const due = this.sources.filter((s) => now.getTime() - lastRun(s) >= s.minIntervalMs).sort((a, b) => lastRun(a) - lastRun(b));
+      const results: RunResult[] = [];
+
+      const src = due[0];
+      if (src) {
+        const r = await this.run(src, "new", 1, now);
+        results.push(r);
+        if (r.inserted === 0 && !r.error) {
+          // Nothing new: fill in older postings instead.
+          const candidates = [src, ...due.slice(1)].filter((s) => s.paginated && !cur.get(s.key)?.backfill_done);
+          const back = candidates[0];
+          if (back) results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
+        }
+      }
+
+      const embedded = await this.embedBatch();
+      if (results.length) results[results.length - 1]!.embedded = embedded;
+      if (now.getTime() - this.lastPrune > 3600_000) {
+        this.lastPrune = now.getTime();
+        await this.prune();
+      }
+      return { status: results.length ? "ran" : "idle", runs: results, embedded };
+    } finally {
+      await this.release();
+    }
+  }
+
+  private async run(src: JobSource, mode: "new" | "backfill", page: number, now: Date): Promise<RunResult> {
+    const t0 = performance.now();
+    const out: RunResult = { source: src.key, mode, page, fetched: 0, inserted: 0, embedded: 0 };
+    try {
+      const { postings, hasMore } = await src.fetchPage(page, AbortSignal.timeout(20_000));
+      out.fetched = postings.length;
+      out.inserted = await this.upsert(src.key, postings);
+      await this.deps.db.query(
+        `insert into public.source_cursors (source, last_run_at, last_new_at, backfill_page, backfill_done, last_error, updated_at)
+         values ($1, $2, $3, $4, $5, null, now())
+         on conflict (source) do update set
+           last_run_at = excluded.last_run_at,
+           last_new_at = coalesce(excluded.last_new_at, public.source_cursors.last_new_at),
+           backfill_page = case when $6 = 'backfill' then excluded.backfill_page else public.source_cursors.backfill_page end,
+           backfill_done = case when $6 = 'backfill' then excluded.backfill_done when not $7::boolean then true else public.source_cursors.backfill_done end,
+           last_error = null, updated_at = now()`,
+        [src.key, now, out.inserted > 0 ? now : null, mode === "backfill" ? page : 1, mode === "backfill" ? !hasMore : !src.paginated, mode, src.paginated],
+      );
+    } catch (e) {
+      out.error = (e as Error).message.slice(0, 300);
+      await this.deps.db.query(
+        `insert into public.source_cursors (source, last_run_at, last_error, updated_at) values ($1, $2, $3, now())
+         on conflict (source) do update set last_run_at = excluded.last_run_at, last_error = excluded.last_error, updated_at = now()`,
+        [src.key, now, out.error],
+      );
+      this.deps.log.warn({ source: src.key, mode, page, err: out.error }, "pool_source_failed");
+    }
+    await this.deps.db.query(
+      "insert into public.ingest_runs (source, mode, page, fetched, inserted, ok, error, ms) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [src.key, mode, page, out.fetched, out.inserted, !out.error, out.error ?? null, Math.round(performance.now() - t0)],
+    );
+    this.deps.log.info({ source: src.key, mode, page, fetched: out.fetched, inserted: out.inserted }, "pool_tick");
+    return out;
+  }
+
+  /** Upsert postings; returns how many were genuinely new. */
+  async upsert(source: string, postings: RawPosting[], q: Queryable = this.deps.db): Promise<number> {
+    let inserted = 0;
+    for (const p of postings) {
+      if (!p.externalId || !p.title || !p.url) continue;
+      try {
+        const [row] = await q.query<{ inserted: boolean }>(
+          `insert into public.postings (job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+           on conflict (source, external_id) do update set
+             title = excluded.title, company = excluded.company, location = excluded.location, remote = excluded.remote,
+             url = excluded.url, description = excluded.description, tags = excluded.tags,
+             posted_at = coalesce(excluded.posted_at, public.postings.posted_at), fetched_at = now(),
+             embedding = case when public.postings.description = excluded.description and public.postings.title = excluded.title
+                              then public.postings.embedding else null end
+           returning (xmax = 0) as inserted`,
+          [jobCode(source, p.externalId), source, p.externalId, p.title.slice(0, 300), p.company.slice(0, 200), p.location.slice(0, 200), p.remote, p.country ?? null, p.url, p.description, p.tags, p.postedAt],
+        );
+        if (row?.inserted) inserted++;
+      } catch (e) {
+        this.deps.log.warn({ source, externalId: p.externalId, err: (e as Error).message }, "posting_upsert_failed");
+      }
+    }
+    return inserted;
+  }
+
+  /** Embed a few postings per tick so semantic resume→job search improves steadily. */
+  async embedBatch(): Promise<number> {
+    if (this.opts.embedBatch <= 0) return 0;
+    const rows = await this.deps.db.query<{ id: string; title: string; company: string; location: string; description: string }>(
+      "select id, title, company, location, description from public.postings where embedding is null order by posted_at desc nulls last limit $1",
+      [this.opts.embedBatch],
+    );
+    if (!rows.length) return 0;
+    try {
+      const vectors = await this.deps.llm.embed(
+        rows.map((r) => `${r.title} at ${r.company} (${r.location})\n${r.description.slice(0, 1500)}`),
+        "document",
+        { userId: null, subject: "system:pool", requestId: "pool", budget: this.opts.budget },
+      );
+      for (let i = 0; i < rows.length; i++) {
+        await this.deps.db.query("update public.postings set embedding = $2::vector where id = $1", [rows[i]!.id, toVector(vectors[i]!)]);
+      }
+      return rows.length;
+    } catch (e) {
+      this.deps.log.warn({ err: (e as Error).message }, "pool_embed_failed");
+      return 0;
+    }
+  }
+
+  async prune(): Promise<void> {
+    await this.deps.db.query(
+      "delete from public.postings where coalesce(posted_at, fetched_at) < now() - make_interval(days => $1) and id not in (select posting_id from public.documents where posting_id is not null)",
+      [this.opts.maxAgeDays],
+    );
+    await this.deps.db.query(
+      `delete from public.postings where id in (
+         select id from public.postings order by posted_at desc nulls last offset $1)
+       and id not in (select posting_id from public.documents where posting_id is not null)`,
+      [this.opts.maxRows],
+    );
+    await this.deps.db.query("delete from public.ingest_runs where created_at < now() - interval '14 days'");
+  }
+}

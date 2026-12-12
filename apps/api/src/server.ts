@@ -9,6 +9,8 @@ import { createProviders } from "./llm/index.js";
 import { LlmService } from "./llm/service.js";
 import { LocalStorage, SupabaseStorage } from "./services/storage.js";
 import { Worker } from "./worker.js";
+import { PoolIngestor } from "./pool/ingest.js";
+import { createSources } from "./pool/sources.js";
 
 const env = loadEnv();
 const log = createLogger(env.LOG_LEVEL);
@@ -31,6 +33,22 @@ if (env.WORKER_ENABLED) {
   worker.start();
 }
 
+// Job pool refresh: in-process timer while awake; pg_cron + pg_net hits /internal/pool/tick in production.
+let poolTimer: NodeJS.Timeout | null = null;
+if (env.POOL_ENABLED) {
+  const sources = createSources(env);
+  deps.pool = new PoolIngestor(deps, sources, {
+    embedBatch: env.POOL_EMBED_BATCH,
+    maxAgeDays: env.POOL_MAX_AGE_DAYS,
+    maxRows: env.POOL_MAX_ROWS,
+    budget: env.POOL_DAILY_TOKEN_BUDGET,
+  });
+  const tick = () => deps.pool!.tick().catch((e: Error) => log.error({ err: e.message }, "pool_tick_failed"));
+  void tick();
+  poolTimer = setInterval(tick, env.POOL_TICK_MS);
+  log.info({ sources: sources.map((s) => s.key), everyMs: env.POOL_TICK_MS }, "pool_enabled");
+}
+
 const app = createApp(deps);
 const server = serve({ fetch: app.fetch, port: env.PORT, hostname: "0.0.0.0" }, (info) =>
   log.info({ port: info.port, provider: provider.name, model: provider.generationModel, embed: embedder.embeddingModel, db: db.kind }, "api_listening"),
@@ -39,6 +57,7 @@ const server = serve({ fetch: app.fetch, port: env.PORT, hostname: "0.0.0.0" }, 
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting_down");
   server.close();
+  if (poolTimer) clearInterval(poolTimer);
   await worker?.stop();
   await db.close();
   process.exit(0);

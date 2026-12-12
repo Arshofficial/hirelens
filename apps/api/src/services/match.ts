@@ -1,7 +1,7 @@
 import { MatchReport, TailorOutput, type CitedChunk, type MatchReportDto, type TailorResultDto } from "@hirelens/shared";
 import type { Deps } from "../deps.js";
 import type { Queryable } from "../db/index.js";
-import { AppError } from "../lib/errors.js";
+import { AppError, RetryableError } from "../lib/errors.js";
 import type { MatchHint, TailorHint } from "../llm/mock.js";
 import type { CallCtx } from "../llm/service.js";
 import { checkBullet, validateCitations, type ChunkRef } from "./grounding.js";
@@ -24,7 +24,9 @@ type DocMeta = { id: string; title: string; kind: string; status: string };
 async function loadDoc(q: Queryable, userId: string, id: string, kind: "resume" | "jd"): Promise<DocMeta> {
   const [d] = await q.query<DocMeta>("select id, title, kind, status from public.documents where id = $1 and user_id = $2", [id, userId]);
   if (!d || d.kind !== kind) throw new AppError("NOT_FOUND", `${kind === "jd" ? "Job description" : "Resume"} not found`);
-  if (d.status !== "ready") throw new AppError("CONFLICT", `${d.title} is still processing`);
+  // Still ingesting (e.g. a JD just created from a pooled posting): retry with backoff.
+  if (d.status === "pending") throw new RetryableError(`${d.title} is still processing`);
+  if (d.status !== "ready") throw new AppError("CONFLICT", `${d.title} could not be processed`);
   return d;
 }
 

@@ -52,6 +52,8 @@ export type CreateMatchInput = z.infer<typeof CreateMatchInput>;
 
 export const ChatInput = z.object({
   message: z.string().trim().min(1).max(2_000),
+  /** Resume the user picked in the chat; used for "jobs for my resume" and posting matches. */
+  resumeId: Uuid.optional(),
   threadId: Uuid.optional(),
   documentIds: z.array(Uuid).max(10).optional(),
 });
@@ -87,6 +89,46 @@ export const MetricsQuery = z.object({
 });
 
 export const IdParam = z.object({ id: Uuid });
+
+// ---------- job pool ----------
+export const JOB_CODE_RE = /\bHL-[A-Z0-9]{7}\b/i;
+
+export const PostingSearchQuery = z.object({
+  q: z.string().trim().max(200).optional(),
+  remote: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+  offset: z.coerce.number().int().min(0).max(1000).default(0),
+});
+
+export const MatchPostingInput = z.object({ resumeId: Uuid });
+export const PostingsForResumeInput = z.object({ resumeId: Uuid, limit: z.coerce.number().int().min(1).max(30).default(10) });
+
+export type PostingDto = {
+  id: string;
+  jobCode: string;
+  source: string;
+  title: string;
+  company: string;
+  location: string;
+  remote: boolean;
+  url: string;
+  tags: string[];
+  postedAt: string | null;
+  snippet: string;
+  /** Cosine similarity to the resume (0–1), only for resume-based search. Not the match score. */
+  similarity?: number;
+};
+
+export type PostingDetailDto = PostingDto & { description: string };
+
+export type PoolStatsDto = {
+  total: number;
+  embedded: number;
+  addedLast24h: number;
+  newestPostedAt: string | null;
+  sources: { source: string; postings: number; lastRunAt: string | null; lastError: string | null; backfillPage: number; backfillDone: boolean }[];
+  recentRuns: { source: string; mode: string; page: number | null; fetched: number; inserted: number; ok: boolean; createdAt: string }[];
+};
 
 // ---------- LLM structured outputs ----------
 export const Evidence = z.object({

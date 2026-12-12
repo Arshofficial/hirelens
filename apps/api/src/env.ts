@@ -53,6 +53,23 @@ const EnvSchema = z.object({
   JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
   JOB_BACKOFF_BASE_MS: z.coerce.number().int().min(100).default(5_000),
 
+  // Job pool (public vacancies). Sources: sample,arbeitnow,remotive,greenhouse,lever,ashby,adzuna
+  POOL_ENABLED: bool.default(true),
+  POOL_TICK_MS: z.coerce.number().int().min(10_000).default(120_000),
+  JOB_SOURCES: z.string().default("arbeitnow,remotive"),
+  GREENHOUSE_BOARDS: z.string().default(""),
+  LEVER_COMPANIES: z.string().default(""),
+  ASHBY_ORGS: z.string().default(""),
+  ADZUNA_APP_ID: z.string().optional(),
+  ADZUNA_APP_KEY: z.string().optional(),
+  ADZUNA_COUNTRY: z.string().default("in"),
+  POOL_EMBED_BATCH: z.coerce.number().int().min(0).max(100).default(20),
+  POOL_MAX_AGE_DAYS: z.coerce.number().int().min(1).default(45),
+  POOL_MAX_ROWS: z.coerce.number().int().min(100).default(20_000),
+  POOL_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(1_500_000),
+  // Shared secret for POST /internal/pool/tick (called by Supabase pg_cron + pg_net every 2 min).
+  CRON_SECRET: z.string().min(16).optional(),
+
   DEMO_USER_ID: z.uuid().default("00000000-0000-4000-8000-00000000d3e0"),
   // Local file storage root when SUPABASE_URL is not set.
   LOCAL_STORAGE_DIR: z.string().default("./.data/uploads"),

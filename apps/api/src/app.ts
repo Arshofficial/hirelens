@@ -63,6 +63,14 @@ export function createApp(deps: Deps) {
     return c.json({ ok: true, db: true, provider: deps.llm.provider.name, model: deps.llm.provider.generationModel });
   });
 
+  // ---- cron entry point: Supabase pg_cron + pg_net POSTs here every 2 minutes ----
+  app.post("/internal/pool/tick", async (c) => {
+    const secret = deps.env.CRON_SECRET;
+    if (!secret || c.req.header("x-cron-secret") !== secret) throw new AppError("UNAUTHORIZED", "Bad cron secret");
+    if (!deps.pool) return c.json({ status: "disabled" });
+    return c.json({ result: await deps.pool.tick() });
+  });
+
   // ---- /v1: auth → rate limit ----
   app.use("/v1/*", bodyLimit({ maxSize: deps.env.MAX_UPLOAD_BYTES + 64 * 1024, onError: () => { throw new AppError("PAYLOAD_TOO_LARGE", "Request body too large"); } }));
   app.use("/v1/*", async (c, next) => {

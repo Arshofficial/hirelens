@@ -7,7 +7,10 @@ import {
   CreateJdInput,
   CreateMatchInput,
   IdParam,
+  MatchPostingInput,
   MetricsQuery,
+  PostingSearchQuery,
+  PostingsForResumeInput,
   UpdateApplicationInput,
   UploadResumeFields,
   type ApplicationDto,
@@ -27,6 +30,8 @@ import { hitRateLimit, tokensUsedToday } from "../services/limits.js";
 import { getReport, tailor } from "../services/match.js";
 import { getMetrics } from "../services/metrics.js";
 import { MATCH_PROMPT_VERSION } from "../services/prompts.js";
+import { HELP_TEXT, routeIntent } from "../pool/assistant.js";
+import { getPosting, poolStats, postingToJd, postingsForResume, searchPostings } from "../pool/search.js";
 import { enqueue, type JobRow } from "../services/queue.js";
 
 type C = Context<AppEnv>;
@@ -241,23 +246,107 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const threadId = body.threadId ?? randomUUID();
     const requestId = c.get("requestId");
     return streamSSE(c, async (stream) => {
+      const say = (text: string) => stream.writeSSE({ event: "delta", data: JSON.stringify({ text }) });
       try {
         await stream.writeSSE({ event: "meta", data: JSON.stringify({ threadId, requestId }) });
-        const { citations } = await streamChat(
-          deps,
-          { userId: pr.userId, threadId, message: body.message, documentIds: body.documentIds, ctx: callCtx(pr, requestId), persist: !pr.demo },
-          {
-            onSources: (sources) => stream.writeSSE({ event: "sources", data: JSON.stringify(sources) }),
-            onDelta: (text) => stream.writeSSE({ event: "delta", data: JSON.stringify({ text }) }),
-          },
-        );
-        await stream.writeSSE({ event: "done", data: JSON.stringify({ citations: citations.map((s) => s.label) }) });
+        const intent = routeIntent(body.message);
+        await stream.writeSSE({ event: "intent", data: JSON.stringify({ kind: intent.kind }) });
+
+        if (intent.kind === "help") {
+          await say(HELP_TEXT);
+        } else if (intent.kind === "job_code" || intent.kind === "find_jobs") {
+          const q = intent.kind === "job_code" ? intent.code : intent.query;
+          const found = await searchPostings(deps.db, { q, limit: 8 });
+          await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: intent.kind === "job_code" ? `Job ${intent.code}` : `Results for “${found.query}”`, ...found }) });
+          await say(
+            found.postings.length
+              ? `Found ${found.total} posting${found.total === 1 ? "" : "s"} in the pool${found.total > found.postings.length ? ` — showing the top ${found.postings.length}` : ""}. Open one to see details or run a match.`
+              : intent.kind === "job_code"
+                ? `No posting with ID ${intent.code} is in the pool (it may have expired).`
+                : "Nothing in the pool matches that yet. Try broader keywords — new jobs arrive every couple of minutes.",
+          );
+        } else if (intent.kind === "jobs_for_resume") {
+          const resumeId =
+            body.resumeId ??
+            (await asUser(c, (q) => q.query<{ id: string }>("select id from public.documents where user_id = $1 and kind = 'resume' and status = 'ready' order by created_at desc limit 1", [pr.userId])))[0]?.id;
+          if (!resumeId) {
+            await stream.writeSSE({ event: "action", data: JSON.stringify({ type: "need_resume" }) });
+            await say("Attach your resume first (the + button), then ask again and I'll rank the pool against it.");
+          } else {
+            const postings = await asUser(c, (q) => postingsForResume(q, pr.userId, resumeId, 8));
+            await stream.writeSSE({ event: "postings", data: JSON.stringify({ title: "Closest to your resume", postings, total: postings.length, query: "resume" }) });
+            await say(
+              postings.length
+                ? "Ranked by semantic similarity to your resume. Open a job and run “Match” for a scored, cited report."
+                : "No postings have embeddings yet — the pool embeds a batch every refresh. Try a keyword search meanwhile.",
+            );
+          }
+        } else {
+          const { citations } = await streamChat(
+            deps,
+            { userId: pr.userId, threadId, message: body.message, documentIds: body.documentIds, ctx: callCtx(pr, requestId), persist: !pr.demo },
+            {
+              onSources: (sources) => stream.writeSSE({ event: "sources", data: JSON.stringify(sources) }),
+              onDelta: (text) => say(text),
+            },
+          );
+          await stream.writeSSE({ event: "done", data: JSON.stringify({ citations: citations.map((s) => s.label) }) });
+          return;
+        }
+        await stream.writeSSE({ event: "done", data: JSON.stringify({ citations: [] }) });
       } catch (e) {
-        const err = e instanceof AppError ? e : new AppError("UPSTREAM_ERROR", "The model failed to answer. Try again.");
+        const err = e instanceof AppError ? e : new AppError("UPSTREAM_ERROR", "Something failed while answering. Try again.");
         c.get("log").error({ err: e }, "chat_failed");
         await stream.writeSSE({ event: "error", data: JSON.stringify({ code: err.code, message: err.message, requestId }) });
       }
     });
+  });
+
+  // ---------- job pool ----------
+  app.get("/v1/postings", async (c) => {
+    const query = parse(PostingSearchQuery, c.req.query());
+    return c.json(await searchPostings(deps.db, query));
+  });
+
+  app.get("/v1/postings/stats", async (c) => c.json({ stats: await poolStats(deps.db) }));
+
+  app.get("/v1/postings/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!/^[0-9a-f-]{36}$/i.test(id) && !/^HL-[A-Z0-9]{7}$/i.test(id)) throw new AppError("BAD_REQUEST", "Use a posting UUID or a Job ID like HL-ABC1234");
+    return c.json({ posting: await getPosting(deps.db, id) });
+  });
+
+  app.post("/v1/postings/for-resume", async (c) => {
+    const body = parse(PostingsForResumeInput, await jsonBody(c.req));
+    return c.json({ postings: await asUser(c, (q) => postingsForResume(q, p(c).userId, body.resumeId, body.limit)) });
+  });
+
+  /** Posting → user's JD document → ingest job → match job (worker runs them in order). */
+  app.post("/v1/postings/:id/match", async (c) => {
+    writable(c);
+    await llmLimit(c);
+    const { id } = parse(IdParam, c.req.param());
+    const { resumeId } = parse(MatchPostingInput, await jsonBody(c.req));
+    const userId = p(c).userId;
+    const [resume] = await asUser(c, (q) => q.query<{ status: string }>("select status from public.documents where id = $1 and user_id = $2 and kind = 'resume'", [resumeId, userId]));
+    if (!resume) throw new AppError("NOT_FOUND", "Resume not found");
+    const { jdId } = await postingToJd(deps, userId, id);
+    const job = await asUser(c, async (q) => {
+      const { job } = await enqueue(q, {
+        userId,
+        type: "match",
+        payload: { resumeId, jdId },
+        idempotencyKey: `match:${userId}:${resumeId}:${jdId}:${MATCH_PROMPT_VERSION}`,
+        maxAttempts: deps.env.JOB_MAX_ATTEMPTS,
+      });
+      if (job.status === "failed" || job.status === "dead") {
+        const [again] = await q.query<JobRow>("update public.jobs set status = 'queued', attempts = 0, run_at = now(), last_error = null, updated_at = now() where id = $1 returning *", [job.id]);
+        return again!;
+      }
+      return job;
+    });
+    deps.kickWorker();
+    return c.json({ job: toJob(job), jdId }, 202);
   });
 
   // ---------- tracker ----------
