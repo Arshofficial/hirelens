@@ -233,6 +233,11 @@ export default function Home() {
 
   const rail = [
     { icon: SquarePen, label: "New chat", onClick: newChat },
+    {
+      icon: Sparkles,
+      label: "My matches",
+      onClick: () => (resume?.status === "ready" ? setModal({ type: "matches", resumeId: resume.id }) : fileRef.current?.click()),
+    },
     { icon: Briefcase, label: "Job pool", onClick: () => setModal({ type: "pool" }) },
     { icon: FileText, label: "Documents", onClick: () => setModal({ type: "documents" }) },
     { icon: KanbanSquare, label: "Tracker", onClick: () => setModal({ type: "tracker" }) },
@@ -315,6 +320,7 @@ export default function Home() {
                       m={m}
                       streaming={busy && i === messages.length - 1}
                       onOpen={openPosting}
+                      currentResumeId={resume?.status === "ready" ? resume.id : null}
                       onViewAll={(rid) => setModal({ type: "matches", resumeId: rid })}
                       onAttach={() => fileRef.current?.click()}
                     />
@@ -430,13 +436,18 @@ function AssistantMessage({
   onOpen,
   onAttach,
   onViewAll,
+  currentResumeId,
 }: {
   m: Msg;
   streaming: boolean;
   onOpen: (id: string) => void;
   onAttach: () => void;
   onViewAll: (resumeId: string) => void;
+  currentResumeId: string | null;
 }) {
+  // Older saved chats predate the "kind" flag: recognise them by title and use the current resume.
+  const isResumeList = m.postings?.kind === "resume" || m.postings?.title === "Closest to your resume";
+  const viewAllId = m.postings?.resumeId ?? currentResumeId;
   const byLabel = new Map((m.sources ?? []).map((s) => [s.label, s]));
   const parts = m.text.split(/(\[S\d+\])/g);
   return (
@@ -450,9 +461,10 @@ function AssistantMessage({
               <JobCard key={p.id} p={p} onOpen={() => onOpen(p.id)} />
             ))}
           </div>
-          {m.postings.kind === "resume" && m.postings.resumeId && (
-            <Button className="hl-rim [--hl-r:6px]" variant="outline" onClick={() => onViewAll(m.postings!.resumeId!)}>
-              <Sparkles aria-hidden="true" /> View all {m.postings.total > m.postings.postings.length ? m.postings.total : ""} matches · get bullets or apply
+          {isResumeList && viewAllId && (
+            <Button className="hl-rim [--hl-r:6px]" variant="outline" onClick={() => onViewAll(viewAllId)}>
+              <Sparkles aria-hidden="true" /> View all {m.postings.kind === "resume" && m.postings.total > m.postings.postings.length ? `${m.postings.total} ` : ""}matches · get
+              bullets or apply
             </Button>
           )}
         </section>
