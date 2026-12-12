@@ -1,0 +1,25 @@
+// Capture README screenshots from a running local stack (demo mode). Usage: node e2e/screenshots.mjs
+import { chromium } from "@playwright/test";
+const out = process.env.OUT ?? "../../docs/screenshots";
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await page.goto("http://localhost:3000/");
+await page.screenshot({ path: `${out}/landing.png` });
+await page.getByRole("button", { name: /try the demo/i }).click();
+await page.getByRole("cell", { name: /Test Resume/ }).waitFor();
+await page.screenshot({ path: `${out}/documents.png`, fullPage: true });
+await page.getByRole("link", { name: /Test JD – Frontend Engineer/ }).click();
+await page.getByRole("figure").waitFor();
+await page.getByRole("button", { name: /suggest bullets/i }).click();
+await page.getByLabel("Grounded").first().waitFor();
+await page.getByRole("button", { name: /Source R/ }).first().click();
+await page.screenshot({ path: `${out}/report.png`, fullPage: true });
+await page.getByRole("link", { name: "Chat" }).click();
+await page.getByLabel("Your question").fill("Which cloud have I deployed services to?");
+await page.getByRole("button", { name: "Send" }).click();
+await page.getByTestId("answer").getByRole("button").first().click();
+await page.screenshot({ path: `${out}/chat.png` });
+await page.getByRole("link", { name: "Metrics" }).click();
+await page.getByText("LLM calls").waitFor();
+await page.screenshot({ path: `${out}/metrics.png`, fullPage: true });
+await browser.close();

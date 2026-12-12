@@ -21,7 +21,7 @@ export type TailorHint = { task: "tailor"; resumeChunks: HintChunk[]; requiremen
 export type ChatHint = { task: "chat"; sources: { label: string; content: string }[]; question: string };
 
 const GENERIC = new Set(
-  "experience years year strong knowledge ability skills skill working work team plus good excellent understanding proficiency proficient familiarity familiar solid hands-on including etc must nice have preferred bonus required requirements role candidate ideal looking least minimum".split(
+  "experience years year strong knowledge ability skills skill working work team plus good excellent understanding proficiency proficient familiarity familiar solid hands-on including etc must nice have preferred bonus required requirements role candidate ideal looking least minimum building production apps consuming".split(
     " ",
   ),
 );
@@ -38,7 +38,7 @@ function lines(chunks: HintChunk[]) {
   );
 }
 
-const strip = (l: string) => l.replace(/^[-*•▪●◦·\d.)\s]+/, "").trim();
+const strip = (l: string) => l.replace(/^(?:[-*•▪●◦·\s]+|\d+[.)]\s+)/, "").trim();
 
 function extractRequirements(jd: HintChunk[]) {
   const must: string[] = [];
@@ -131,8 +131,10 @@ function mockChat(h: ChatHint): string {
   if (!ranked.length || ranked[0]!.hits === 0) return "I couldn't find that in your documents.";
   return ranked
     .map(({ s }) => {
-      const first = s.content.split(/\n|(?<=\.)\s/).find((l) => l.trim().length > 15) ?? s.content;
-      return `${clip(strip(first), 220)} [${s.label}]`;
+      // quote the line of the chunk that best matches the question
+      const lines = s.content.split("\n").filter((l) => l.trim().length > 15);
+      const best = lines.map((l) => ({ l, hits: keywords(l).filter((k) => q.has(k)).length })).sort((a, b) => b.hits - a.hits)[0]?.l ?? s.content;
+      return `${clip(strip(best), 220)} [${s.label}]`;
     })
     .join(" ");
 }
