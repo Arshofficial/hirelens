@@ -78,6 +78,11 @@ services:
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
+      # Always revalidate pages so a new deploy shows up on the next visit (hashed /_next assets
+      # still revalidate cheaply via ETag).
+      - path: /*
+        name: Cache-Control
+        value: no-cache
     envVars:
       - key: NODE_VERSION
         value: "22"
