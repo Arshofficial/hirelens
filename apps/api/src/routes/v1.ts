@@ -240,7 +240,6 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
 
   // ---------- chat (SSE) ----------
   app.post("/v1/chat", async (c) => {
-    await llmLimit(c);
     const body = parse(ChatInput, await jsonBody(c.req));
     const pr = p(c);
     const threadId = body.threadId ?? randomUUID();
@@ -250,6 +249,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       try {
         await stream.writeSSE({ event: "meta", data: JSON.stringify({ threadId, requestId }) });
         const intent = routeIntent(body.message);
+        // Only questions answered by the LLM count against the LLM rate limit; job search is plain SQL.
+        if (intent.kind === "ask_documents") await llmLimit(c);
         await stream.writeSSE({ event: "intent", data: JSON.stringify({ kind: intent.kind }) });
 
         if (intent.kind === "help") {
@@ -266,10 +267,18 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
                 : "Nothing in the pool matches that yet. Try broader keywords — new jobs arrive every couple of minutes.",
           );
         } else if (intent.kind === "jobs_for_resume") {
-          const resumeId =
-            body.resumeId ??
-            (await asUser(c, (q) => q.query<{ id: string }>("select id from public.documents where user_id = $1 and kind = 'resume' and status = 'ready' order by created_at desc limit 1", [pr.userId])))[0]?.id;
-          if (!resumeId) {
+          const [latest] = body.resumeId
+            ? [{ id: body.resumeId, status: "ready" }]
+            : await asUser(c, (q) =>
+                q.query<{ id: string; status: string }>(
+                  "select id, status from public.documents where user_id = $1 and kind = 'resume' order by (status = 'ready') desc, created_at desc limit 1",
+                  [pr.userId],
+                ),
+              );
+          const resumeId = latest?.status === "ready" ? latest.id : undefined;
+          if (latest?.status === "pending") {
+            await say("Your resume is still being processed — give it a few seconds, then ask again.");
+          } else if (!resumeId) {
             await stream.writeSSE({ event: "action", data: JSON.stringify({ type: "need_resume" }) });
             await say("Attach your resume first (the + button), then ask again and I'll rank the pool against it.");
           } else {

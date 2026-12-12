@@ -63,10 +63,10 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
 
       <div className="flex flex-wrap gap-2">
         <Button
-          className="bg-gradient-to-r from-violet-500 to-cyan-500 text-white hover:opacity-90"
+          className="hl-rim rounded-md bg-zinc-900 text-white hover:bg-zinc-800"
           disabled={Boolean(running)}
           onClick={() => {
-            if (!resumeId) return onNeedResume();
+            if (!resumeId || auth.demo) return onNeedResume();
             setMatchError(null);
             fired.current = false;
             api<{ job: JobDto }>(auth, `/v1/postings/${p.id}/match`, { body: { resumeId } })
@@ -75,7 +75,7 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
           }}
         >
           {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-          {running ? "Scoring against your resume…" : "Match with my resume"}
+          {running ? "Scoring against your resume…" : auth.demo ? "Sign in to match your resume" : resumeId ? "Match with my resume" : "Attach a resume to match"}
         </Button>
         <Button variant="outline" asChild>
           <a href={p.url} target="_blank" rel="noopener noreferrer">

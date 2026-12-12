@@ -53,6 +53,16 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* Minimal themed scrollbars: thin, dark track, violet-tinted thumb that brightens on hover. */
+* { scrollbar-width: thin; scrollbar-color: #3f3f4a transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #34343e; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #7c3aed, #06b6d4); background-clip: padding-box; }
+*::-webkit-scrollbar-corner { background: transparent; }
+/* The dialog's lights sit outside its box; only the inner panel scrolls. */
+dialog.hl-rim { overflow: visible; }
+
 @layer base {
   * { border-color: var(--border); }
   body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
@@ -62,7 +72,10 @@
 .skip-link { position: absolute; left: -9999px; }
 .skip-link:focus { left: 1rem; top: 1rem; z-index: 50; background: var(--background); padding: 0.5rem 1rem; border-radius: var(--radius); }
 
-/* ---------- Ambient light: vibrant, colour-shifting glow living at the screen edges ---------- */
+/* ---------- Lights ----------
+   1. Ambient halo at the screen edges: dim, slowly breathing, colours drifting.
+   2. "Snake" rims on focal components: a short bright arc that runs around the border,
+      changing colour as it goes. Respects prefers-reduced-motion. */
 @property --hl-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 
 .hl-ambient {
@@ -70,48 +83,63 @@
   inset: -20vmax;
   pointer-events: none;
   z-index: 0;
-  background: conic-gradient(from var(--hl-angle), #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
-  filter: blur(90px) saturate(140%);
-  opacity: 0.55;
-  /* keep the light at the edges, the centre stays black and readable */
-  -webkit-mask: radial-gradient(closest-side, transparent 62%, #000 100%);
-          mask: radial-gradient(closest-side, transparent 62%, #000 100%);
-  animation: hl-spin 18s linear infinite, hl-hue 11s ease-in-out infinite alternate;
+  background: conic-gradient(from 0deg, #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  filter: blur(110px) saturate(130%);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 100%);
+          mask: radial-gradient(closest-side, transparent 66%, #000 100%);
+  animation: hl-breathe 7s ease-in-out infinite, hl-drift 24s ease-in-out infinite alternate;
 }
-.hl-ambient.is-busy { opacity: 0.8; animation-duration: 6s, 4s; }
+.hl-ambient.is-busy { animation-duration: 2.6s, 24s; }
 
-/* Animated gradient rim for focal components (composer, modals) */
-.hl-rim { position: relative; isolation: isolate; }
+@keyframes hl-breathe { 0%, 100% { opacity: 0.16; } 50% { opacity: 0.34; } }
+@keyframes hl-drift { from { filter: blur(110px) saturate(130%) hue-rotate(0deg); } to { filter: blur(110px) saturate(150%) hue-rotate(90deg); } }
+
+/* Snake rim: the arc is the only lit part of the conic gradient; rotating --hl-angle moves it. */
+.hl-rim { position: relative; isolation: isolate; --hl-snake: conic-gradient(from var(--hl-angle), transparent 0deg 250deg, #7c3aed 280deg, #06b6d4 310deg, #10b981 330deg, #f59e0b 345deg, #db2777 358deg, transparent 360deg); }
 .hl-rim::before {
   content: "";
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1px;
-  background: conic-gradient(from var(--hl-angle), #7c3aed, #06b6d4, #10b981, #f59e0b, #db2777, #7c3aed);
+  padding: 1.5px;
+  background: var(--hl-snake);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
-  animation: hl-spin 6s linear infinite;
+  animation: hl-snake 4s linear infinite, hl-hue 9s linear infinite;
   z-index: -1;
+  pointer-events: none;
 }
+/* soft glow that trails the snake outside the border */
 .hl-rim::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: -6px;
   border-radius: inherit;
-  background: conic-gradient(from var(--hl-angle), #7c3aed, #06b6d4, #10b981, #f59e0b, #db2777, #7c3aed);
-  filter: blur(18px);
-  opacity: 0.35;
-  animation: hl-spin 6s linear infinite;
+  padding: 6px;
+  background: var(--hl-snake);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  opacity: 0.7;
+  animation: hl-snake 4s linear infinite, hl-hue-blur 9s linear infinite;
   z-index: -2;
+  pointer-events: none;
 }
+/* Subtle variant: only lights up on hover / keyboard focus (job cards, nav). */
+.hl-rim-hover::before, .hl-rim-hover::after { opacity: 0; transition: opacity 200ms; }
+.hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 1; }
+.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.6; }
+/* Faster snake while the app is working */
+.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 1.4s, 4s; }
 
-@keyframes hl-spin { to { --hl-angle: 360deg; } }
-@keyframes hl-hue { from { filter: blur(90px) saturate(140%) hue-rotate(0deg); } to { filter: blur(90px) saturate(160%) hue-rotate(70deg); } }
+@keyframes hl-snake { to { --hl-angle: 360deg; } }
+@keyframes hl-hue { to { filter: hue-rotate(360deg); } }
+@keyframes hl-hue-blur { from { filter: blur(8px) hue-rotate(0deg); } to { filter: blur(8px) hue-rotate(360deg); } }
 @keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .hl-rise { animation: hl-rise 260ms ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hl-ambient, .hl-rim::before, .hl-rim::after, .hl-rise { animation: none !important; }
+  .hl-ambient { animation: none !important; opacity: 0.22; }
+  .hl-rim::before, .hl-rim::after, .hl-rise { animation: none !important; }
 }

@@ -41,7 +41,7 @@ const EnvSchema = z.object({
 
   // Ops guardrails
   CACHE_TTL_HOURS: z.coerce.number().int().min(0).default(168),
-  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(20),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(120),
   LLM_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(6),
   DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(200_000),
   DEMO_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(50_000),

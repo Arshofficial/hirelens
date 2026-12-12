@@ -29,7 +29,8 @@ const run = (cmd, args) => {
 };
 
 if (!existsSync("node_modules")) run("npm", ["ci"]);
-if (!existsSync("packages/shared/dist")) run("npm", ["run", "build", "-w", "@hirelens/shared"]);
+// Always rebuild the shared package: a stale dist/ breaks the API after an update.
+run("npm", ["run", "build", "-w", "@hirelens/shared"]);
 run("npm", ["run", "seed"]);
 
 const procs = [

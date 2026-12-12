@@ -168,7 +168,7 @@ describe("chat + posting API", () => {
     const done = await (await t.app.request(`/v1/jobs/${job.id}`, { headers: auth(USER_A) })).json();
     expect(done.job.status).toBe("succeeded");
     const { report } = await (await t.app.request(`/v1/matches/${done.job.result.reportId}`, { headers: auth(USER_A) })).json();
-    expect(report.jdTitle).toMatch(/Full-Stack Developer/);
+    expect(report.jdTitle).toMatch(/Full-Stack Developer.* · Test Company/);
     expect(report.score).toBeGreaterThan(0);
   });
 

@@ -15,7 +15,7 @@ export default function AuthCallback() {
     const urlError = new URLSearchParams(window.location.search).get("error_description");
     if (urlError) return setError(new Error(urlError));
     sb.auth.getSession().then(({ data, error: e }) =>
-      data.session ? router.replace("/dashboard/") : setError(new Error(e?.message ?? "Sign-in link expired or already used")),
+      data.session ? router.replace("/") : setError(new Error(e?.message ?? "Sign-in link expired or already used")),
     );
   }, [router]);
   return (

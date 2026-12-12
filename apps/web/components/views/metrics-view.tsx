@@ -121,11 +121,11 @@ export function MetricsView() {
       <Card>
         <CardHeader>
           <CardTitle>Eval runs</CardTitle>
-          <CardDescription>20 labelled Test resume/JD pairs, run in CI against the real model.</CardDescription>
+          <CardDescription>Score agreement, citation validity and hallucination rate on 20 labelled Test pairs.</CardDescription>
         </CardHeader>
         <CardContent>
           {!m?.evals.length ? (
-            <EmptyState title="No eval runs stored yet" body="CI stores a run here when the GEMINI_API_KEY and EVAL_DATABASE_URL secrets are set." />
+            <EmptyState title="No eval runs yet" body="Quality checks on 20 labelled Test resume/job pairs appear here after each release." />
           ) : (
             <Table>
               <TableHeader>

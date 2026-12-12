@@ -183,8 +183,10 @@ function Tailor({ reportId }: { reportId: string }) {
 
 function AddToTracker({ reportId, jdTitle, onOpenTracker }: { reportId: string; jdTitle: string; onOpenTracker?: () => void }) {
   const { auth } = useSession();
-  const [company, setCompany] = useState("");
-  const [role, setRole] = useState(jdTitle.slice(0, 120));
+  // Titles of JDs created from pooled postings look like "Role · Company".
+  const split = jdTitle.lastIndexOf(" · ");
+  const [company, setCompany] = useState(split > 0 ? jdTitle.slice(split + 3, split + 123) : "");
+  const [role, setRole] = useState((split > 0 ? jdTitle.slice(0, split) : jdTitle).slice(0, 120));
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<ApiError | null>(null);
   if (auth.demo) return null;

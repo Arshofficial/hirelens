@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,7 +22,7 @@ export default function Login() {
   const redirectTo = typeof window === "undefined" ? undefined : `${window.location.origin}/auth/callback/`;
 
   useEffect(() => {
-    if (auth.token) router.replace("/dashboard/");
+    if (auth.token) router.replace("/");
   }, [auth.token, router]);
 
   async function magicLink(e: React.FormEvent) {
@@ -44,9 +44,7 @@ export default function Login() {
     <main id="main" className="mx-auto flex min-h-screen max-w-md items-center px-4">
       <Card className="w-full">
         <CardHeader>
-          <CardTitle>
-            <h1>Sign in to HireLens</h1>
-          </CardTitle>
+          <h1 className="font-semibold leading-none tracking-tight">Sign in to HireLens</h1>
           <CardDescription>Your documents are private to your account (Postgres row-level security).</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -86,7 +84,7 @@ export default function Login() {
               className="underline underline-offset-2"
               onClick={() => {
                 setDemo(true);
-                router.push("/dashboard/");
+                router.push("/");
               }}
             >
               Try the demo instead

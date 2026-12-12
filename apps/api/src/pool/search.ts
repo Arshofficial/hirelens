@@ -115,7 +115,7 @@ export async function postingToJd(deps: Deps, userId: string, postingId: string)
     const [doc] = await q.query<{ id: string }>(
       `insert into public.documents (user_id, kind, title, source, source_url, raw_text, content_hash, posting_id)
        values ($1, 'jd', $2, 'posting', $3, $4, $5, $6) returning id`,
-      [userId, `${p.title} – ${p.company}`.slice(0, 200), p.url, text, hash, p.id],
+      [userId, `${p.title} · ${p.company}`.slice(0, 200), p.url, text, hash, p.id],
     );
     await enqueue(q, { userId, type: "ingest", payload: { documentId: doc!.id }, idempotencyKey: `ingest:${doc!.id}`, maxAttempts: deps.env.JOB_MAX_ATTEMPTS });
     return { jdId: doc!.id, created: true };

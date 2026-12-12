@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, LogOut, Paperclip, Plus, SquarePen } from "lucide-react";
+import { ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { CitedChunk, DocumentDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { Citation } from "@/components/citation";
@@ -10,6 +10,8 @@ import { JobCard, ago } from "@/components/chat/job-card";
 import { PoolView } from "@/components/chat/pool-view";
 import { PostingDetail } from "@/components/chat/posting-detail";
 import { Modal } from "@/components/modal";
+import { Sidebar } from "@/components/shell/sidebar";
+import { deleteChat, listChats, saveChat, titleFrom } from "@/lib/chats";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { DocumentsView } from "@/components/views/documents-view";
@@ -26,8 +28,10 @@ type Msg = {
   text: string;
   sources?: Source[];
   postings?: { title: string; postings: PostingDto[]; total: number };
+  needResume?: boolean;
   error?: ApiError;
 };
+
 type ModalState =
   | { type: "posting"; id: string }
   | { type: "report"; id: string }
@@ -49,13 +53,18 @@ export default function Home() {
   const [uploadError, setUploadError] = useState<ApiError | null>(null);
   const [pool, setPool] = useState<PoolStatsDto | null>(null);
   const threadId = useRef<string | undefined>(undefined);
+  const pending = useRef<string | null>(null);
+  const chatKey = auth.token ? (email ?? "user") : auth.demo ? "demo" : "guest";
+  const [chatId, setChatId] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now())));
+  const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   const loadResume = useCallback(async () => {
     if (!signedIn) return null;
     const { documents } = await api<{ documents: DocumentDto[] }>(auth, "/v1/documents");
-    const r = documents.find((d) => d.kind === "resume" && d.status !== "failed") ?? null;
+    const r = documents.find((d) => d.kind === "resume") ?? null;
     setResume(r);
     return r;
   }, [auth, signedIn]);
@@ -67,6 +76,105 @@ export default function Home() {
       .then((r) => setPool(r.stats))
       .catch(() => undefined);
   }, [ready, signedIn, auth, loadResume]);
+
+  const refreshChats = useCallback(() => setChats(listChats<Msg>(chatKey).map((c) => ({ id: c.id, title: c.title }))), [chatKey]);
+
+  // Sidebar: remember the user's choice; default open on wide screens. Shift+Cmd/Ctrl+S toggles.
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem("hirelens.sidebar");
+    } catch {
+      /* ignore */
+    }
+    setSidebarOpen(saved ? saved === "open" : window.innerWidth >= 1024);
+  }, []);
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpen((o) => {
+      try {
+        window.localStorage.setItem("hirelens.sidebar", o ? "closed" : "open");
+      } catch {
+        /* ignore */
+      }
+      return !o;
+    });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.shiftKey && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSidebar]);
+
+  const newChat = useCallback(() => {
+    setMessages([]);
+    threadId.current = undefined;
+    setChatId(crypto.randomUUID());
+  }, []);
+
+  // Each identity (guest, demo, account) has its own history; switching identity starts fresh.
+  // A refresh reopens the chat that was open in this tab.
+  useEffect(() => {
+    if (!ready) return;
+    let last: string | null = null;
+    try {
+      last = window.sessionStorage.getItem(`hirelens.activeChat:${chatKey}`);
+    } catch {
+      /* ignore */
+    }
+    const c = last ? listChats<Msg>(chatKey).find((x) => x.id === last) : undefined;
+    if (c) {
+      setChatId(c.id);
+      setMessages(c.messages);
+      threadId.current = undefined;
+    } else newChat();
+    refreshChats();
+    if (!signedIn) setResume(null);
+  }, [ready, chatKey, signedIn, newChat, refreshChats]);
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      window.sessionStorage.setItem(`hirelens.activeChat:${chatKey}`, chatId);
+    } catch {
+      /* ignore */
+    }
+  }, [ready, chatKey, chatId]);
+
+  // Persist the current conversation once a reply has finished.
+  useEffect(() => {
+    if (!ready || busy || !messages.length) return;
+    const first = messages.find((m) => m.role === "user");
+    saveChat(chatKey, { id: chatId, title: titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) });
+    refreshChats();
+  }, [messages, busy, ready, chatKey, chatId, refreshChats]);
+
+  const openChat = (id: string) => {
+    const c = listChats<Msg>(chatKey).find((x) => x.id === id);
+    if (!c) return;
+    setChatId(c.id);
+    setMessages(c.messages);
+    threadId.current = undefined;
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  };
+  const removeChat = (id: string) => {
+    deleteChat(chatKey, id);
+    refreshChats();
+    if (id === chatId) newChat();
+  };
+
+  // A message typed before choosing demo/sign-in is sent once a session exists.
+  useEffect(() => {
+    if (signedIn && pending.current) {
+      const text = pending.current;
+      pending.current = null;
+      void send(text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn]);
 
   // Poll while the attached resume is still being ingested.
   useEffect(() => {
@@ -100,7 +208,10 @@ export default function Home() {
 
   async function send(text: string) {
     if (!text.trim() || busy) return;
-    if (!signedIn) return setModal({ type: "signin" });
+    if (!signedIn) {
+      pending.current = text;
+      return setModal({ type: "signin" });
+    }
     setInput("");
     setBusy(true);
     setMessages((m) => [...m, { role: "user", text }, { role: "assistant", text: "" }]);
@@ -110,7 +221,7 @@ export default function Home() {
         if (event === "meta") threadId.current = (data as { threadId: string }).threadId;
         if (event === "sources") patch((m) => ({ ...m, sources: data as Source[] }));
         if (event === "postings") patch((m) => ({ ...m, postings: data as Msg["postings"] }));
-        if (event === "action" && (data as { type: string }).type === "need_resume") fileRef.current?.click();
+        if (event === "action" && (data as { type: string }).type === "need_resume") patch((m) => ({ ...m, needResume: true }));
         if (event === "delta") patch((m) => ({ ...m, text: m.text + (data as { text: string }).text }));
         if (event === "error") {
           const e = data as { code: "UPSTREAM_ERROR"; message: string; requestId: string };
@@ -125,7 +236,7 @@ export default function Home() {
   }
 
   const rail = [
-    { icon: SquarePen, label: "New chat", onClick: () => { setMessages([]); threadId.current = undefined; } },
+    { icon: SquarePen, label: "New chat", onClick: newChat },
     { icon: Briefcase, label: "Job pool", onClick: () => setModal(signedIn ? { type: "pool" } : { type: "signin" }) },
     { icon: FileText, label: "Documents", onClick: () => setModal(signedIn ? { type: "documents" } : { type: "signin" }) },
     { icon: KanbanSquare, label: "Tracker", onClick: () => setModal(signedIn ? { type: "tracker" } : { type: "signin" }) },
@@ -143,27 +254,29 @@ export default function Home() {
         Skip to message box
       </a>
 
-      {/* icon rail */}
-      <nav aria-label="Main" className="relative z-10 flex w-14 shrink-0 flex-col items-center gap-1 border-r border-white/5 bg-black/60 py-3 backdrop-blur">
-        <span className="mb-3 flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 via-cyan-400 to-emerald-400 text-sm font-bold text-black" aria-label="HireLens">
-          H
-        </span>
-        {rail.map((r) => (
-          <button key={r.label} onClick={r.onClick} title={r.label} aria-label={r.label} className="rounded-lg p-2.5 text-zinc-400 hover:bg-white/10 hover:text-white">
-            <r.icon className="size-5" aria-hidden="true" />
-          </button>
-        ))}
-        <div className="mt-auto flex flex-col items-center gap-2">
-          {auth.token && (
-            <button onClick={() => signOut()} title="Sign out" aria-label="Sign out" className="rounded-lg p-2.5 text-zinc-400 hover:bg-white/10 hover:text-white">
-              <LogOut className="size-5" aria-hidden="true" />
-            </button>
-          )}
-          <span className="flex size-8 items-center justify-center rounded-full bg-zinc-800 text-xs font-medium text-zinc-200" title={email ?? (auth.demo ? "Demo" : "Guest")}>
-            {auth.demo ? "D" : (email?.[0] ?? "?").toUpperCase()}
-          </span>
-        </div>
-      </nav>
+      <Sidebar
+        open={sidebarOpen}
+        onToggle={toggleSidebar}
+        items={rail}
+        chats={chats}
+        activeChatId={chatId}
+        onSelectChat={openChat}
+        onDeleteChat={removeChat}
+        account={
+          auth.token
+            ? {
+                initial: (email?.[0] ?? "U").toUpperCase(),
+                name: email ?? "Signed in",
+                subtitle: "Free plan",
+                onSignOut: () => {
+                  void signOut();
+                },
+              }
+            : auth.demo
+              ? { initial: "D", name: "Demo visitor", subtitle: "Test data · read-only", onSignIn: () => setModal({ type: "signin" }) }
+              : { initial: "?", name: "Guest", subtitle: "Not signed in", onSignIn: () => setModal({ type: "signin" }) }
+        }
+      />
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <ApiStatus />
@@ -174,7 +287,11 @@ export default function Home() {
               Jobs
             </button>
           </div>
-          {auth.demo && <span className="rounded-full bg-amber-400/15 px-3 py-1 text-xs text-amber-200">Demo · Test data · read-only</span>}
+          {auth.demo && (
+            <button onClick={() => setModal({ type: "signin" })} className="rounded-full bg-amber-400/15 px-3 py-1 text-xs text-amber-200 hover:bg-amber-400/25">
+              Demo · Test data · read-only — sign in
+            </button>
+          )}
         </header>
 
         <main id="main" className={cn("flex min-h-0 flex-1 flex-col", empty && "justify-center")}>
@@ -196,7 +313,12 @@ export default function Home() {
                       {m.text}
                     </div>
                   ) : (
-                    <AssistantMessage m={m} streaming={busy && i === messages.length - 1} onOpen={openPosting} />
+                    <AssistantMessage
+                      m={m}
+                      streaming={busy && i === messages.length - 1}
+                      onOpen={openPosting}
+                      onAttach={() => (auth.token ? fileRef.current?.click() : setModal({ type: "signin" }))}
+                    />
                   )}
                 </div>
               ))}
@@ -208,17 +330,24 @@ export default function Home() {
           {/* composer */}
           <div className={cn("mx-auto w-full max-w-3xl shrink-0 px-4 pb-5", !empty && "pt-2")}>
             {resume && (
-              <div className="mb-2 flex items-center gap-2 text-xs text-zinc-400">
+              <div className="mb-2 flex items-center gap-2 text-xs text-zinc-400" aria-live="polite">
                 <Paperclip className="size-3" aria-hidden="true" />
                 <span>
-                  Resume: <span className="text-zinc-200">{resume.title}</span> · {resume.status === "pending" ? "processing…" : resume.status}
+                  Resume: <span className="text-zinc-200">{resume.title}</span> ·{" "}
+                  {resume.status === "pending" ? (
+                    "processing…"
+                  ) : resume.status === "failed" ? (
+                    <span className="text-red-300">couldn&apos;t be read{resume.error ? ` (${resume.error})` : ""} — attach another with +</span>
+                  ) : (
+                    "ready"
+                  )}
                 </span>
               </div>
             )}
             {uploadError && <ErrorState error={uploadError} />}
             <form
               id="composer"
-              className="hl-rim rounded-[28px]"
+              className={cn("hl-rim rounded-[28px]", busy && "is-busy")}
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(input);
@@ -228,7 +357,7 @@ export default function Home() {
               <input ref={fileRef} type="file" className="sr-only" accept=".pdf,.docx" aria-label="Attach resume (PDF or DOCX)" tabIndex={-1} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
               <button
                 type="button"
-                onClick={() => (signedIn && !auth.demo ? fileRef.current?.click() : setModal({ type: "signin" }))}
+                onClick={() => (auth.token ? fileRef.current?.click() : setModal({ type: "signin" }))}
                 className="mb-0.5 rounded-full p-2 text-zinc-300 hover:bg-white/10"
                 aria-label="Attach resume"
                 title="Attach resume (PDF or DOCX)"
@@ -245,7 +374,11 @@ export default function Home() {
                 placeholder="Search jobs, paste a Job ID, or ask about your resume…"
                 className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[15px] placeholder:text-zinc-500 focus:outline-none"
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = "auto";
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -257,7 +390,7 @@ export default function Home() {
                 type="submit"
                 disabled={busy || !input.trim()}
                 aria-label="Send"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 via-blue-500 to-cyan-400 text-white transition disabled:opacity-40"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-black transition disabled:bg-zinc-700 disabled:text-zinc-400"
               >
                 {busy ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
               </button>
@@ -278,7 +411,11 @@ export default function Home() {
 
       <Modal open={modal !== null} title={modal ? TITLES[modal.type]! : ""} wide={modal?.type !== "signin"} onClose={() => setModal(null)}>
         {modal?.type === "posting" && (
-          <PostingDetail id={modal.id} resumeId={resume?.status === "ready" ? resume.id : null} onReport={openReport} onNeedResume={() => (auth.demo ? setModal({ type: "signin" }) : fileRef.current?.click())} />
+          <PostingDetail id={modal.id} resumeId={resume?.status === "ready" ? resume.id : null} onReport={openReport} onNeedResume={() => {
+              if (!auth.token) return setModal({ type: "signin" });
+              setModal(null);
+              fileRef.current?.click();
+            }} />
         )}
         {modal?.type === "report" && <ReportView id={modal.id} onOpenTracker={() => setModal({ type: "tracker" })} />}
         {modal?.type === "documents" && <DocumentsView onOpenReport={openReport} />}
@@ -287,19 +424,36 @@ export default function Home() {
         {modal?.type === "pool" && <PoolView onOpen={openPosting} />}
         {modal?.type === "signin" && (
           <div className="space-y-4">
-            <p className="text-zinc-300">Sign in to search jobs against your own resume, or explore with seeded Test data first.</p>
+            <p className="text-zinc-300">
+              {auth.demo
+                ? "You're in the read-only demo. Sign in to attach your own resume, run matches and track applications."
+                : "Sign in to match jobs against your own resume, or explore with seeded Test data first."}
+            </p>
             <div className="flex flex-wrap gap-2">
-              <Button
-                onClick={() => {
-                  setDemo(true);
-                  setModal(null);
-                }}
-              >
-                Try the demo
-              </Button>
-              <Button variant="outline" asChild>
+              {!auth.demo && (
+                <Button
+                  onClick={() => {
+                    setDemo(true);
+                    setModal(null);
+                  }}
+                >
+                  Try the demo
+                </Button>
+              )}
+              <Button variant={auth.demo ? "default" : "outline"} asChild>
                 <Link href="/login/">Sign in</Link>
               </Button>
+              {auth.demo && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setDemo(false);
+                    setModal(null);
+                  }}
+                >
+                  Exit demo
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -308,7 +462,7 @@ export default function Home() {
   );
 }
 
-function AssistantMessage({ m, streaming, onOpen }: { m: Msg; streaming: boolean; onOpen: (id: string) => void }) {
+function AssistantMessage({ m, streaming, onOpen, onAttach }: { m: Msg; streaming: boolean; onOpen: (id: string) => void; onAttach: () => void }) {
   const byLabel = new Map((m.sources ?? []).map((s) => [s.label, s]));
   const parts = m.text.split(/(\[S\d+\])/g);
   return (
@@ -336,6 +490,11 @@ function AssistantMessage({ m, streaming, onOpen }: { m: Msg; streaming: boolean
           <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Thinking…
         </p>
       ) : null}
+      {m.needResume && (
+        <Button size="sm" variant="outline" onClick={onAttach}>
+          <Paperclip aria-hidden="true" /> Attach resume
+        </Button>
+      )}
       {m.error && <ErrorState error={m.error} />}
     </div>
   );

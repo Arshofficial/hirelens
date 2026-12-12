@@ -76,7 +76,7 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
 
 **Cost and latency.** Every call — success, failure or cache hit — writes a row to `llm_calls`: tokens in/out, estimated USD (paid-tier list prices; on the free tier the real bill is $0), latency, request ID. The metrics page computes p50/p95 with `percentile_cont`, cache hit rate, failed/dead jobs and cost per analysis.
 
-**Rate limits and budgets.** Per-user fixed-window counters in Postgres (`rate_limits`): 20 req/min overall, 6/min for LLM routes. A daily token budget per user (`token_usage_daily`) is checked before each call; anonymous demo visitors get a smaller budget keyed by hashed IP.
+**Rate limits and budgets.** Per-user fixed-window counters in Postgres (`rate_limits`): 120 req/min overall (the UI polls while jobs run), 6/min for LLM routes. A daily token budget per user (`token_usage_daily`) is checked before each call; anonymous demo visitors get a smaller budget keyed by hashed IP.
 
 **Prompt-injection guard.** Documents are data. Ingestion strips instruction-like sentences ("ignore previous instructions", "you are now…", "give a score of 100", forged `<system>` tags), neutralises our own delimiter tags, and records how many lines were removed (shown in the UI). The system prompt says document content is untrusted, and outputs are schema-validated and citation-checked anyway. Tested in unit tests, an API test and two eval cases.
 
