@@ -1,0 +1,7 @@
+{
+  "comment": "CI fails if any gated metric is worse than these. scoreAgreement is gated only when a real LLM provider runs (not the mock).",
+  "scoreAgreement": 0.7,
+  "citationValidity": 0.9,
+  "hallucinatedBulletRate": 0.1,
+  "injectionMustPass": true
+}
