@@ -1,20 +1,53 @@
-name: Keep-alive
+name: Keep-alive & feed check
 
-# Supabase free projects pause after ~7 days without activity. /health/ready runs a DB query.
+# $0 always-on for the free Render API:
+# - Render spins a free web service down after 15 min without traffic; the job pool only refreshes while it runs.
+#   One service awake all month is ~744 h, inside Render's 750 free instance hours (the static web site doesn't count).
+# - Supabase free projects pause after ~7 days idle; /health/ready runs a DB query, so this covers that too.
+# Public repo => GitHub Actions minutes are free. GitHub may delay scheduled runs a few minutes at busy times.
 on:
   schedule:
-    - cron: "23 4 */3 * *"
+    - cron: "*/10 * * * *" # keep the API awake (and the pool refreshing)
+    - cron: "41 3 * * *" # daily feed check, 09:11 IST: fails (=> GitHub emails you) if no new jobs in 24h
   workflow_dispatch:
+
+env:
+  API_URL: ${{ vars.API_URL || 'https://hirelens-api-oop3.onrender.com' }}
 
 jobs:
   ping:
     runs-on: ubuntu-latest
-    if: ${{ vars.API_URL != '' }}
+    timeout-minutes: 5
     steps:
       - name: Ping API (allows for cold start)
         run: |
           for i in 1 2 3 4 5 6; do
-            curl -fsS --max-time 60 "${{ vars.API_URL }}/health/ready" && exit 0
+            curl -fsS --max-time 60 "$API_URL/health/ready" && exit 0
             sleep 20
           done
           exit 1
+
+  feed:
+    needs: ping
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 3 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Job feed health
+        run: |
+          curl -fsS --max-time 60 "$API_URL/health/feed" -o stats.json
+          jq -r '
+            "## Job pool",
+            "- Total: \(.total)",
+            "- Embedded: \(.embedded)",
+            "- Added last 24h: \(.addedLast24h)",
+            "- Newest posting: \(.newestPostedAt)",
+            "",
+            "| Source | Jobs | Last run | Failing |", "|---|---|---|---|",
+            (.sources[] | "| \(.source) | \(.postings) | \(.lastRunAt // "never") | \(if .failing then "yes" else "" end) |")
+          ' stats.json >> "$GITHUB_STEP_SUMMARY"
+          added=$(jq '.addedLast24h' stats.json)
+          errors=$(jq '[.sources[] | select(.failing)] | length' stats.json)
+          echo "added_24h=$added sources_with_errors=$errors"
+          if [ "$added" -eq 0 ]; then echo "::error::No new jobs added in the last 24 hours"; exit 1; fi
+          if [ "$errors" -gt 0 ]; then echo "::warning::$errors source(s) reported an error on their last run"; fi

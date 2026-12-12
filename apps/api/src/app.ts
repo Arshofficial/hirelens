@@ -69,6 +69,21 @@ export function createApp(deps: Deps) {
     return c.json({ ok: true, db: true, provider: deps.llm.provider.name, model: deps.llm.provider.generationModel });
   });
 
+  // ---- public feed health (keep-alive workflow): counts and yes/no only, never error text (it can echo URLs/keys) ----
+  app.get("/health/feed", async (c) => {
+    const { poolStats } = await import("./pool/search.js");
+    const s = await poolStats(deps.db);
+    return c.json({
+      ok: true,
+      poolEnabled: Boolean(deps.pool),
+      total: s.total,
+      embedded: s.embedded,
+      addedLast24h: s.addedLast24h,
+      newestPostedAt: s.newestPostedAt,
+      sources: s.sources.map((x) => ({ source: x.source, postings: x.postings, lastRunAt: x.lastRunAt, failing: Boolean(x.lastError) })),
+    });
+  });
+
   // ---- local diagnostics: which AI providers answer right now (disabled in production) ----
   app.get("/health/llm", async (c) => {
     if (deps.env.NODE_ENV === "production") throw new AppError("NOT_FOUND", "Route not found");

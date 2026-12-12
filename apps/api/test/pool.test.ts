@@ -366,3 +366,16 @@ describe("chat + posting API", () => {
     expect(out).toContain("event: sources");
   });
 });
+
+describe("/health/feed", () => {
+  it("is public and exposes counts only, never error text", async () => {
+    const t = await setup();
+    await t.db.query("insert into public.source_cursors (source, last_run_at, last_error, updated_at) values ('test-src', now(), 'boom https://x?app_key=SECRET', now())");
+    const res = await t.app.request("/health/feed");
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain("SECRET");
+    expect(JSON.parse(body).sources).toEqual(expect.arrayContaining([expect.objectContaining({ source: "test-src", failing: true })]));
+    await t.db.close();
+  });
+});

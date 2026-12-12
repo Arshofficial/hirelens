@@ -202,3 +202,8 @@ display API that needs each end user's IP, not meant for storing postings).
   embed loop fills them in after the reset (00:00 UTC = 05:30 IST). Matching works meanwhile; resume ranking and
   chat search are a little less precise until then.
 - When the quota is out, the embed loop sleeps until the reset instead of retrying.
+
+## Always-on ($0)
+- `.github/workflows/keepalive.yml` pings `/health/ready` every 10 min, so the free Render API never spins down (and the job pool keeps refreshing). One always-on free service is ~744 h/month, inside Render's 750 free instance hours. Don't add a second free web service, or both will run out before month end.
+- Daily at 09:11 IST it reads `/health/feed` (public: counts and yes/no flags only) and fails, which makes GitHub email you, if no jobs were added in 24 h. The run's summary page shows the pool table.
+- GitHub turns off scheduled workflows in a repo with no commits for 60 days. Re-enable it from the Actions tab if that happens.
