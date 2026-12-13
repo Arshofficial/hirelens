@@ -1,18 +1,10 @@
 import type { ApiErrorBody, ErrorCode } from "@hirelens/shared";
 import { getHomeChoice, timeZone } from "./home";
 
-/**
- * API base URL. Set NEXT_PUBLIC_API_URL in production. In `next dev` it defaults to the same-origin
- * /hl-api proxy, so the app also works from other devices on the same Wi-Fi (http://<your-mac-ip>:3000).
- */
-export const API_URL = (
-  // In `next dev` always use the same-origin proxy: a URL like http://localhost:8787 baked in from an
-  // older env would point other devices at themselves.
-  process.env.NODE_ENV === "development"
-    ? "/hl-api"
-    : process.env.NEXT_PUBLIC_API_URL ||
-      (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:8787` : "http://localhost:8787")
-).replace(/\/$/, "");
+import { API_URL } from "./api-url";
+import { reportNetworkFailure, reportNetworkOk, whenOnline } from "./network";
+import { enqueue } from "./outbox";
+export { API_URL };
 
 export class ApiError extends Error {
   constructor(
@@ -69,18 +61,45 @@ async function toError(res: Response): Promise<ApiError> {
   }
 }
 
-export async function api<T>(auth: Auth, path: string, init: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
+const OFFLINE_MSG = "You're offline. Your work is saved on this device; HireLens will continue when you're back online.";
+
+/**
+ * JSON API call. If the network drops: reads wait for the connection (up to a minute) and retry by
+ * themselves; writes marked `queue` are saved on this device and sent when the connection is back
+ * (they resolve to undefined); other writes fail with a clear offline message.
+ */
+export async function api<T>(
+  auth: Auth,
+  path: string,
+  init: { method?: string; body?: unknown; form?: FormData; queue?: boolean } = {},
+  attempt = 0,
+): Promise<T> {
+  const method = init.method ?? (init.body || init.form ? "POST" : "GET");
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
-      method: init.method ?? (init.body || init.form ? "POST" : "GET"),
+      method,
       headers: headers(auth, init.body ? { "content-type": "application/json" } : {}),
       body: init.form ?? (init.body ? JSON.stringify(init.body) : undefined),
     });
   } catch {
-    throw new ApiError("NETWORK", "Can't reach the API. It may be waking up — try again in a few seconds.", 0);
+    reportNetworkFailure();
+    if (init.queue && !init.form) {
+      enqueue({ method, path, body: init.body });
+      return undefined as T;
+    }
+    if (method === "GET" && attempt < 2 && (await whenOnline(60_000))) return api<T>(auth, path, init, attempt + 1);
+    throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach HireLens right now. Check your connection and try again.", 0);
   }
-  if (!res.ok) throw await toError(res);
+  reportNetworkOk();
+  if (!res.ok) {
+    // The server is restarting or overloaded: keep queued writes for later instead of losing them.
+    if (init.queue && !init.form && (res.status >= 500 || res.status === 429)) {
+      enqueue({ method, path, body: init.body });
+      return undefined as T;
+    }
+    throw await toError(res);
+  }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
@@ -99,8 +118,10 @@ export async function apiStream(
     signal,
   }).catch((e: Error) => {
     if (e.name === "AbortError") throw e;
-    throw new ApiError("NETWORK", "Can't reach the API. It may be waking up — try again in a few seconds.", 0);
+    reportNetworkFailure();
+    throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach HireLens right now. Check your connection and try again.", 0);
   });
+  reportNetworkOk();
   if (!res.ok || !res.body) throw await toError(res);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -142,4 +163,20 @@ export async function warmUp(onSlow: () => void, timeoutMs = 75_000): Promise<bo
     await new Promise((r) => setTimeout(r, 2_500));
   }
   return false;
+}
+
+/** Send one change that waited offline. Returns the HTTP status, or 0 if the network is still down. */
+export async function sendQueued(auth: Auth, item: { method: string; path: string; body?: unknown }): Promise<number> {
+  try {
+    const res = await fetch(`${API_URL}${item.path}`, {
+      method: item.method,
+      headers: headers(auth, item.body !== undefined ? { "content-type": "application/json" } : {}),
+      body: item.body !== undefined ? JSON.stringify(item.body) : undefined,
+    });
+    reportNetworkOk();
+    return res.status;
+  } catch {
+    reportNetworkFailure();
+    return 0;
+  }
 }

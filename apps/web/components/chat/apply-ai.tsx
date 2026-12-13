@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { detectDevice, type DeviceKind } from "@/lib/device";
+import { whenOnline } from "@/lib/network";
 import { useSession } from "@/lib/session";
 import { cn, copyText } from "@/lib/utils";
 
@@ -66,6 +67,16 @@ export function ApplyWithAi({
       clearInterval(tick);
     };
   }, [auth, postingId, resumeId, applicationId, nonce]);
+
+  // Lost the connection while preparing: pick up again by itself once it's back (the kit is saved server-side).
+  useEffect(() => {
+    if (error?.code !== "NETWORK") return;
+    let live = true;
+    void whenOnline(10 * 60_000).then((ok) => live && ok && setNonce((n) => n + 1));
+    return () => {
+      live = false;
+    };
+  }, [error]);
 
   // Poll while HireLens scores the tailored resume.
   useEffect(() => {
@@ -229,8 +240,9 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     setError(null);
     setBusy(true);
     try {
-      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/applied`, { body: provider ? { provider } : {} });
-      onChange(r.application);
+      const r = await api<{ application: ApplicationDto } | undefined>(auth, `/v1/applications/${app.id}/applied`, { body: provider ? { provider } : {}, queue: true });
+      // Offline: saved on this device and sent when the connection is back.
+      onChange(r?.application ?? { ...app, status: "applied", appliedAt: new Date().toISOString(), queuedAt: null, provider: provider ?? app.provider });
     } catch (e) {
       setError(e as ApiError);
     } finally {

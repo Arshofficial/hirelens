@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, Gift, UserRound, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
+import { NetworkBanner } from "@/components/network-banner";
+import { isOnline, useNetwork } from "@/lib/network";
 import { Citation } from "@/components/citation";
 import { JobCard } from "@/components/chat/job-card";
 import { PoolView } from "@/components/chat/pool-view";
@@ -107,6 +109,33 @@ export default function Home() {
   const [pool, setPool] = useState<PoolStatsDto | null>(null);
   const threadId = useRef<string | undefined>(undefined);
   const chatKey = email ?? "user";
+  const net = useNetwork();
+  const [offlineNote, setOfflineNote] = useState(false);
+  useEffect(() => {
+    if (net.online) setOfflineNote(false);
+  }, [net.online]);
+  // The message being typed survives a lost connection, a reload or a closed tab.
+  const draftKey = `hirelens.draft:${chatKey}`;
+  const draftLoaded = useRef(false);
+  useEffect(() => {
+    if (!ready || draftLoaded.current) return;
+    draftLoaded.current = true;
+    try {
+      const d = window.localStorage.getItem(draftKey);
+      if (d) setInput((cur) => cur || d);
+    } catch {
+      /* ignore */
+    }
+  }, [ready, draftKey]);
+  useEffect(() => {
+    if (!draftLoaded.current) return;
+    try {
+      if (input) window.localStorage.setItem(draftKey, input);
+      else window.localStorage.removeItem(draftKey);
+    } catch {
+      /* ignore */
+    }
+  }, [input, draftKey]);
   const [chatId, setChatId] = useState(() => uuid());
   const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -305,8 +334,8 @@ export default function Home() {
       dirty.current = false; // don't re-save the chat being deleted
       newChat();
     }
-    // Retry once if the network blips, so the deletion reaches the account (and other devices).
-    removeRemoteChat(auth, id).catch(() => setTimeout(() => removeRemoteChat(auth, id).catch(() => undefined), 3000));
+    // Offline or a server hiccup: the deletion waits on this device and is sent when the connection is back.
+    removeRemoteChat(auth, id).catch(() => undefined);
   };
 
   // Accounts only: send anyone without a session to sign-up.
@@ -363,6 +392,13 @@ export default function Home() {
   async function send(text: string, before: Msg[] = messages) {
     if (!text.trim() || busy) return;
     if (!signedIn) return;
+    // Offline: keep the message in the box (and on this device) instead of losing it.
+    if (!isOnline()) {
+      setInput(text);
+      setOfflineNote(true);
+      return;
+    }
+    setOfflineNote(false);
     setInput("");
     setBusy(true);
     dirty.current = true;
@@ -445,6 +481,7 @@ export default function Home() {
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <ApiStatus />
+        {signedIn && <NetworkBanner auth={auth} />}
         <header className="relative flex items-center justify-center gap-3 px-4 pt-3">
           {/* Phones: the sidebar is a drawer, opened from here. */}
           <button
@@ -604,6 +641,9 @@ export default function Home() {
               </button>
               </div>
             </form>
+            {offlineNote && !net.online && (
+              <p role="status" className="mt-2 text-center text-xs text-amber-200">You&apos;re offline. Your message is kept here; send it when you&apos;re back online.</p>
+            )}
             <SuggestionChips
               resumeId={resume?.status === "ready" ? resume.id : null}
               poolCount={liveCount}

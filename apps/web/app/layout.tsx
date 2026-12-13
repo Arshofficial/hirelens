@@ -1,3 +1,4 @@
+import { ServiceWorker } from "@/components/sw-register";
 import type { Metadata, Viewport } from "next";
 import { SessionProvider } from "@/lib/session";
 import "./globals.css";
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
+        <ServiceWorker />
         <SessionProvider>{children}</SessionProvider>
         <div className="hl-frame-glow" aria-hidden="true" />
         <div className="hl-frame" aria-hidden="true" />

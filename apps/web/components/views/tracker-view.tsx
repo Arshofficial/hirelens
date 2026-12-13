@@ -30,7 +30,7 @@ export function TrackerView({
     const prev = data;
     setData((d) => d && { applications: d.applications.map((a) => (a.id === app.id ? { ...a, status } : a)) });
     try {
-      await api(auth, `/v1/applications/${app.id}`, { method: "PATCH", body: { status } });
+      await api(auth, `/v1/applications/${app.id}`, { method: "PATCH", body: { status }, queue: true });
     } catch (e) {
       setData(prev);
       setSaveError(e as ApiError);

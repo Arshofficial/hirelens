@@ -1,5 +1,6 @@
 import type { ChatSummaryDto } from "@hirelens/shared";
 import { ApiError, api, type Auth } from "./api";
+import { pending as pendingOutbox } from "./outbox";
 /**
  * Conversation history: saved to the account on the server (so it follows the user across
  * devices), with this browser's localStorage as a per-identity cache for instant loads.
@@ -69,11 +70,11 @@ export function isDeletedChat(e: unknown): boolean {
 
 export async function pushChat<M>(auth: Auth, chat: StoredChat<M>): Promise<void> {
   if (!chat.messages.length) return;
-  await api(auth, `/v1/chats/${chat.id}`, { method: "PUT", body: { title: chat.title, messages: chat.messages.slice(-60) } });
+  await api(auth, `/v1/chats/${chat.id}`, { method: "PUT", body: { title: chat.title, messages: chat.messages.slice(-60) }, queue: true });
 }
 
 export async function removeChat(auth: Auth, id: string): Promise<void> {
-  await api(auth, `/v1/chats/${id}`, { method: "DELETE" });
+  await api(auth, `/v1/chats/${id}`, { method: "DELETE", queue: true });
 }
 
 /**
@@ -82,7 +83,8 @@ export async function removeChat(auth: Auth, id: string): Promise<void> {
  */
 export async function syncChats<M>(auth: Auth, identity: string): Promise<{ chats: { id: string; title: string }[]; deleted: string[] }> {
   const { chats: remote, deleted } = await fetchChatList(auth);
-  const gone = new Set(deleted);
+  // Deletions made offline and not yet sent count as deleted too, so the server's old copy can't bring them back.
+  const gone = new Set([...deleted, ...pendingChatDeletes()]);
   const remoteIds = new Set(remote.map((c) => c.id));
   // Cached copies of chats deleted elsewhere: remove them here too.
   write(identity, listChats<M>(identity).filter((c) => !gone.has(c.id)));
@@ -99,8 +101,14 @@ export async function syncChats<M>(auth: Auth, identity: string): Promise<{ chat
     ),
   );
   const merged = [
-    ...remote.map((c) => ({ id: c.id, title: c.title, at: Date.parse(c.updatedAt) })),
+    ...remote.filter((c) => !gone.has(c.id)).map((c) => ({ id: c.id, title: c.title, at: Date.parse(c.updatedAt) })),
     ...kept.map((c) => ({ id: c.id, title: c.title, at: c.updatedAt })),
   ];
-  return { chats: merged.sort((a, b) => b.at - a.at).map(({ id, title }) => ({ id, title })), deleted };
+  return { chats: merged.sort((a, b) => b.at - a.at).map(({ id, title }) => ({ id, title })), deleted: [...gone] };
+}
+
+function pendingChatDeletes(): string[] {
+  return pendingOutbox()
+    .filter((x) => x.method === "DELETE" && x.path.startsWith("/v1/chats/"))
+    .map((x) => decodeURIComponent(x.path.slice("/v1/chats/".length)));
 }

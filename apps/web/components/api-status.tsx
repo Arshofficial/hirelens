@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { warmUp } from "@/lib/api";
+import { useNetwork } from "@/lib/network";
 
 /** Free Render services sleep after inactivity; show a friendly banner while the API wakes. */
 export function ApiStatus() {
   const [state, setState] = useState<"checking" | "waking" | "up" | "down">("checking");
+  const { online } = useNetwork();
   useEffect(() => {
     let alive = true;
     warmUp(() => alive && setState("waking")).then((ok) => alive && setState(ok ? "up" : "down"));
@@ -14,6 +16,8 @@ export function ApiStatus() {
       alive = false;
     };
   }, []);
+  // Offline is shown by the network banner; don't blame the server for it.
+  if (!online) return null;
   if (state === "waking")
     return (
       <div role="status" aria-live="polite" className="flex items-center justify-center gap-2 bg-secondary px-4 py-2 text-sm">

@@ -244,3 +244,11 @@ display API that needs each end user's IP, not meant for storing postings).
 - Apply with ChatGPT: copies job + tailored resume, opens ChatGPT; "Did you apply?" marks it in the tracker.
 - Apply myself: open the job, resume as PDF (browser print), "Did you apply?".
 - Migration `0010_native_apply.sql`. The older prompt/code endpoints remain but the UI no longer uses them.
+
+## Offline handling (13 Dec 2026)
+- `lib/network.ts`: online state from browser events + our own failed requests; checks `/health` every 5 s while offline.
+- `lib/outbox.ts`: changes made offline (chat save/delete, application status, "applied") wait in localStorage and are sent in order when back (`NetworkBanner`). Newer change to the same item replaces the older one.
+- `api()`: reads wait for the connection (up to 1 min) and retry; queued writes never fail on network loss.
+- Composer draft kept per account in localStorage; sending while offline keeps the message in the box.
+- Apply with AI: kit preparation resumes by itself after the connection returns.
+- `public/sw.js`: the app opens offline (pages network-first, built assets cache-first). API calls are not cached.
