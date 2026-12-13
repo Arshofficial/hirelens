@@ -73,6 +73,7 @@ export type SaveChatInput = z.infer<typeof SaveChatInput>;
 export type ChatSummaryDto = { id: string; title: string; updatedAt: string };
 
 export const ApplicationStatus = z.enum([
+  "preparing",
   "analysed",
   "applied",
   "interviewing",
@@ -95,6 +96,14 @@ export const UpdateApplicationInput = z
   .refine((v) => v.status !== undefined || v.notes !== undefined, {
     message: "Nothing to update",
   });
+
+export const AiProvider = z.enum(["anthropic", "openai"]);
+export type AiProvider = z.infer<typeof AiProvider>;
+export const AiDevice = z.enum(["computer", "phone"]);
+export type AiDevice = z.infer<typeof AiDevice>;
+export const StartApplyAiInput = z.object({ postingId: Uuid, resumeId: Uuid, provider: AiProvider, device: AiDevice });
+export const ConfirmApplyAiInput = z.object({ applicationId: Uuid.optional(), text: z.string().trim().min(1).max(20_000) });
+export const TailoredResumeInput = z.object({ text: z.string().trim().min(200, "Paste the whole tailored resume (at least a few lines).").max(30_000) });
 
 export const MetricsQuery = z.object({
   days: z.coerce.number().int().min(1).max(90).default(14),
@@ -265,7 +274,25 @@ export type ApplicationDto = {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  /** "ai" = added through Apply with AI. */
+  via: "manual" | "ai";
+  provider: AiProvider | null;
+  postingId: string | null;
+  jobCode: string | null;
+  jobUrl: string | null;
+  /** The user's AI's own estimate for the tailored resume (not verified by HireLens). */
+  aiEstimate: number | null;
+  /** HireLens's own score for the tailored resume, once re-scored. */
+  tailoredScore: number | null;
+  tailoredReportId: string | null;
+  /** A tailored resume was pasted back for re-scoring. */
+  tailored: boolean;
+  /** True while that tailored resume is being re-scored. */
+  rescoring: boolean;
+  appliedAt: string | null;
 };
+
+export type StartApplyAiDto = { application: ApplicationDto; code: string; prompt: string; openUrl: string; appUrl: string };
 
 export type MetricsDto = {
   scope: "me" | "global";

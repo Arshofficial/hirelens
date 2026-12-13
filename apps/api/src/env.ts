@@ -91,6 +91,10 @@ const EnvSchema = z.object({
   POOL_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(1_500_000),
   // Shared secret for POST /internal/pool/tick (called by Supabase pg_cron + pg_net every 2 min).
   CRON_SECRET: z.string().min(16).optional(),
+  /** New Apply-with-AI jobs a user can start per rolling 24 hours (server-enforced). */
+  APPLY_AI_DAILY_LIMIT: z.coerce.number().int().min(1).default(20),
+  /** Public base URL of this API, for links handed to the user's own AI (Apply with AI). Derived from the request when unset. */
+  PUBLIC_API_URL: z.url().optional(),
 
   DEMO_USER_ID: z.uuid().default("00000000-0000-4000-8000-00000000d3e0"),
   // Local file storage root when SUPABASE_URL is not set.

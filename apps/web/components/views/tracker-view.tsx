@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExternalLink, Wand2 } from "lucide-react";
 import { ApplicationStatus, type ApplicationDto } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -11,7 +12,15 @@ import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { cn, fmtDate } from "@/lib/utils";
 
-export function TrackerView({ onOpenReport, onFindJobs }: { onOpenReport: (id: string) => void; onFindJobs: () => void }) {
+export function TrackerView({
+  onOpenReport,
+  onFindJobs,
+  onOpenApplyAi,
+}: {
+  onOpenReport: (id: string) => void;
+  onFindJobs: () => void;
+  onOpenApplyAi?: (a: ApplicationDto) => void;
+}) {
   const { auth } = useSession();
   const { data, error, loading, reload, setData } = useApi<{ applications: ApplicationDto[] }>("/v1/applications");
   const [saveError, setSaveError] = useState<ApiError | null>(null);
@@ -32,7 +41,7 @@ export function TrackerView({ onOpenReport, onFindJobs }: { onOpenReport: (id: s
     <div className="space-y-4">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Application tracker</h2>
-        <p className="text-muted-foreground">Every job you&apos;ve analysed, with its match score and status.</p>
+        <p className="text-muted-foreground">Jobs you&apos;ve analysed or applied to, with match scores and status.</p>
       </div>
       {saveError && <ErrorState error={saveError} />}
       <Card>
@@ -44,7 +53,7 @@ export function TrackerView({ onOpenReport, onFindJobs }: { onOpenReport: (id: s
           ) : !data?.applications.length ? (
             <EmptyState
               title="Nothing tracked yet"
-              body="Open a job, run a match against your resume, then choose “Add to tracker”."
+              body="Open a job and choose “Apply with AI”, or run a match and choose “Add to tracker”."
               action={
                 <button className="text-sm underline underline-offset-2" onClick={onFindJobs}>
                   Browse the job pool
@@ -60,16 +69,39 @@ export function TrackerView({ onOpenReport, onFindJobs }: { onOpenReport: (id: s
                   <TableHead>Role</TableHead>
                   <TableHead>Score</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Analysed</TableHead>
-                  <TableHead><span className="sr-only">Report</span></TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.applications.map((a) => (
                   <TableRow key={a.id}>
                     <TableCell className="font-medium">{a.company}</TableCell>
-                    <TableCell>{a.role}</TableCell>
-                    <TableCell className={cn("font-semibold", a.score !== null && scoreTone(a.score))}>{a.score ?? "—"}</TableCell>
+                    <TableCell>
+                      <div>{a.role}</div>
+                      {a.via === "ai" && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <Wand2 className="size-3" aria-hidden="true" /> Applied with {a.provider === "openai" ? "ChatGPT" : "Claude"}
+                          </span>
+                          {a.jobUrl && (
+                            <a className="inline-flex items-center gap-0.5 underline underline-offset-2" href={a.jobUrl} target="_blank" rel="noopener noreferrer">
+                              Apply link <ExternalLink className="size-3" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <span className={cn("font-semibold", a.score !== null && scoreTone(a.score))}>{a.score ?? "—"}</span>
+                      {a.tailoredScore !== null && (
+                        <span title="HireLens score for the tailored resume">
+                          {" "}
+                          → <span className={cn("font-semibold", scoreTone(a.tailoredScore))}>{a.tailoredScore}</span>
+                        </span>
+                      )}
+                      {a.rescoring && <span className="text-xs text-muted-foreground"> · scoring…</span>}
+                    </TableCell>
                     <TableCell>
                       <select
                         aria-label={`Status for ${a.company} – ${a.role}`}
@@ -78,15 +110,21 @@ export function TrackerView({ onOpenReport, onFindJobs }: { onOpenReport: (id: s
                         
                         onChange={(e) => updateStatus(a, e.target.value as ApplicationDto["status"])}
                       >
-                        {ApplicationStatus.options.map((s) => (
+                        {ApplicationStatus.options.filter((s) => s !== "preparing").map((s) => (
                           <option key={s} value={s}>
                             {s}
                           </option>
                         ))}
                       </select>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{fmtDate(a.createdAt)}</TableCell>
-                    <TableCell>
+                    <TableCell className="text-muted-foreground">{fmtDate(a.appliedAt ?? a.createdAt)}</TableCell>
+                    <TableCell className="space-x-3 whitespace-nowrap">
+                      {a.via === "ai" && a.postingId && onOpenApplyAi && (
+                        <button className="text-sm underline underline-offset-2" onClick={() => onOpenApplyAi(a)}>
+                          {a.tailoredScore === null ? "Check tailored resume" : "Details"}
+                          <span className="sr-only"> for {a.company}</span>
+                        </button>
+                      )}
                       {a.reportId && (
                         <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(a.reportId!)}>
                           View report<span className="sr-only"> for {a.company}</span>

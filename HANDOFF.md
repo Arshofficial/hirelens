@@ -207,3 +207,10 @@ display API that needs each end user's IP, not meant for storing postings).
 - `.github/workflows/keepalive.yml` pings `/health/ready` every 10 min, so the free Render API never spins down (and the job pool keeps refreshing). One always-on free service is ~744 h/month, inside Render's 750 free instance hours. Don't add a second free web service, or both will run out before month end.
 - Daily at 09:11 IST it reads `/health/feed` (public: counts and yes/no flags only) and fails, which makes GitHub email you, if no jobs were added in 24 h. The run's summary page shows the pool table.
 - GitHub turns off scheduled workflows in a repo with no commits for 60 days. Re-enable it from the Actions tab if that happens.
+
+## Apply with AI
+- Job posting → "Apply with AI" → pick Claude or ChatGPT. HireLens opens it in a new tab and copies a job-specific prompt (never shown in HireLens).
+- The user's own AI tailors the resume (truthful only) and returns a one-time code `HLA-XXXX-XXXX`. Pasting it in HireLens marks the job applied and adds it to the tracker.
+- Optional: paste the tailored resume back; HireLens re-scores it with its own matcher (`/v1/applications/:id/tailored`).
+- The prompt has strict session rules (one application per chat, no restating the setup, no other codes). A pasted prompt can't be enforced 100%: the server-side limits are the real guard — codes tied to one job and account, resume links expire in 7 days (`/share/resume/:token`), `APPLY_AI_DAILY_LIMIT` new jobs per 24 h (default 20).
+- Migration `0007_apply_with_ai.sql` runs in the Render build step.

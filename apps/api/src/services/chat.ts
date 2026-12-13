@@ -14,7 +14,7 @@ export async function retrieve(deps: Deps, userId: string, question: string, ctx
     q.query<{ id: string; document_id: string; ord: number; content: string; title: string; distance: number }>(
       `select c.id, c.document_id, c.ord, c.content, d.title, (c.embedding <=> $1::vector) as distance
          from public.chunks c join public.documents d on d.id = c.document_id
-        where c.user_id = $2 and d.status = 'ready' and ($3::uuid[] is null or c.document_id = any($3::uuid[]))
+        where c.user_id = $2 and d.status = 'ready' and d.source <> 'tailored' and ($3::uuid[] is null or c.document_id = any($3::uuid[]))
         order by c.embedding <=> $1::vector
         limit $4`,
       [toVector(qv!), userId, documentIds?.length ? documentIds : null, TOP_K],

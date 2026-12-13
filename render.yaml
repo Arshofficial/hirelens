@@ -25,6 +25,9 @@ services:
         value: gemini-embedding-001
       - key: WEB_ORIGINS
         sync: false
+      # Links handed to the user's own AI (Apply with AI) point here.
+      - key: PUBLIC_API_URL
+        value: https://hirelens-api-oop3.onrender.com
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_URL

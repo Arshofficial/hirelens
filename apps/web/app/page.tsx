@@ -9,6 +9,7 @@ import { Citation } from "@/components/citation";
 import { JobCard } from "@/components/chat/job-card";
 import { PoolView } from "@/components/chat/pool-view";
 import { MatchesView } from "@/components/chat/matches-view";
+import { ApplyWithAi } from "@/components/chat/apply-ai";
 import { PostingDetail } from "@/components/chat/posting-detail";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
 import { Modal, ModalPane } from "@/components/modal";
@@ -43,9 +44,10 @@ type ModalState =
   | { type: "matches"; resumeId: string }
   | { type: "documents" | "tracker" | "metrics" }
   | { type: "pool"; query?: string }
+  | { type: "applyAi"; postingId: string; applicationId?: string }
   | null;
 
-const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool" };
+const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", applyAi: "Apply with AI" };
 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
@@ -576,6 +578,20 @@ export default function Home() {
                 id={m.id}
                 resumeId={resume?.status === "ready" ? resume.id : null}
                 onReport={openReport}
+                onApplyAi={() => pushModal({ type: "applyAi", postingId: m.id })}
+                onNeedResume={() => {
+                  closeAllModals();
+                  fileRef.current?.click();
+                }}
+              />
+            )}
+            {m.type === "applyAi" && (
+              <ApplyWithAi
+                postingId={m.postingId}
+                applicationId={m.applicationId}
+                resumeId={resume?.status === "ready" ? resume.id : null}
+                onOpenTracker={() => pushModal({ type: "tracker" })}
+                onOpenReport={openReport}
                 onNeedResume={() => {
                   closeAllModals();
                   fileRef.current?.click();
@@ -585,7 +601,11 @@ export default function Home() {
             {m.type === "matches" && <MatchesView resumeId={m.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
             {m.type === "report" && <ReportView id={m.id} onOpenTracker={() => pushModal({ type: "tracker" })} />}
             {m.type === "documents" && <DocumentsView onOpenReport={openReport} onChange={reloadResume} />}
-            {m.type === "tracker" && <TrackerView onOpenReport={openReport} onFindJobs={() => pushModal({ type: "pool" })} />}
+            {m.type === "tracker" && <TrackerView
+                onOpenReport={openReport}
+                onFindJobs={() => pushModal({ type: "pool" })}
+                onOpenApplyAi={(a) => a.postingId && pushModal({ type: "applyAi", postingId: a.postingId, applicationId: a.id })}
+              />}
             {m.type === "metrics" && <MetricsView />}
             {m.type === "pool" && <PoolView onOpen={openPosting} initialQuery={m.query} />}
           </ModalPane>

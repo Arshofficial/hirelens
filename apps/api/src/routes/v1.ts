@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import {
   ChatInput,
+  ConfirmApplyAiInput,
   CreateApplicationInput,
   CreateJdInput,
   CreateMatchInput,
@@ -12,10 +13,14 @@ import {
   PostingSearchQuery,
   PostingsForResumeInput,
   SaveChatInput,
+  StartApplyAiInput,
+  TailoredResumeInput,
   UpdateApplicationInput,
   Uuid,
   UploadResumeFields,
   type ApplicationDto,
+  type MatchReport,
+  type StartApplyAiDto,
   type DocumentDto,
   type JobDto,
   type HomeDto,
@@ -31,6 +36,7 @@ import { sniffMime } from "../lib/parse.js";
 import { sha256 } from "../lib/text.js";
 import { jsonBody, parse } from "../lib/validate.js";
 import { streamChat } from "../services/chat.js";
+import { PROVIDERS, SHARE_TTL_DAYS, buildApplyPrompt, newApplyCode, newShareToken, parseConfirmation } from "../services/apply.js";
 import { hitRateLimit, tokensUsedToday } from "../services/limits.js";
 import { getReport, tailor } from "../services/match.js";
 import { getMetrics } from "../services/metrics.js";
@@ -88,17 +94,46 @@ const toJob = (r: JobRow): JobDto => ({
   result: r.result,
 });
 
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const toApp = (r: Record<string, unknown>): ApplicationDto => ({
   id: String(r.id),
   company: String(r.company),
   role: String(r.role),
   status: r.status as ApplicationDto["status"],
-  score: r.score === null ? null : Number(r.score),
-  reportId: (r.report_id as string | null) ?? null,
+  score: num(r.base_score ?? r.score),
+  reportId: ((r.base_report_id ?? r.report_id) as string | null) ?? null,
   notes: (r.notes as string | null) ?? null,
   createdAt: new Date(r.created_at as string).toISOString(),
   updatedAt: new Date(r.updated_at as string).toISOString(),
+  via: (r.via as ApplicationDto["via"]) ?? "manual",
+  provider: (r.ai_provider as ApplicationDto["provider"]) ?? null,
+  postingId: (r.posting_id as string | null) ?? null,
+  jobCode: (r.job_code as string | null) ?? null,
+  jobUrl: (r.job_url as string | null) ?? null,
+  aiEstimate: num(r.ai_estimate),
+  tailoredScore: num(r.t_score ?? r.tailored_score),
+  tailoredReportId: ((r.t_report_id ?? r.tailored_report_id) as string | null) ?? null,
+  tailored: Boolean(r.tailored_doc_id),
+  rescoring: Boolean(r.rescoring),
+  appliedAt: r.applied_at ? new Date(r.applied_at as string).toISOString() : null,
 });
+
+/** Applications with live scores: the original-resume match and HireLens's re-score of the tailored resume. */
+const APP_SELECT = `
+  select a.*, po.job_code, po.url as job_url, b.id as base_report_id, coalesce(a.score, b.score) as base_score,
+         t.id as t_report_id, t.score as t_score,
+         (a.tailored_doc_id is not null and t.id is null and exists (
+            select 1 from public.jobs jb where jb.user_id = a.user_id and jb.type = 'match'
+               and jb.payload->>'resumeId' = a.tailored_doc_id::text and jb.status in ('queued', 'running'))) as rescoring
+    from public.applications a
+    left join public.postings po on po.id = a.posting_id
+    left join lateral (
+      select m.id, m.score from public.match_reports m join public.documents jd on jd.id = m.jd_id
+       where a.report_id is null and m.user_id = a.user_id and m.resume_id = a.resume_id and jd.posting_id = a.posting_id
+       order by m.created_at desc limit 1) b on true
+    left join lateral (
+      select m.id, m.score from public.match_reports m
+       where m.user_id = a.user_id and m.resume_id = a.tailored_doc_id order by m.created_at desc limit 1) t on true`;
 
 export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   const p = (c: C) => c.get("principal");
@@ -117,7 +152,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     if (choice && /^[A-Z]{2}$/.test(choice)) return { code: choice, name: countryShort(choice), from: "choice" };
     const [r] = await asUser(c, (q) =>
       q.query<{ raw_text: string | null }>(
-        "select raw_text from public.documents where user_id = $1 and kind = 'resume' and status = 'ready' order by created_at desc limit 1",
+        "select raw_text from public.documents where user_id = $1 and kind = 'resume' and source <> 'tailored' and status = 'ready' order by created_at desc limit 1",
         [p(c).userId],
       ),
     );
@@ -142,7 +177,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
 
   // ---------- documents ----------
   app.get("/v1/documents", async (c) => {
-    const rows = await asUser(c, (q) => q.query("select * from public.documents where user_id = $1 order by created_at desc limit 100", [p(c).userId]));
+    const rows = await asUser(c, (q) => q.query("select * from public.documents where user_id = $1 and source <> 'tailored' order by created_at desc limit 100", [p(c).userId]));
     return c.json({ documents: rows.map(toDoc) });
   });
 
@@ -381,7 +416,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       const readyResumeId = async () => {
         if (body.resumeId) return body.resumeId;
         const [r] = await asUser(c, (q) =>
-          q.query<{ id: string }>("select id from public.documents where user_id = $1 and kind = 'resume' and status = 'ready' order by created_at desc limit 1", [pr.userId]),
+          q.query<{ id: string }>("select id from public.documents where user_id = $1 and kind = 'resume' and source <> 'tailored' and status = 'ready' order by created_at desc limit 1", [pr.userId]),
         );
         return r?.id;
       };
@@ -493,7 +528,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             ? [{ id: body.resumeId, status: "ready" }]
             : await asUser(c, (q) =>
                 q.query<{ id: string; status: string }>(
-                  "select id, status from public.documents where user_id = $1 and kind = 'resume' order by (status = 'ready') desc, created_at desc limit 1",
+                  "select id, status from public.documents where user_id = $1 and kind = 'resume' and source <> 'tailored' order by (status = 'ready') desc, created_at desc limit 1",
                   [pr.userId],
                 ),
               );
@@ -717,8 +752,176 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
 
   // ---------- tracker ----------
   app.get("/v1/applications", async (c) => {
-    const rows = await asUser(c, (q) => q.query("select * from public.applications where user_id = $1 order by created_at desc limit 200", [p(c).userId]));
+    const rows = await asUser(c, (q) =>
+      q.query(`${APP_SELECT} where a.user_id = $1 and a.status <> 'preparing' order by coalesce(a.applied_at, a.created_at) desc limit 200`, [p(c).userId]),
+    );
     return c.json({ applications: rows.map(toApp) });
+  });
+
+  const loadApp = async (c: C, id: string) => {
+    const [row] = await asUser(c, (q) => q.query(`${APP_SELECT} where a.id = $1 and a.user_id = $2`, [id, p(c).userId]));
+    if (!row) throw new AppError("NOT_FOUND", "Application not found");
+    return row;
+  };
+  app.get("/v1/applications/:id", async (c) => {
+    const { id } = parse(IdParam, c.req.param());
+    return c.json({ application: toApp(await loadApp(c, id)) });
+  });
+
+  // ---------- Apply with AI ----------
+  // HireLens writes a job-specific prompt; the user runs it in their own Claude/ChatGPT. Their AI tailors the
+  // resume and returns a one-time code; pasting the code back links the application to the tracker.
+  const publicBase = (c: C) => {
+    if (deps.env.PUBLIC_API_URL) return deps.env.PUBLIC_API_URL.replace(/\/$/, "");
+    const url = new URL(c.req.url);
+    const proto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim() || url.protocol.replace(":", "");
+    const host = c.req.header("x-forwarded-host")?.split(",")[0]?.trim() || c.req.header("host") || url.host;
+    return `${proto}://${host}`;
+  };
+
+  app.post("/v1/apply-ai/start", async (c) => {
+    writable(c);
+    const body = parse(StartApplyAiInput, await jsonBody(c.req));
+    const userId = p(c).userId;
+    const posting = await getPosting(deps.db, body.postingId);
+    const [resume] = await asUser(c, (q) =>
+      q.query<{ id: string; title: string; status: string; raw_text: string | null }>(
+        "select id, title, status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
+        [body.resumeId, userId],
+      ),
+    );
+    if (!resume) throw new AppError("NOT_FOUND", "Resume not found");
+    if (resume.status !== "ready" || !resume.raw_text) throw new AppError("CONFLICT", "Your resume is still processing — try again in a few seconds");
+    const { jdId } = await postingToJd(deps, userId, posting.id);
+    const expires = new Date(Date.now() + SHARE_TTL_DAYS * 86_400_000);
+    const row = await asUser(c, async (q) => {
+      // One Apply-with-AI record per job and resume: starting again reuses its code, with a fresh link.
+      const [existing] = await q.query<{ id: string }>(
+        "select id from public.applications where user_id = $1 and posting_id = $2 and resume_id = $3 and via = 'ai' order by created_at desc limit 1",
+        [userId, posting.id, resume.id],
+      );
+      if (!existing) {
+        const [{ n } = { n: 0 }] = await q.query<{ n: number }>(
+          "select count(*)::int as n from public.applications where user_id = $1 and via = 'ai' and created_at > now() - interval '24 hours'",
+          [userId],
+        );
+        if (n >= deps.env.APPLY_AI_DAILY_LIMIT)
+          throw new AppError("RATE_LIMITED", `You've started Apply with AI for ${n} jobs in the last 24 hours. Try again tomorrow.`, { retryAfterSeconds: 3600 });
+      }
+      if (existing) {
+        const [r] = await q.query(
+          `update public.applications set ai_provider = $2, ai_device = $3, share_token = $4, share_expires_at = $5, updated_at = now()
+            where id = $1 returning *`,
+          [existing.id, body.provider, body.device, newShareToken(), expires],
+        );
+        return r!;
+      }
+      const [r] = await q.query(
+        `insert into public.applications (user_id, jd_id, posting_id, resume_id, company, role, status, via, ai_provider, ai_device, ai_code, share_token, share_expires_at)
+         values ($1,$2,$3,$4,$5,$6,'preparing','ai',$7,$8,$9,$10,$11) returning *`,
+        [userId, jdId, posting.id, resume.id, posting.company.slice(0, 120) || "Unknown company", posting.title.slice(0, 120) || "Untitled role", body.provider, body.device, newApplyCode(), newShareToken(), expires],
+      );
+      return r!;
+    });
+    const [rep] = await asUser(c, (q) =>
+      q.query<{ report: MatchReport }>(
+        "select report from public.match_reports where user_id = $1 and resume_id = $2 and jd_id = $3 order by created_at desc limit 1",
+        [userId, resume.id, jdId],
+      ),
+    );
+    const code = String(row.ai_code);
+    const prompt = buildApplyPrompt({
+      provider: body.provider,
+      device: body.device,
+      code,
+      job: { title: posting.title, company: posting.company, location: posting.location, remote: posting.remote, jobCode: posting.jobCode, url: posting.url, description: posting.description },
+      resume: { title: resume.title, text: resume.raw_text, shareUrl: `${publicBase(c)}/share/resume/${String(row.share_token)}`, expires },
+      report: rep?.report ?? null,
+    });
+    const app = toApp(await loadApp(c, String(row.id)));
+    const out: StartApplyAiDto = { application: app, code, prompt, openUrl: PROVIDERS[body.provider].openUrl, appUrl: PROVIDERS[body.provider].appUrl };
+    return c.json(out, 201);
+  });
+
+  app.post("/v1/apply-ai/confirm", async (c) => {
+    writable(c);
+    const body = parse(ConfirmApplyAiInput, await jsonBody(c.req));
+    const userId = p(c).userId;
+    const { code, estimate } = parseConfirmation(body.text);
+    if (!code) throw new AppError("BAD_REQUEST", "No HireLens code found. Copy the whole block that starts “HireLens application link” and paste it here.");
+    const [row] = await asUser(c, (q) => q.query<{ id: string; status: string }>("select id, status from public.applications where user_id = $1 and ai_code = $2", [userId, code]));
+    if (!row) throw new AppError("NOT_FOUND", "That code doesn't match any of your Apply with AI jobs. Check it was copied in full.");
+    if (body.applicationId && body.applicationId !== row.id)
+      throw new AppError("CONFLICT", "That code belongs to a different job. Paste the code from the chat for this job.");
+    await asUser(c, (q) =>
+      q.query(
+        `update public.applications
+            set status = case when status in ('preparing', 'analysed') then 'applied' else status end,
+                applied_at = coalesce(applied_at, now()), ai_estimate = coalesce($3, ai_estimate), updated_at = now()
+          where id = $1 and user_id = $2`,
+        [row.id, userId, estimate],
+      ),
+    );
+    return c.json({ application: toApp(await loadApp(c, row.id)) });
+  });
+
+  // HireLens's own check of the tailored resume: same matcher, same job, so the two scores compare fairly.
+  app.post("/v1/applications/:id/tailored", async (c) => {
+    writable(c);
+    await llmLimit(c);
+    const { id } = parse(IdParam, c.req.param());
+    const { text } = parse(TailoredResumeInput, await jsonBody(c.req));
+    const userId = p(c).userId;
+    const appRow = await loadApp(c, id);
+    if (!appRow.posting_id || !appRow.resume_id) throw new AppError("CONFLICT", "Only Apply with AI jobs can be re-scored");
+    const { jdId } = await postingToJd(deps, userId, String(appRow.posting_id));
+    const docId = randomUUID();
+    await asUser(c, async (q) => {
+      await q.query(
+        `insert into public.documents (id, user_id, kind, title, source, raw_text, content_hash, posting_id)
+         values ($1,$2,'resume',$3,'tailored',$4,$5,$6)`,
+        [docId, userId, `Tailored · ${String(appRow.role)} · ${String(appRow.company)}`.slice(0, 200), text, sha256(`tailored:${id}:${text}`), appRow.posting_id],
+      );
+      await q.query("update public.applications set tailored_doc_id = $2, tailored_score = null, tailored_report_id = null, updated_at = now() where id = $1", [id, docId]);
+      await enqueue(q, { userId, type: "ingest", payload: { documentId: docId }, idempotencyKey: `ingest:${docId}`, maxAttempts: deps.env.JOB_MAX_ATTEMPTS });
+      // The match waits for both documents to finish processing (NotReadyError), then scores.
+      for (const resumeId of [docId, String(appRow.resume_id)]) {
+        await enqueue(q, {
+          userId,
+          type: "match",
+          payload: { resumeId, jdId },
+          idempotencyKey: `match:${userId}:${resumeId}:${jdId}:${MATCH_PROMPT_VERSION}`,
+          maxAttempts: deps.env.JOB_MAX_ATTEMPTS,
+        });
+      }
+    });
+    deps.kickWorker();
+    return c.json({ application: toApp(await loadApp(c, id)) }, 202);
+  });
+
+  // Private, expiring resume link for the user's own AI (Apply with AI). The token is the only key.
+  app.get("/share/resume/:token", async (c) => {
+    const token = c.req.param("token");
+    if (!/^[\w-]{20,64}$/.test(token)) throw new AppError("NOT_FOUND", "Link not found");
+    const [doc] = await deps.db.query<{ title: string; storage_path: string | null; mime_type: string | null; raw_text: string | null }>(
+      `select d.title, d.storage_path, d.mime_type, d.raw_text from public.applications a join public.documents d on d.id = a.resume_id
+        where a.share_token = $1 and a.share_expires_at > now()`,
+      [token],
+    );
+    if (!doc) throw new AppError("NOT_FOUND", "This resume link has expired. Start Apply with AI again in HireLens for a new one.");
+    const headers = { "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
+    const name = doc.title.replace(/[^\w .-]+/g, "_").slice(0, 120) || "resume";
+    if (doc.storage_path) {
+      try {
+        const bytes = await deps.storage.get(doc.storage_path);
+        const mime = doc.mime_type ?? "application/octet-stream";
+        const ext = mime === "application/pdf" ? "pdf" : mime.includes("wordprocessingml") ? "docx" : "bin";
+        return new Response(Buffer.from(bytes), { headers: { ...headers, "content-type": mime, "content-disposition": `inline; filename="${name}.${ext}"` } });
+      } catch {
+        // Fall through to the extracted text.
+      }
+    }
+    return new Response(doc.raw_text ?? "", { headers: { ...headers, "content-type": "text/plain; charset=utf-8", "content-disposition": `inline; filename="${name}.txt"` } });
   });
 
   app.post("/v1/applications", async (c) => {
@@ -751,7 +954,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       ),
     );
     if (!row) throw new AppError("NOT_FOUND", "Application not found");
-    return c.json({ application: toApp(row) });
+    return c.json({ application: toApp(await loadApp(c, id)) });
   });
 
   // ---------- metrics ----------

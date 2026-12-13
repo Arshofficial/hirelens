@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, Sparkles } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2, Sparkles, Wand2 } from "lucide-react";
 import type { JobDto, PostingDetailDto } from "@hirelens/shared";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +12,19 @@ import { copyText } from "@/lib/utils";
 import { useApi } from "@/lib/use-api";
 import { ago } from "./job-card";
 
-export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: string; resumeId: string | null; onReport: (reportId: string) => void; onNeedResume: () => void }) {
+export function PostingDetail({
+  id,
+  resumeId,
+  onReport,
+  onNeedResume,
+  onApplyAi,
+}: {
+  id: string;
+  resumeId: string | null;
+  onReport: (reportId: string) => void;
+  onNeedResume: () => void;
+  onApplyAi?: () => void;
+}) {
   const { auth } = useSession();
   const { data, error, loading, reload } = useApi<{ posting: PostingDetailDto }>(`/v1/postings/${id}`);
   const [job, setJob] = useState<JobDto | null>(null);
@@ -86,6 +98,11 @@ export function PostingDetail({ id, resumeId, onReport, onNeedResume }: { id: st
           {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
           {running ? phase : resumeId ? "Match with my resume" : "Attach a resume to match"}
         </Button>
+        {onApplyAi && (
+          <Button className="hl-rim rounded-md [--hl-r:6px] bg-white text-zinc-900 hover:bg-zinc-200" onClick={() => (resumeId ? onApplyAi() : onNeedResume())}>
+            <Wand2 aria-hidden="true" /> Apply with AI
+          </Button>
+        )}
         <Button variant="outline" asChild>
           <a href={p.url} target="_blank" rel="noopener noreferrer">
             Apply on employer site <ExternalLink aria-hidden="true" />
