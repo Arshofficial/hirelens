@@ -199,6 +199,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         "delete from public.jobs where user_id = $1",
         "delete from public.chat_messages where user_id = $1",
         "delete from public.chats where user_id = $1",
+        "delete from public.chat_tombstones where user_id = $1",
         "delete from public.llm_calls where user_id = $1",
         "delete from public.referrals where referred_user_id = $1 or referrer_user_id = $1",
         "delete from public.referral_codes where user_id = $1",
@@ -425,7 +426,12 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         [p(c).userId],
       ),
     );
-    return c.json({ chats: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: new Date(r.updated_at).toISOString() })) });
+    // Recently deleted ids, so other devices drop their cached copies.
+    const gone = await deps.db.query<{ id: string }>(
+      "select id from public.chat_tombstones where user_id = $1 and deleted_at > now() - interval '180 days' order by deleted_at desc limit 500",
+      [p(c).userId],
+    );
+    return c.json({ chats: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: new Date(r.updated_at).toISOString() })), deleted: gone.map((g) => g.id) });
   });
 
   app.get("/v1/chats/:id", async (c) => {
@@ -446,6 +452,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const json = JSON.stringify(body.messages);
     if (json.length > 600_000) throw new AppError("PAYLOAD_TOO_LARGE", "This chat is too long to save. Start a new chat.");
     const userId = p(c).userId;
+    const [gone] = await deps.db.query("select 1 from public.chat_tombstones where user_id = $1 and id = $2", [userId, id]);
+    if (gone) throw new AppError("CONFLICT", "This chat was deleted.", { deleted: true });
     const [cnt] = await deps.db.query<{ n: number; mine: boolean }>(
       "select count(*)::int as n, bool_or(id = $2) as mine from public.chats where user_id = $1",
       [userId, id],
@@ -466,6 +474,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   app.delete("/v1/chats/:id", async (c) => {
     const id = parse(Uuid, c.req.param("id"));
     await asUser(c, (q) => q.query("delete from public.chats where id = $1 and user_id = $2", [id, p(c).userId]));
+    await deps.db.query("insert into public.chat_tombstones (user_id, id) values ($1, $2) on conflict do nothing", [p(c).userId, id]);
     return c.body(null, 204);
   });
 

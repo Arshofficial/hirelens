@@ -1,5 +1,5 @@
 import type { ChatSummaryDto } from "@hirelens/shared";
-import { api, type Auth } from "./api";
+import { ApiError, api, type Auth } from "./api";
 /**
  * Conversation history: saved to the account on the server (so it follows the user across
  * devices), with this browser's localStorage as a per-identity cache for instant loads.
@@ -52,13 +52,19 @@ export function titleFrom(text: string) {
 
 // ---------- account sync: the server is the source of truth, localStorage a fast cache ----------
 
-export async function fetchChatList(auth: Auth): Promise<ChatSummaryDto[]> {
-  return (await api<{ chats: ChatSummaryDto[] }>(auth, "/v1/chats")).chats;
+export async function fetchChatList(auth: Auth): Promise<{ chats: ChatSummaryDto[]; deleted: string[] }> {
+  const r = await api<{ chats: ChatSummaryDto[]; deleted?: string[] }>(auth, "/v1/chats");
+  return { chats: r.chats, deleted: r.deleted ?? [] };
 }
 
 export async function fetchChat<M>(auth: Auth, id: string): Promise<StoredChat<M>> {
   const { chat } = await api<{ chat: { id: string; title: string; messages: M[]; updatedAt: string } }>(auth, `/v1/chats/${id}`);
   return { id: chat.id, title: chat.title, messages: chat.messages, updatedAt: Date.parse(chat.updatedAt) };
+}
+
+/** True when the server says this chat was deleted (on any device): drop it, never re-upload it. */
+export function isDeletedChat(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && Boolean((e.details as { deleted?: boolean } | undefined)?.deleted);
 }
 
 export async function pushChat<M>(auth: Auth, chat: StoredChat<M>): Promise<void> {
@@ -71,17 +77,30 @@ export async function removeChat(auth: Auth, id: string): Promise<void> {
 }
 
 /**
- * Merge the account's chats with this browser's cache. Chats that only exist locally (from before
- * history was saved to the account) are uploaded once. Returns the merged summaries, newest first.
+ * Bring this device in line with the account: drop chats deleted anywhere, upload chats only this
+ * device has (unless the server says they were deleted), and return the list newest first.
  */
-export async function syncChats<M>(auth: Auth, identity: string): Promise<{ id: string; title: string }[]> {
-  const remote = await fetchChatList(auth);
+export async function syncChats<M>(auth: Auth, identity: string): Promise<{ chats: { id: string; title: string }[]; deleted: string[] }> {
+  const { chats: remote, deleted } = await fetchChatList(auth);
+  const gone = new Set(deleted);
   const remoteIds = new Set(remote.map((c) => c.id));
+  // Cached copies of chats deleted elsewhere: remove them here too.
+  write(identity, listChats<M>(identity).filter((c) => !gone.has(c.id)));
   const localOnly = listChats<M>(identity).filter((c) => !remoteIds.has(c.id));
-  await Promise.all(localOnly.map((c) => pushChat(auth, c).catch(() => undefined)));
+  const kept: StoredChat<M>[] = [];
+  await Promise.all(
+    localOnly.map((c) =>
+      pushChat(auth, c)
+        .then(() => kept.push(c))
+        .catch((e) => {
+          if (isDeletedChat(e)) deleteChat(identity, c.id);
+          else kept.push(c); // offline or a passing error: keep it and try again next time
+        }),
+    ),
+  );
   const merged = [
     ...remote.map((c) => ({ id: c.id, title: c.title, at: Date.parse(c.updatedAt) })),
-    ...localOnly.map((c) => ({ id: c.id, title: c.title, at: c.updatedAt })),
+    ...kept.map((c) => ({ id: c.id, title: c.title, at: c.updatedAt })),
   ];
-  return merged.sort((a, b) => b.at - a.at).map(({ id, title }) => ({ id, title }));
+  return { chats: merged.sort((a, b) => b.at - a.at).map(({ id, title }) => ({ id, title })), deleted };
 }

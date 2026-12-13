@@ -12,9 +12,10 @@ import { MatchesView } from "@/components/chat/matches-view";
 import { ApplyWithAi } from "@/components/chat/apply-ai";
 import { PostingDetail } from "@/components/chat/posting-detail";
 import { SuggestionChips } from "@/components/chat/suggestion-chips";
+import { AssistantActions, UserMessage } from "@/components/chat/message-actions";
 import { Modal, ModalPane } from "@/components/modal";
 import { Sidebar } from "@/components/shell/sidebar";
-import { deleteChat, fetchChat, listChats, pushChat, removeChat as removeRemoteChat, saveChat, syncChats, titleFrom } from "@/lib/chats";
+import { deleteChat, fetchChat, isDeletedChat, listChats, pushChat, removeChat as removeRemoteChat, saveChat, syncChats, titleFrom } from "@/lib/chats";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { DocumentsView } from "@/components/views/documents-view";
@@ -39,6 +40,8 @@ type Msg = {
   postings?: { title: string; postings: PostingDto[]; total: number; query?: string; kind?: "resume"; resumeId?: string; home?: HomeDto | null; abroad?: boolean };
   needResume?: boolean;
   error?: ApiError;
+  /** When the message was sent (ms); older saved chats don't have it. */
+  at?: number;
 };
 
 type ModalState =
@@ -167,13 +170,32 @@ export default function Home() {
   // True once the user has sent something in the open chat, so merely opening a chat doesn't re-save it.
   const dirty = useRef(false);
 
-  // History lives on the account: merge it in (and upload chats that only this browser had).
-  useEffect(() => {
+  // History lives on the account. Re-sync whenever the app comes back into view (and every minute while
+  // it's open), so a chat deleted on another device disappears here too.
+  const newChatRef = useRef<() => void>(() => undefined);
+  const chatIdRef = useRef(chatId);
+  chatIdRef.current = chatId;
+  const resync = useCallback(() => {
     if (!ready || !signedIn) return;
     syncChats<Msg>(auth, chatKey)
-      .then(setChats)
+      .then(({ chats: list, deleted }) => {
+        setChats(list);
+        if (deleted.includes(chatIdRef.current)) newChatRef.current();
+      })
       .catch(() => undefined);
   }, [ready, signedIn, auth, chatKey]);
+  useEffect(() => {
+    resync();
+    const onVisible = () => document.visibilityState === "visible" && resync();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", resync);
+    const t = setInterval(() => document.visibilityState === "visible" && resync(), 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", resync);
+      clearInterval(t);
+    };
+  }, [resync]);
 
   // Sidebar: remember the user's choice; default open on wide screens. Shift+Cmd/Ctrl+S toggles.
   useEffect(() => {
@@ -211,6 +233,7 @@ export default function Home() {
     threadId.current = undefined;
     setChatId(uuid());
   }, []);
+  newChatRef.current = newChat;
 
   // Each identity (guest, demo, account) has its own history; switching identity starts fresh.
   // A refresh reopens the chat that was open in this tab.
@@ -249,7 +272,13 @@ export default function Home() {
     const chat = { id: chatId, title: titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) };
     saveChat(chatKey, chat);
     setChats((all) => [{ id: chat.id, title: chat.title }, ...all.filter((c) => c.id !== chat.id)]);
-    if (signedIn) pushChat(auth, chat).catch(() => undefined);
+    if (signedIn)
+      pushChat(auth, chat).catch((e) => {
+        // Deleted on another device meanwhile: don't bring it back.
+        if (!isDeletedChat(e)) return;
+        deleteChat(chatKey, chat.id);
+        setChats((all) => all.filter((c) => c.id !== chat.id));
+      });
   }, [messages, busy, ready, chatKey, chatId, signedIn, auth]);
 
   const openChat = async (id: string) => {
@@ -272,8 +301,12 @@ export default function Home() {
   const removeChat = (id: string) => {
     deleteChat(chatKey, id);
     setChats((all) => all.filter((c) => c.id !== id));
-    removeRemoteChat(auth, id).catch(() => undefined);
-    if (id === chatId) newChat();
+    if (id === chatId) {
+      dirty.current = false; // don't re-save the chat being deleted
+      newChat();
+    }
+    // Retry once if the network blips, so the deletion reaches the account (and other devices).
+    removeRemoteChat(auth, id).catch(() => setTimeout(() => removeRemoteChat(auth, id).catch(() => undefined), 3000));
   };
 
   // Accounts only: send anyone without a session to sign-up.
@@ -311,6 +344,14 @@ export default function Home() {
     }
   }
 
+  /** Edit a sent message: everything after it is replaced by the new answer. */
+  function editFrom(index: number, text: string) {
+    if (busy) return;
+    const before = messages.slice(0, index);
+    setMessages(before);
+    void send(text, before);
+  }
+
   /** Re-send the last message after a failed reply. */
   function retryLast() {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -329,7 +370,8 @@ export default function Home() {
       .filter((m) => m.text.trim() && !m.error)
       .slice(-6)
       .map((m) => ({ role: m.role, text: m.text.slice(0, 2000) }));
-    setMessages((m) => [...m, { role: "user", text }, { role: "assistant", text: "" }]);
+    const at = Date.now();
+    setMessages((m) => [...m, { role: "user", text, at }, { role: "assistant", text: "", at }]);
     const patch = (fn: (m: Msg) => Msg) => setMessages((all) => [...all.slice(0, -1), fn(all[all.length - 1]!)]);
     try {
       await apiStream(auth, "/v1/chat", { message: text, threadId: threadId.current, resumeId: resume?.status === "ready" ? resume.id : undefined, history }, (event, data) => {
@@ -466,10 +508,14 @@ export default function Home() {
               {messages.map((m, i) => (
                 <div key={i} className="hl-rise">
                   {m.role === "user" ? (
-                    <div className="ml-auto w-fit max-w-[85%] rounded-2xl bg-white/10 px-4 py-2.5">
-                      <span className="sr-only">You said: </span>
-                      {m.text}
-                    </div>
+                    <UserMessage
+                      text={m.text}
+                      at={m.at}
+                      disabled={busy}
+                      failed={Boolean(messages[i + 1]?.error)}
+                      onEdit={(t) => editFrom(i, t)}
+                      onRetry={i === messages.length - 2 ? retryLast : undefined}
+                    />
                   ) : (
                     <AssistantMessage
                       m={m}
@@ -480,6 +526,7 @@ export default function Home() {
                       onViewResults={(q) => pushModal({ type: "pool", query: q })}
                       onAttach={() => fileRef.current?.click()}
                       onRetry={i === messages.length - 1 ? retryLast : undefined}
+                      isLast={i === messages.length - 1}
                     />
                   )}
                 </div>
@@ -632,9 +679,11 @@ function AssistantMessage({
   onViewResults,
   currentResumeId,
   onRetry,
+  isLast,
 }: {
   m: Msg;
   onRetry?: () => void;
+  isLast?: boolean;
   streaming: boolean;
   onOpen: (id: string) => void;
   onAttach: () => void;
@@ -648,8 +697,9 @@ function AssistantMessage({
   const viewAllId = currentResumeId;
   const byLabel = new Map((m.sources ?? []).map((s) => [s.label, s]));
   const parts = m.text.split(/(\[S\d+\])/g);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="space-y-3">
+    <div className="group space-y-3" data-open={open} onClick={() => setOpen((o) => !o)}>
       <span className="sr-only">HireLens answered: </span>
       {m.postings && m.postings.postings.length > 0 && (
         <section aria-label={m.postings.title} className="space-y-2">
@@ -695,6 +745,7 @@ function AssistantMessage({
         </Button>
       )}
       {m.error && <ErrorState error={m.error} onRetry={onRetry} />}
+      {!streaming && (m.text || m.postings) && <AssistantActions text={m.text} at={m.at} alwaysVisible={isLast} />}
     </div>
   );
 }

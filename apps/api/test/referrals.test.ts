@@ -127,3 +127,28 @@ describe("global AI capacity", () => {
     await t.db.close();
   });
 });
+
+describe("chat deletion across devices", () => {
+  it("a deleted chat can't be re-uploaded by another device, and the list tells devices what was deleted", async () => {
+    const t = await setup();
+    const id = "77777777-7777-4777-8777-777777777777";
+    const put = (user = USER_A) =>
+      t.app.request(`/v1/chats/${id}`, {
+        method: "PUT",
+        headers: { ...auth(user), "content-type": "application/json" },
+        body: JSON.stringify({ title: "Test chat to delete", messages: [{ role: "user", text: "Test" }] }),
+      });
+    expect((await put()).status).toBe(200);
+    expect((await t.app.request(`/v1/chats/${id}`, { method: "DELETE", headers: auth(USER_A) })).status).toBe(204);
+    // The phone still had a copy and tries to save it again.
+    const again = await put();
+    expect(again.status).toBe(409);
+    expect((await again.json()).error.details).toMatchObject({ deleted: true });
+    const list = await (await t.app.request("/v1/chats", { headers: auth(USER_A) })).json();
+    expect(list.chats).toEqual([]);
+    expect(list.deleted).toEqual([id]);
+    // Another user is unaffected by A's deletion.
+    expect((await put(USER_B)).status).toBe(200);
+    await t.db.close();
+  });
+});
