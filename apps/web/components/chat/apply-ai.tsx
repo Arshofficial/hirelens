@@ -335,6 +335,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
 
   const spin = <Loader2 className="size-4 animate-spin text-zinc-400" aria-label="Checking" />;
   const link = "text-xs text-zinc-400 transition-colors hover:text-zinc-100";
+  const dl = "text-xs text-zinc-300 underline underline-offset-2 transition-colors hover:text-white";
 
   /** The same card, same steps, for ChatGPT and Claude; only the recommendation differs. */
   const aiChoice = (id: AiId, featured: boolean) => {
@@ -421,11 +422,11 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       links={
         useOriginal ? (
           <>
-            <button className={link} onClick={openOriginal}>Your resume</button>
-            <button className={link} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Tailored PDF</button>
+            <button className={dl} onClick={openOriginal}>Download your resume</button>
+            <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download tailored PDF</button>
           </>
         ) : (
-          <button className={link} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Resume PDF</button>
+          <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download resume PDF</button>
         )
       }
     />
