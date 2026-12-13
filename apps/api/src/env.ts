@@ -106,6 +106,15 @@ const EnvSchema = z.object({
   // Shared secret for POST /internal/pool/tick (called by Supabase pg_cron + pg_net every 2 min).
   CRON_SECRET: z.string().min(16).optional(),
   /** New Apply-with-AI jobs a user can start per rolling 24 hours (server-enforced). */
+  // Vic, the WhatsApp assistant (WhatsApp Cloud API). Off until the token and number are set.
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_GRAPH_VERSION: z.string().default("v27.0"),
+  VIC_SIGNUP_CAP: z.coerce.number().int().min(0).default(100),
+  VIC_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(300_000),
+  VIC_MAX_MESSAGES_PER_DAY: z.coerce.number().int().min(1).default(30),
   APPLY_AI_DAILY_LIMIT: z.coerce.number().int().min(1).default(20),
   /** Public base URL of this API, for links handed to the user's own AI (Apply with AI). Derived from the request when unset. */
   PUBLIC_API_URL: z.url().optional(),

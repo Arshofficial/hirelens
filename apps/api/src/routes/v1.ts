@@ -212,6 +212,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         "delete from public.llm_calls where user_id = $1",
         "delete from public.referrals where referred_user_id = $1 or referrer_user_id = $1",
         "delete from public.referral_codes where user_id = $1",
+        "delete from public.connector_keys where user_id = $1",
+        "delete from public.signup_sources where user_id = $1",
         "delete from public.token_usage_daily where subject = $1::text",
         "delete from public.rate_limits where subject = $1::text",
       ])
@@ -902,6 +904,24 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     if (old) throw new AppError("CONFLICT", "Referral codes can only be added when you sign up.");
     await deps.db.query("insert into public.referrals (referred_user_id, referrer_user_id, code) values ($1, $2, $3) on conflict do nothing", [userId, owner.user_id, code]);
     return c.json({ referredBy: code }, 201);
+  });
+
+  /** Where this account came from (e.g. Vic's WhatsApp link). Set once, only for new accounts. */
+  app.post("/v1/me/source", async (c) => {
+    writable(c);
+    const body = (await jsonBody(c.req).catch(() => ({}))) as { source?: string };
+    const source = String(body?.source ?? "").toLowerCase();
+    if (!/^[a-z0-9-]{2,24}$/.test(source)) throw new AppError("BAD_REQUEST", "Unknown source");
+    const userId = p(c).userId;
+    const [old] = await deps.db.query<{ id: string }>(
+      `select id::text from public.documents where user_id = $1 and created_at < now() - interval '7 days'
+       union all select id::text from public.chats where user_id = $1 and created_at < now() - interval '7 days' limit 1`,
+      [userId],
+    );
+    if (old) return c.json({ source: null });
+    await deps.db.query("insert into public.signup_sources (user_id, source) values ($1, $2) on conflict (user_id) do nothing", [userId, source]);
+    const [r] = await deps.db.query<{ source: string }>("select source from public.signup_sources where user_id = $1", [userId]);
+    return c.json({ source: r?.source ?? null });
   });
 
   // Public: lets the sign-up form say whether a code is real before the account exists. Says nothing else.

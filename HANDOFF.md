@@ -252,3 +252,10 @@ display API that needs each end user's IP, not meant for storing postings).
 - Composer draft kept per account in localStorage; sending while offline keeps the message in the box.
 - Apply with AI: kit preparation resumes by itself after the connection returns.
 - `public/sw.js`: the app opens offline (pages network-first, built assets cache-first). API calls are not cached.
+
+## Vic, WhatsApp assistant (13 Dec 2026)
+- Webhook: `GET/POST /webhooks/whatsapp` (Meta verify token + `X-Hub-Signature-256` check). Off until WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN are set.
+- Replies only to inbound messages (service messages in the 24-hour window). Discloses it's an AI first; STOP/START; 30 replies per person per day; own daily AI budget (`system:vic`).
+- Sign-up link `…/login/?mode=signup&src=vic`; the web app records `signup_sources.source = 'vic'`. At VIC_SIGNUP_CAP (100) Vic stops sharing the link.
+- Admin stats: `GET /v1/admin/vic` (counts only).
+- Migration `0012_vic.sql`. Contacts deleted after 90 days without messages.

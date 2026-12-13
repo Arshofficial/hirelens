@@ -27,7 +27,7 @@ import { TrackerView } from "@/components/views/tracker-view";
 import { ReferralsView } from "@/components/views/referrals-view";
 import { AccountView } from "@/components/views/account-view";
 import { DocsView } from "@/components/views/docs-view";
-import { useClaimPendingReferral } from "@/lib/referral";
+import { useClaimPendingReferral, useClaimSignupSource } from "@/lib/referral";
 import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
 import { getHomeChoice, setHomeChoice } from "@/lib/home";
 import { ContextBar } from "@/components/chat/context-bar";
@@ -61,6 +61,7 @@ const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
   useClaimPendingReferral(auth, ready);
+  useClaimSignupSource(auth, ready);
   const router = useRouter();
   const signedIn = Boolean(auth.token);
   const [messages, setMessages] = useState<Msg[]>([]);

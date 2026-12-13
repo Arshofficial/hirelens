@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { normalizeReferralCode } from "@hirelens/shared";
-import { checkReferral, setPendingReferral } from "@/lib/referral";
+import { checkReferral, rememberSignupSource, setPendingReferral } from "@/lib/referral";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -42,6 +42,8 @@ function LoginForm() {
   const [notice, setNotice] = useState<string | null>(params.get("deleted") ? "Your account and all its data were deleted." : null);
   // Referral code: from a shared link (?ref=) or typed. Checked live so a typo doesn't lose the referrer their credit.
   const [ref, setRef] = useState(params.get("ref") ?? "");
+  // Came from a tracked link (e.g. Vic's WhatsApp link): remember it for the new account.
+  useEffect(() => rememberSignupSource(params.get("src")), [params]);
   const [refState, setRefState] = useState<"idle" | "checking" | "valid" | "invalid">("idle");
   const sb = supabase();
   const devAuth = process.env.NEXT_PUBLIC_DEV_AUTH === "true";

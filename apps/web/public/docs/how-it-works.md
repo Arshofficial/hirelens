@@ -74,6 +74,13 @@ Rules any connected AI is given: use only true information; you handle sign-ins,
 - Works with any MCP client that supports remote HTTP servers without OAuth: Claude custom connectors; ChatGPT on the web (chatgpt.com/plugins → Add custom MCP server, Authentication: No authentication).
 - Read tools are marked read-only; `mark_applied` and `remove_from_queue` are marked as changes, so ChatGPT asks you before running them.
 
+## 8b. Vic (WhatsApp)
+
+- Vic is HireLens Labs' AI assistant on WhatsApp. It replies only to people who message it first, says it's an AI in its first reply, answers questions about HireLens, and can share a sign-up link.
+- Send STOP and Vic goes silent until you send START. Vic answers at most 30 messages per person per day.
+- Accounts created from Vic's link are counted (no numbers attached) so we can stop at our early-access limit.
+- Built on the WhatsApp Cloud API; every incoming request is checked against Meta's signature.
+
 ## 9. Offline behaviour
 
 - The app shell opens without a connection.

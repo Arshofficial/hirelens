@@ -12,6 +12,7 @@ HireLens is run by HireLens Labs, India. This page says what we collect, why, wh
 - **Applications:** jobs you track, their status, application kits HireLens writes for you, and which AI you applied with.
 - **Referrals:** the code you signed up with and who signed up with yours.
 - **Usage counters:** how many AI tokens your account used each day, to enforce fair-use limits. No advertising trackers.
+- **If you message Vic on WhatsApp:** your WhatsApp number, your last few messages with Vic (up to 10), and whether you sent STOP. Vic only replies to people who message it first. Deleted after 90 days without messages.
 - **On your device:** your session, cached chats, a message you were typing, and changes waiting to sync while offline. These stay in your browser's storage until you sign out or clear it.
 
 ## Why we use it
@@ -29,6 +30,7 @@ We do not sell your data and do not use it for advertising.
 | Render | Runs our servers | Requests passing through |
 | Google Gemini API | AI replies, match reports, application kits | The text needed for each request: your message, relevant resume text, the job description |
 | Job boards (Greenhouse, Lever, Ashby, Himalayas, Remote OK, Adzuna, Jooble and others) | Source of public job postings | Nothing about you; we fetch postings from them |
+| Meta (WhatsApp), only if you message Vic | Delivers messages between you and Vic | Your number and the messages |
 | Claude or ChatGPT (only if you connect them) | Helps you apply | Only what your connector link exposes: your application queue and kits |
 
 **Important while HireLens is free:** we use Google's free Gemini tier. On that tier Google may use the text sent to it to improve its products. Avoid uploading anything you would not share that way. We will move to the paid tier (where Google does not use it) before charging anyone.

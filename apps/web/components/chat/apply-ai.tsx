@@ -274,7 +274,6 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     <Choice
       key="claude"
       title="Apply with Claude"
-      badge={device === "computer" ? "Recommended" : undefined}
       body={
         device === "computer"
           ? "Claude fills in the employer's form for you and marks it applied here. Form filling needs a paid Claude plan; on the free plan Claude guides you step by step."
@@ -316,7 +315,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     <Choice
       key="chatgpt"
       title="Apply with ChatGPT"
-      badge={gptLinked ? "Connected" : undefined}
+      badge={device === "computer" ? "Recommended" : gptLinked ? "Connected" : undefined}
       body={
         gptLinked
           ? "ChatGPT reads this job from HireLens, helps you apply, and marks it applied here."
@@ -386,7 +385,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
 
   return (
     <Section title="How do you want to apply?">
-      <div className="space-y-2">{device === "computer" ? [claude, chatgpt, self] : [self, chatgpt, claude]}</div>
+      <div className="space-y-2">{device === "computer" ? [chatgpt, claude, self] : [self, chatgpt, claude]}</div>
       {asked && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background/40 p-3">
           <span className="text-sm">Did you apply?</span>

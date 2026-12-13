@@ -44,8 +44,8 @@ export function AccountView() {
         <p className="text-muted-foreground">Signed in as {email ?? "—"}</p>
       </div>
 
-      <ConnectorPanel client="claude" />
       <ConnectorPanel client="chatgpt" />
+      <ConnectorPanel client="claude" />
 
       <section aria-label="Delete account" className="space-y-3 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
         <h4 className="font-medium text-red-200">Delete account</h4>

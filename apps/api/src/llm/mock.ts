@@ -162,7 +162,9 @@ export class MockProvider implements LlmProvider, EmbeddingProvider {
   async generateJson(req: JsonRequest) {
     const h = req.hint as MatchHint | TailorHint | ConverseHint | KitHint | undefined;
     const out =
-      h?.task === "kit"
+      (h as { task?: string } | undefined)?.task === "vic"
+        ? { reply: "Test Vic reply: HireLens finds live jobs, ranks them against your resume and helps you apply.", shareLink: true }
+        : h?.task === "kit"
         ? mockKit(h)
         : h?.task === "match"
         ? mockMatch(h)
