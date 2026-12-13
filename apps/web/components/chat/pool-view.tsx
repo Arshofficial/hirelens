@@ -11,6 +11,8 @@ import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 import { JobCard, ago } from "./job-card";
 
+const SHOW_SOURCES = false;
+
 export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) => void; initialQuery?: string }) {
   const stats = useApi<{ stats: PoolStatsDto }>("/v1/postings/stats");
   const [q, setQ] = useState(initialQuery);
@@ -71,7 +73,8 @@ export function PoolView({ onOpen, initialQuery = "" }: { onOpen: (id: string) =
           <input type="checkbox" checked={remote} onChange={(e) => setRemote(e.target.checked)} /> Remote only
         </label>
       </form>
-      {s && s.sources.length > 0 && (
+      {/* Hidden for now (kept for later): feed sources and refresh status. Set SHOW_SOURCES to true to bring it back. */}
+      {SHOW_SOURCES && s && s.sources.length > 0 && (
         <details className="rounded-xl border p-3 text-sm">
           <summary className="cursor-pointer text-muted-foreground">Sources and refresh status</summary>
           <ul className="mt-2 space-y-1">
