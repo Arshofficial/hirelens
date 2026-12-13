@@ -86,6 +86,7 @@ for (const size of SIZES) {
       ["Documents", "Your documents"],
       ["Tracker", "Application tracker"],
       ["Metrics", "LLM ops metrics"],
+      ["Invite & earn", "Invite & earn"],
     ] as const) {
       await openNav(label);
       const d = page.getByRole("dialog", { name: dialog });

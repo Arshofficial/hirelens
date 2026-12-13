@@ -214,3 +214,9 @@ display API that needs each end user's IP, not meant for storing postings).
 - Optional: paste the tailored resume back; HireLens re-scores it with its own matcher (`/v1/applications/:id/tailored`).
 - The prompt has strict session rules (one application per chat, no restating the setup, no other codes). A pasted prompt can't be enforced 100%: the server-side limits are the real guard — codes tied to one job and account, resume links expire in 7 days (`/share/resume/:token`), `APPLY_AI_DAILY_LIMIT` new jobs per 24 h (default 20).
 - Migration `0007_apply_with_ai.sql` runs in the Render build step.
+
+## Referrals
+- Every user has a code (`HLR-XXXXXX`, table `referral_codes`). Sign-up has an optional "Referral code" box, checked live via public `GET /public/referral/:code` (valid or not, nothing else).
+- The code is kept in the browser and in Supabase user metadata until the first sign-in, then `POST /v1/referrals/claim` links it (table `referrals`): one referrer per account, no self-referral, not after the first week.
+- "Invite & earn" (sidebar) shows the code, a share link that pre-fills sign-up, and the sign-up count. Rewards start with paid plans (docs/GROWTH_PLAN.md).
+- Migration `0008_referrals.sql`.

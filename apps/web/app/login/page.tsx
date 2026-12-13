@@ -7,6 +7,8 @@ import { PasswordInput, passwordProblem } from "@/components/password-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { normalizeReferralCode } from "@hirelens/shared";
+import { checkReferral, setPendingReferral } from "@/lib/referral";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -31,13 +33,16 @@ function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const { auth, ready, devSignIn } = useSession();
-  const [mode, setMode] = useState<Mode>((params.get("mode") as Mode) ?? "signin");
+  const [mode, setMode] = useState<Mode>((params.get("mode") as Mode) ?? (params.get("ref") ? "signup" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Referral code: from a shared link (?ref=) or typed. Checked live so a typo doesn't lose the referrer their credit.
+  const [ref, setRef] = useState(params.get("ref") ?? "");
+  const [refState, setRefState] = useState<"idle" | "checking" | "valid" | "invalid">("idle");
   const sb = supabase();
   const devAuth = process.env.NEXT_PUBLIC_DEV_AUTH === "true";
   const origin = typeof window === "undefined" ? "" : window.location.origin;
@@ -45,6 +50,19 @@ function LoginForm() {
   useEffect(() => {
     if (ready && auth.token) router.replace("/");
   }, [ready, auth.token, router]);
+
+  useEffect(() => {
+    if (!ref.trim()) return setRefState("idle");
+    if (!normalizeReferralCode(ref)) return setRefState("invalid");
+    setRefState("checking");
+    const t = setTimeout(() => {
+      checkReferral(ref)
+        .then((r) => setRefState(r.valid ? "valid" : "invalid"))
+        .catch(() => setRefState("idle"));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [ref]);
+  const showRef = mode === "signup" || (devAuth && !sb);
 
   function switchMode(m: Mode) {
     setMode(m);
@@ -56,6 +74,12 @@ function LoginForm() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    if (showRef && ref.trim()) {
+      if (refState === "invalid") return setError("That referral code wasn't found. Check it, or clear the box to continue without one.");
+      if (refState === "checking") return setError("Checking the referral code… try again in a second.");
+    }
+    const refCode = showRef && refState === "valid" ? normalizeReferralCode(ref) : null;
+    if (refCode) setPendingReferral(refCode);
     if (devAuth && !sb) {
       devSignIn(email);
       return;
@@ -73,7 +97,11 @@ function LoginForm() {
         if (err) throw err;
         router.replace("/");
       } else if (mode === "signup") {
-        const { data, error: err } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/callback/` } });
+        const { data, error: err } = await sb.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${origin}/auth/callback/`, ...(refCode ? { data: { referral_code: refCode } } : {}) },
+        });
         if (err) throw err;
         // Supabase returns a user with no identities when the email is already registered.
         if (data.user && data.user.identities?.length === 0) throw new Error("already registered");
@@ -163,6 +191,39 @@ function LoginForm() {
                 <div className="space-y-1.5">
                   <Label htmlFor="confirm">Confirm password</Label>
                   <PasswordInput id="confirm" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                </div>
+              )}
+              {showRef && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ref">
+                    Referral code <span className="font-normal text-zinc-500">(optional)</span>
+                  </Label>
+                  <Input
+                    id="ref"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    placeholder="HLR-XXXXXX"
+                    value={ref}
+                    onChange={(e) => {
+                      setRef(e.target.value);
+                      setError(null);
+                    }}
+                    aria-describedby="ref-help"
+                    aria-invalid={refState === "invalid"}
+                    className="font-mono uppercase placeholder:normal-case"
+                  />
+                  <p id="ref-help" className="text-xs" aria-live="polite">
+                    {refState === "valid" ? (
+                      <span className="text-emerald-300">Code found. Thanks for joining through a friend.</span>
+                    ) : refState === "invalid" ? (
+                      <span className="text-red-300">Code not found. Check it with whoever shared it.</span>
+                    ) : refState === "checking" ? (
+                      <span className="text-zinc-400">Checking…</span>
+                    ) : (
+                      <span className="text-zinc-400">Got one from a friend or your college? Add it here. It can&apos;t be added later.</span>
+                    )}
+                  </p>
                 </div>
               )}
               <div aria-live="polite" className="text-sm">

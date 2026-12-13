@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
+import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, Gift, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { Citation } from "@/components/citation";
@@ -21,6 +21,8 @@ import { DocumentsView } from "@/components/views/documents-view";
 import { MetricsView } from "@/components/views/metrics-view";
 import { ReportView } from "@/components/views/report-view";
 import { TrackerView } from "@/components/views/tracker-view";
+import { ReferralsView } from "@/components/views/referrals-view";
+import { useClaimPendingReferral } from "@/lib/referral";
 import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
 import { getHomeChoice, setHomeChoice } from "@/lib/home";
 import { ContextBar } from "@/components/chat/context-bar";
@@ -42,15 +44,16 @@ type ModalState =
   | { type: "posting"; id: string }
   | { type: "report"; id: string }
   | { type: "matches"; resumeId: string }
-  | { type: "documents" | "tracker" | "metrics" }
+  | { type: "documents" | "tracker" | "metrics" | "referrals" }
   | { type: "pool"; query?: string }
   | { type: "applyAi"; postingId: string; applicationId?: string }
   | null;
 
-const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", applyAi: "Apply with AI" };
+const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", applyAi: "Apply with AI", referrals: "Invite & earn" };
 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
+  useClaimPendingReferral(auth, ready);
   const router = useRouter();
   const signedIn = Boolean(auth.token);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -357,6 +360,7 @@ export default function Home() {
     { icon: FileText, label: "Documents", onClick: () => pushModal({ type: "documents" }) },
     { icon: KanbanSquare, label: "Tracker", onClick: () => pushModal({ type: "tracker" }) },
     { icon: Gauge, label: "Metrics", onClick: () => pushModal({ type: "metrics" }) },
+    { icon: Gift, label: "Invite & earn", onClick: () => pushModal({ type: "referrals" }) },
   ];
 
   const openPosting = (id: string) => pushModal({ type: "posting", id });
@@ -607,6 +611,7 @@ export default function Home() {
                 onOpenApplyAi={(a) => a.postingId && pushModal({ type: "applyAi", postingId: a.postingId, applicationId: a.id })}
               />}
             {m.type === "metrics" && <MetricsView />}
+            {m.type === "referrals" && <ReferralsView />}
             {m.type === "pool" && <PoolView onOpen={openPosting} initialQuery={m.query} />}
           </ModalPane>
         ))}

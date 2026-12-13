@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import {
   ChatInput,
+  ClaimReferralInput,
   ConfirmApplyAiInput,
   CreateApplicationInput,
   CreateJdInput,
@@ -20,7 +21,9 @@ import {
   UploadResumeFields,
   type ApplicationDto,
   type MatchReport,
+  type ReferralMeDto,
   type StartApplyAiDto,
+  normalizeReferralCode,
   type DocumentDto,
   type JobDto,
   type HomeDto,
@@ -36,6 +39,7 @@ import { sniffMime } from "../lib/parse.js";
 import { sha256 } from "../lib/text.js";
 import { jsonBody, parse } from "../lib/validate.js";
 import { streamChat } from "../services/chat.js";
+import { randomInt } from "node:crypto";
 import { PROVIDERS, SHARE_TTL_DAYS, buildApplyPrompt, newApplyCode, newShareToken, parseConfirmation } from "../services/apply.js";
 import { hitRateLimit, tokensUsedToday } from "../services/limits.js";
 import { getReport, tailor } from "../services/match.js";
@@ -766,6 +770,67 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   app.get("/v1/applications/:id", async (c) => {
     const { id } = parse(IdParam, c.req.param());
     return c.json({ application: toApp(await loadApp(c, id)) });
+  });
+
+  // ---------- referrals ----------
+  // Each user has one code to share. A new user can enter one code at sign-up; it can't be changed later.
+  const REFERRAL_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  async function referralCode(userId: string): Promise<string> {
+    const [have] = await deps.db.query<{ code: string }>("select code from public.referral_codes where user_id = $1", [userId]);
+    if (have) return have.code;
+    for (let i = 0; i < 5; i++) {
+      const code = `HLR-${Array.from({ length: 6 }, () => REFERRAL_ALPHABET[randomInt(REFERRAL_ALPHABET.length)]).join("")}`;
+      const [row] = await deps.db.query<{ code: string }>(
+        "insert into public.referral_codes (user_id, code) values ($1, $2) on conflict do nothing returning code",
+        [userId, code],
+      );
+      if (row) return row.code;
+      const [raced] = await deps.db.query<{ code: string }>("select code from public.referral_codes where user_id = $1", [userId]);
+      if (raced) return raced.code;
+    }
+    throw new AppError("INTERNAL", "Couldn't create a referral code. Try again.");
+  }
+
+  app.get("/v1/referrals/me", async (c) => {
+    const userId = p(c).userId;
+    const code = await referralCode(userId);
+    const [{ n } = { n: 0 }] = await deps.db.query<{ n: number }>("select count(*)::int as n from public.referrals where referrer_user_id = $1", [userId]);
+    const [by] = await deps.db.query<{ code: string }>("select code from public.referrals where referred_user_id = $1", [userId]);
+    const out: ReferralMeDto = { code, referred: Number(n), paidConversions: 0, referredBy: by?.code ?? null, rules: { sharePct: 10, minPayoutUsd: 20, paidPlansLive: false } };
+    return c.json(out);
+  });
+
+  app.post("/v1/referrals/claim", async (c) => {
+    writable(c);
+    const userId = p(c).userId;
+    const raw = parse(ClaimReferralInput, await jsonBody(c.req)).code;
+    const code = normalizeReferralCode(raw);
+    if (!code) throw new AppError("BAD_REQUEST", "That doesn't look like a referral code. Codes look like HLR-7K2QM9.");
+    const [owner] = await deps.db.query<{ user_id: string }>("select user_id from public.referral_codes where code = $1", [code]);
+    if (!owner) throw new AppError("NOT_FOUND", `Referral code ${code} wasn't found.`);
+    if (owner.user_id === userId) throw new AppError("BAD_REQUEST", "You can't use your own referral code.");
+    const [existing] = await deps.db.query<{ code: string }>("select code from public.referrals where referred_user_id = $1", [userId]);
+    if (existing) {
+      if (existing.code === code) return c.json({ referredBy: code });
+      throw new AppError("CONFLICT", "Your account already has a referrer.");
+    }
+    // Only at sign-up: an account that's been in use for more than a week can't add a referrer.
+    const [old] = await deps.db.query<{ id: string }>(
+      `select id::text from public.documents where user_id = $1 and created_at < now() - interval '7 days'
+       union all select id::text from public.chats where user_id = $1 and created_at < now() - interval '7 days' limit 1`,
+      [userId],
+    );
+    if (old) throw new AppError("CONFLICT", "Referral codes can only be added when you sign up.");
+    await deps.db.query("insert into public.referrals (referred_user_id, referrer_user_id, code) values ($1, $2, $3) on conflict do nothing", [userId, owner.user_id, code]);
+    return c.json({ referredBy: code }, 201);
+  });
+
+  // Public: lets the sign-up form say whether a code is real before the account exists. Says nothing else.
+  app.get("/public/referral/:code", async (c) => {
+    const code = normalizeReferralCode(c.req.param("code"));
+    if (!code) return c.json({ valid: false });
+    const [row] = await deps.db.query("select 1 from public.referral_codes where code = $1", [code]);
+    return c.json({ valid: Boolean(row), code });
   });
 
   // ---------- Apply with AI ----------

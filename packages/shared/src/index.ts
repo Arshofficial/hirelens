@@ -105,6 +105,13 @@ export const StartApplyAiInput = z.object({ postingId: Uuid, resumeId: Uuid, pro
 export const ConfirmApplyAiInput = z.object({ applicationId: Uuid.optional(), text: z.string().trim().min(1).max(20_000) });
 export const TailoredResumeInput = z.object({ text: z.string().trim().min(200, "Paste the whole tailored resume (at least a few lines).").max(30_000) });
 
+/** Referral codes look like HLR-7K2QM9. Accepts any case, spaces, and the code with or without "HLR-". */
+export function normalizeReferralCode(raw: string): string | null {
+  const t = raw.trim().toUpperCase().replace(/\s+/g, "").replace(/^HLR-?/, "");
+  return /^[2-9A-HJKMNP-Z]{6}$/.test(t) ? `HLR-${t}` : null;
+}
+export const ClaimReferralInput = z.object({ code: z.string().trim().min(1).max(40) });
+
 export const MetricsQuery = z.object({
   days: z.coerce.number().int().min(1).max(90).default(14),
   scope: z.enum(["me", "global"]).default("me"),
@@ -290,6 +297,17 @@ export type ApplicationDto = {
   /** True while that tailored resume is being re-scored. */
   rescoring: boolean;
   appliedAt: string | null;
+};
+
+export type ReferralMeDto = {
+  code: string;
+  /** People who signed up with this code. */
+  referred: number;
+  /** Referred people who became paying users (counts once paid plans launch). */
+  paidConversions: number;
+  /** The code this user signed up with, if any. */
+  referredBy: string | null;
+  rules: { sharePct: number; minPayoutUsd: number; paidPlansLive: boolean };
 };
 
 export type StartApplyAiDto = { application: ApplicationDto; code: string; prompt: string; openUrl: string; appUrl: string };

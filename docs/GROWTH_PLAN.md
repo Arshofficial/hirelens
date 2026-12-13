@@ -15,7 +15,8 @@ Logged 13 Dec 2026. Status: planning; referral and pricing rules decided (sectio
 - Paid in cash.
 - Cash-out: once a referrer's balance reaches the minimum, $20 (was $100).
 - Payout provider: choose one when the first referrer nears the minimum.
-- Guards still needed: no self-referral, one referrer per user (fixed at sign-up), rewards held until the payment can no longer be refunded.
+- Built (13 Dec 2026): referral codes (HLR-XXXXXX) for every user; "Referral code (optional)" box on sign-up, checked live; share links that pre-fill it (`/login/?mode=signup&ref=CODE`); "Invite & earn" page with the code, link and sign-up count. Enforced: no self-referral, one referrer per account, can't be added after the first week.
+- Still to build with payments: rewards ledger (10% per paid order), hold until the refund window closes, cash-out at $20.
 
 What 10% means in money (before payment-provider fees):
 | Plan | Price | Referrer's 10% | Paid orders to reach $20 |
