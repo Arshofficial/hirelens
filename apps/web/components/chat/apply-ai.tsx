@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { detectDevice, type DeviceKind } from "@/lib/device";
 import { whenOnline } from "@/lib/network";
+import { chatGptPlusPrice } from "@/lib/plus-price";
 import { useSession } from "@/lib/session";
 import { cn, copyText } from "@/lib/utils";
 
@@ -315,13 +316,18 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     <Choice
       key="chatgpt"
       title="Apply with ChatGPT"
-      badge={device === "computer" ? "Recommended" : gptLinked ? "Connected" : undefined}
+      badge={device === "computer" ? "Now recommended" : gptLinked ? "Connected" : undefined}
       body={
         gptLinked
           ? "ChatGPT reads this job from HireLens, helps you apply, and marks it applied here."
           : "Copies the job, link and your tailored resume, then opens ChatGPT: paste and ask for help. Plus or Pro? Connect ChatGPT to skip the copying."
       }
     >
+      {!gptLinked && (
+        <p className="text-xs text-muted-foreground">
+          Applying to a lot of jobs? ChatGPT Plus ({chatGptPlusPrice()}) lets ChatGPT read your applications from HireLens and help fill in the forms. Worth it while you&apos;re job hunting; cancel anytime.
+        </p>
+      )}
       {!connector ? (
         <Loader2 className="size-4 animate-spin" aria-label="Checking" />
       ) : gptLinked && !setupGpt ? (

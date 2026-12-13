@@ -106,6 +106,9 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
 
   // Without the connector: copy & paste stays the default, with an offer to connect.
   await expect(flow.getByRole("button", { name: /Copy & open ChatGPT/ })).toBeVisible();
+  // Recommendation changed to ChatGPT, with the Plus price in the viewer's currency (tests run in India time).
+  await expect(flow.getByText("Now recommended")).toBeVisible();
+  await expect(flow.getByText(/ChatGPT Plus \(₹1,999 a month\)/)).toBeVisible();
   await flow.getByRole("button", { name: "Have ChatGPT Plus or Pro? Connect ChatGPT" }).click();
   await flow.getByRole("button", { name: "Connect ChatGPT" }).click();
   await expect(flow.getByText(/chatgpt\.com\/plugins/)).toBeVisible();
