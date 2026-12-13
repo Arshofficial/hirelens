@@ -92,11 +92,15 @@ export class PoolIngestor {
         results.push(r);
         if (r.inserted > 0) anyNew = true;
       }
-      if (batch.length && !anyNew && results.every((r) => !r.error)) {
-        // Nothing new anywhere: fill in older postings from one paginated source instead.
-        const back = due.filter((s) => s.paginated && !cur.get(s.key)?.backfill_done)[0];
-        if (back) results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
-      }
+      // Every refresh also loads one older page from a free, key-less feed that's still filling in
+      // (least recently run first), so a large feed lands in hours, not days. Keyed providers with call
+      // caps (Adzuna, Jooble) only fetch their newest page, so their quota isn't spent on old listings.
+      void anyNew;
+      const capped = (key: string) => Object.keys(this.opts.callCaps ?? {}).some((prefix) => key.startsWith(prefix));
+      const back = this.sources
+        .filter((s) => s.paginated && !cur.get(s.key)?.backfill_done && !capped(s.key))
+        .sort((a, b) => lastRun(a) - lastRun(b))[0];
+      if (back && batch.length) results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
 
       const inserted = results.reduce((n, r) => n + r.inserted, 0);
       if (inserted > 0) {
