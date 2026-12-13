@@ -105,10 +105,12 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
 
   // Without the connector: copy & paste stays the default, with an offer to connect.
-  await expect(flow.getByRole("button", { name: /Copy & open ChatGPT/ })).toBeVisible();
+  // Same flow as Claude: connect first; copy & paste stays as a small fallback link on both.
+  await expect(flow.getByRole("button", { name: "Connect ChatGPT" })).toBeVisible();
+  await expect(flow.getByRole("button", { name: "Copy & paste instead" })).toHaveCount(2);
   // Recommendation changed to ChatGPT, with the Plus price in the viewer's currency (tests run in India time).
-  await expect(flow.getByText("Now recommended", { exact: true })).toBeVisible();
-  await expect(flow.getByText(/Already have ChatGPT Plus or Pro\? You're set.*Plus \(₹1,999 a month, paid to OpenAI\)/)).toBeVisible();
+  await expect(flow.getByText("Recommended", { exact: true })).toBeVisible();
+  await expect(flow.getByText(/ChatGPT Plus \(₹1,999 a month, billed by OpenAI\).*If you already have Plus or Pro, you can connect it right away/)).toBeVisible();
   // "How it works" pop-up: why, how to get Plus, come back, connect, docs.
   await flow.getByRole("button", { name: "How it works" }).click();
   const guide = flow.getByRole("dialog", { name: "Using HireLens with ChatGPT" });
@@ -117,7 +119,6 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   await page.screenshot({ path: "test-results/apply-ai-plus-guide.png" });
   await page.keyboard.press("Escape");
   await expect(guide).toHaveCount(0);
-  await flow.getByRole("button", { name: "Have ChatGPT Plus or Pro? Connect ChatGPT" }).click();
   await flow.getByRole("button", { name: "Connect ChatGPT" }).click();
   await expect(flow.getByText(/chatgpt\.com\/plugins/)).toBeVisible();
   const link = (await flow.locator("code").first().textContent())!.trim();

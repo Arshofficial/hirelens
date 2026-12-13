@@ -242,16 +242,37 @@ export function ApplyWithAi({
   );
 }
 
+type AiId = "anthropic" | "openai";
+/** Everything that differs between the two AI apps. The flow itself is the same for both. */
+const AI: Record<AiId, { name: string; client: ConnectorClient; ask: string; links: (q: string) => { label: string; href: string; external: boolean }[]; plan: string }> = {
+  openai: {
+    name: "ChatGPT",
+    client: "chatgpt",
+    ask: CHATGPT_ASK,
+    links: (q) => [{ label: "Open ChatGPT", href: `https://chatgpt.com/?q=${encodeURIComponent(q)}`, external: true }],
+    plan: "Needs ChatGPT Plus or Pro on the web.",
+  },
+  anthropic: {
+    name: "Claude",
+    client: "claude",
+    ask: CLAUDE_ASK,
+    links: (q) => [
+      { label: "Open Claude app", href: `claude://claude.ai/new?q=${encodeURIComponent(q)}`, external: false },
+      { label: "Claude on the web", href: `https://claude.ai/new?q=${encodeURIComponent(q)}`, external: true },
+    ],
+    plan: "Works on Claude's free plan; form filling in your browser needs a paid plan.",
+  },
+};
+
 function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: ApplicationDto; kit: KitDto; device: DeviceKind; onChange: (a: ApplicationDto) => void; onOpenTracker: () => void }) {
   const { auth } = useSession();
   const [connector, setConnector] = useState<ConnectorStatusDto | null>(null);
-  const [setup, setSetup] = useState(false);
-  const [setupGpt, setSetupGpt] = useState(false);
-  const [gptQueued, setGptQueued] = useState(Boolean(app.queuedAt) && app.provider === "openai");
-  const [asked, setAsked] = useState<"anthropic" | "openai" | "self" | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
-  const gptLinked = Boolean(connector?.clients?.chatgpt.connected);
-  const claudeLinked = connector ? (connector.clients?.claude.connected ?? connector.connected) : false;
-  const [busy, setBusy] = useState(false);
+  const [setupFor, setSetupFor] = useState<AiId | null>(null);
+  const [queuedFor, setQueuedFor] = useState<AiId | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
+  const [asked, setAsked] = useState<AiId | "self" | null>(queuedFor);
+  const isLinked = (id: AiId) =>
+    connector ? (id === "openai" ? Boolean(connector.clients?.chatgpt.connected) : (connector.clients?.claude.connected ?? connector.connected)) : false;
+  const [busy, setBusy] = useState<AiId | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   useEffect(() => {
     api<ConnectorStatusDto>(auth, "/v1/connector").then(setConnector).catch(() => setConnector({ connected: false, createdAt: null, lastUsedAt: null }));
@@ -260,7 +281,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   if (app.status !== "preparing") {
     return (
       <Section title="Applied">
-        <p className="text-sm text-emerald-300">In your tracker as applied{app.provider ? ` (with ${app.provider === "anthropic" ? "Claude" : "ChatGPT"})` : ""}.</p>
+        <p className="text-sm text-emerald-300">In your tracker as applied{app.provider ? ` (with ${AI[app.provider].name})` : ""}.</p>
         <Button variant="outline" onClick={onOpenTracker}>
           Open tracker
         </Button>
@@ -268,37 +289,23 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     );
   }
 
-  async function applyWithClaude() {
+  // Connected AI app: queue the job; the app reads it through the HireLens connector.
+  async function queueFor(id: AiId) {
     setError(null);
-    setBusy(true);
+    setBusy(id);
     try {
-      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { body: { provider: "anthropic" } });
+      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { body: { provider: id } });
       onChange(r.application);
-      setAsked("anthropic");
-      setGptQueued(false);
-
+      setAsked(id);
+      setQueuedFor(id);
     } catch (e) {
       setError(e as ApiError);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
-  // ChatGPT Plus/Pro with the HireLens app (developer mode): queue it, ChatGPT reads it through the connector.
-  async function queueForChatGpt() {
-    setError(null);
-    setBusy(true);
-    try {
-      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { body: { provider: "openai" } });
-      onChange(r.application);
-      setAsked("openai");
-      setGptQueued(true);
-    } catch (e) {
-      setError(e as ApiError);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function applyWithChatGpt() {
+  // Without the connector: copy the job and resume, open the AI app to paste.
+  async function copyFor(id: AiId) {
     const original = originalScoresHigher(app);
     const text = [
       original
@@ -312,117 +319,85 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       kit.coverNote,
     ].join("\n");
     await copyText(text);
-    window.open("https://chatgpt.com/", "_blank", "noopener");
-    setAsked("openai");
+    window.open(id === "openai" ? "https://chatgpt.com/" : "https://claude.ai/new", "_blank", "noopener");
+    setAsked(id);
   }
-  async function markApplied(provider?: "anthropic" | "openai") {
+  async function markApplied(provider?: AiId) {
     setError(null);
-    setBusy(true);
     try {
       const r = await api<{ application: ApplicationDto } | undefined>(auth, `/v1/applications/${app.id}/applied`, { body: provider ? { provider } : {}, queue: true });
       // Offline: saved on this device and sent when the connection is back.
       onChange(r?.application ?? { ...app, status: "applied", appliedAt: new Date().toISOString(), queuedAt: null, provider: provider ?? app.provider });
     } catch (e) {
       setError(e as ApiError);
-    } finally {
-      setBusy(false);
     }
   }
 
   const spin = <Loader2 className="size-4 animate-spin text-zinc-400" aria-label="Checking" />;
   const link = "text-xs text-zinc-400 transition-colors hover:text-zinc-100";
-  const claude = (
-    <Choice
-      key="claude"
-      title="Apply with Claude"
-      body={
-        device === "computer"
-          ? "Claude reads this job from HireLens, helps you through the employer's form, and marks it applied here. Form filling in your browser needs a paid Claude plan."
-          : "Claude reads this job from HireLens and helps you apply. Easiest on a computer."
-      }
-      action={
-        !connector ? spin : claudeLinked && !setup ? (
-          <Button size="sm" variant="outline" onClick={() => void applyWithClaude()} disabled={busy} aria-busy={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with Claude
-          </Button>
-        ) : null
-      }
-      links={claudeLinked && !setup ? <button className={link} onClick={() => setSetup(true)}>Connector settings</button> : null}
-    >
-      {connector && claudeLinked && !setup && asked === "anthropic" && !gptQueued && (
-        <div className="space-y-2 rounded-lg bg-white/[0.04] p-3 text-[13px] text-zinc-300">
-          <p>Added to your Claude queue. Open Claude, then press Enter: the request is already typed in.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" asChild>
-              <a href={`claude://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`}>Open Claude app</a>
+
+  /** The same card, same steps, for ChatGPT and Claude; only the recommendation differs. */
+  const aiChoice = (id: AiId, featured: boolean) => {
+    const a = AI[id];
+    const on = isLinked(id);
+    const settingUp = setupFor === id || (connector !== null && !on);
+    return (
+      <Choice
+        key={id}
+        title={`Apply with ${a.name}`}
+        featured={featured}
+        badge={featured ? (on ? "Recommended · Connected" : "Recommended") : on ? "Connected" : undefined}
+        body={`${a.name} reads this job from HireLens, helps you through the employer's form, and marks it applied here. It asks before every change. ${a.plan}`}
+        action={
+          !connector ? spin : on && setupFor !== id ? (
+            <Button size="sm" variant={featured ? "default" : "outline"} onClick={() => void queueFor(id)} disabled={busy !== null} aria-busy={busy === id}>
+              {busy === id ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with {a.name}
             </Button>
-            <Button size="sm" variant="outline" asChild>
-              <a href={`https://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`} target="_blank" rel="noopener">
-                Claude on the web <ExternalLink aria-hidden="true" />
-              </a>
-            </Button>
+          ) : null
+        }
+        links={
+          !connector ? null : (
+            <>
+              {on && setupFor !== id && (
+                <button className={link} onClick={() => setSetupFor(id)}>
+                  Connector settings
+                </button>
+              )}
+              <button className={link} onClick={() => void copyFor(id)}>
+                Copy &amp; paste instead
+              </button>
+            </>
+          )
+        }
+      >
+        {id === "openai" && !on && (
+          <div className="text-xs leading-5 text-zinc-500">
+            If you&apos;re applying to a number of roles, ChatGPT Plus ({chatGptPlusPrice()}, billed by OpenAI) lets ChatGPT pick up your applications from HireLens and walk through each form with you. If you already have Plus or Pro, you can connect it right away. You can cancel anytime.{" "}
+            <PlusGuide />
           </div>
-        </div>
-      )}
-      {connector && (!claudeLinked || setup) && (
-        <ConnectorSetup client="claude" connected={claudeLinked} onDone={() => (setConnector((c) => linked(c, "claude")), setSetup(false))} />
-      )}
-    </Choice>
-  );
-  const chatgpt = (
-    <Choice
-      key="chatgpt"
-      title="Apply with ChatGPT"
-      featured
-      badge={gptLinked ? "Now recommended · Connected" : "Now recommended"}
-      body={
-        gptLinked
-          ? "ChatGPT reads this job from HireLens, helps you through the employer's form, and marks it applied here. It asks before every change."
-          : "Copies the job, link and your resume, then opens ChatGPT: paste and ask for help. Plus or Pro? Connect ChatGPT to skip the copying."
-      }
-      action={
-        !connector ? spin : gptLinked && !setupGpt ? (
-          <Button size="sm" onClick={() => void queueForChatGpt()} disabled={busy} aria-busy={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with ChatGPT
-          </Button>
-        ) : !setupGpt ? (
-          <Button size="sm" onClick={() => void applyWithChatGpt()}>
-            <ClipboardCopy aria-hidden="true" /> Copy &amp; open ChatGPT
-          </Button>
-        ) : null
-      }
-      links={
-        !connector || setupGpt ? null : gptLinked ? (
-          <>
-            <button className={link} onClick={() => void applyWithChatGpt()}>Copy &amp; paste instead</button>
-            <button className={link} onClick={() => setSetupGpt(true)}>Connector settings</button>
-          </>
-        ) : (
-          <button className={link} onClick={() => setSetupGpt(true)}>Have ChatGPT Plus or Pro? Connect ChatGPT</button>
-        )
-      }
-    >
-      {!gptLinked && (
-        <div className="text-xs leading-5 text-zinc-500">
-          Already have ChatGPT Plus or Pro? You&apos;re set: just connect it. If not and you&apos;re applying to a lot of jobs, Plus ({chatGptPlusPrice()}, paid to OpenAI) lets ChatGPT read your applications from HireLens and help fill in the forms. Cancel anytime.{" "}
-          <PlusGuide />
-        </div>
-      )}
-      {connector && gptLinked && !setupGpt && gptQueued && (
-        <div className="space-y-2 rounded-lg bg-white/[0.04] p-3 text-[13px] text-zinc-300">
-          <p>Added to your ChatGPT queue. Open ChatGPT and send the message. If ChatGPT doesn&apos;t use HireLens, type @ and pick HireLens.</p>
-          <Button size="sm" asChild>
-            <a href={`https://chatgpt.com/?q=${encodeURIComponent(CHATGPT_ASK)}`} target="_blank" rel="noopener">
-              Open ChatGPT <ExternalLink aria-hidden="true" />
-            </a>
-          </Button>
-        </div>
-      )}
-      {connector && setupGpt && (
-        <ConnectorSetup client="chatgpt" connected={gptLinked} onDone={() => (setConnector((c) => linked(c, "chatgpt")), setSetupGpt(false))} />
-      )}
-    </Choice>
-  );
+        )}
+        {connector && on && setupFor !== id && queuedFor === id && (
+          <div className="space-y-2 rounded-lg bg-white/[0.04] p-3 text-[13px] text-zinc-300">
+            <p>
+              Added to your {a.name} queue. Open {a.name}: the request is already typed in, just send it. If {a.name} doesn&apos;t use HireLens, ask it to use the HireLens connector.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {a.links(a.ask).map((l, i) => (
+                <Button key={l.label} size="sm" variant={i === 0 ? "default" : "outline"} asChild>
+                  <a href={l.href} {...(l.external ? { target: "_blank", rel: "noopener" } : {})}>
+                    {l.label} {l.external && <ExternalLink aria-hidden="true" />}
+                  </a>
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        {connector && settingUp && (
+          <ConnectorSetup client={a.client} connected={on} onDone={() => (setConnector((c) => linked(c, a.client)), setSetupFor(null))} />
+        )}
+      </Choice>
+    );
+  };
   const useOriginal = originalScoresHigher(app) && Boolean(app.resumeId);
   const openOriginal = () => app.resumeId && void openDocumentFile(auth, app.resumeId).catch((e: ApiError) => setError(e));
   const self = (
@@ -458,11 +433,11 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   return (
     <Section title="How do you want to apply?">
       <p className="-mt-2 text-[11px] leading-snug text-zinc-500">Applying through ChatGPT or Claude works best on their paid plans.</p>
-      <div className="space-y-2">{device === "computer" ? [chatgpt, claude, self] : [self, chatgpt, claude]}</div>
+      <div className="space-y-2">{device === "computer" ? [aiChoice("openai", true), aiChoice("anthropic", false), self] : [self, aiChoice("openai", true), aiChoice("anthropic", false)]}</div>
       {asked && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background/40 p-3">
           <span className="text-sm">Did you apply?</span>
-          <Button size="sm" onClick={() => void markApplied(asked === "self" ? undefined : asked)} disabled={busy}>
+          <Button size="sm" onClick={() => void markApplied(asked === "self" ? undefined : asked)} disabled={busy !== null}>
             Yes, add to tracker
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setAsked(null)}>
@@ -525,7 +500,7 @@ function PlusGuide() {
               <a className="underline" href="https://chatgpt.com/#pricing" target="_blank" rel="noopener noreferrer">
                 chatgpt.com
               </a>{" "}
-              ({chatGptPlusPrice()}, paid to OpenAI). Skip this if you already have Plus or Pro.
+              ({chatGptPlusPrice()}, billed by OpenAI). If you already have Plus or Pro, you can skip this step.
             </li>
             <li>Come back here. HireLens is free during early access.</li>
             <li>Choose “Connect ChatGPT” on this card (or in Account) and follow the steps.</li>

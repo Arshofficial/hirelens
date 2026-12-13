@@ -109,6 +109,8 @@ for (const size of SIZES) {
       await page.waitForTimeout(700);
       await shot(label.toLowerCase().replace(/\s+/g, "-"));
       await d.getByRole("button", { name: "Close" }).click();
+      // Pop-ups fade out before they close.
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
     }
   });
 }
