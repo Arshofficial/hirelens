@@ -288,6 +288,72 @@ export const normalizeJobicy = (j: JobicyJob): RawPosting => ({
   postedAt: toDate(j.pubDate),
 });
 
+// ---------- Himalayas (free, no key). Terms: credit Himalayas with a link, use applicationLink unchanged,
+// show only on our own site, remove expired jobs. https://himalayas.app/api ----------
+type HimalayasJob = {
+  guid?: string; title?: string; companyName?: string; description?: string; excerpt?: string; applicationLink?: string;
+  locationRestrictions?: string[]; categories?: string[]; seniority?: string[] | string; employmentType?: string; pubDate?: number; expiryDate?: number;
+};
+/** One source per country: the search returns jobs open to that country, including worldwide ones. */
+export function himalayas(country: string): JobSource {
+  return {
+    key: `himalayas:${country.toLowerCase()}`,
+    minIntervalMs: 3 * MIN,
+    paginated: true,
+    async fetchPage(page, signal) {
+      const json = (await getJson(
+        `https://himalayas.app/jobs/api/search?country=${encodeURIComponent(country)}&sort=recent&page=${page}`,
+        signal,
+      )) as { jobs?: HimalayasJob[] };
+      const now = Date.now() / 1000;
+      const jobs = (json.jobs ?? []).filter((j) => !j.expiryDate || j.expiryDate > now);
+      return { postings: jobs.map(normalizeHimalayas).filter((p) => p.externalId && p.url), hasMore: (json.jobs ?? []).length > 0 && page < 400 };
+    },
+  };
+}
+export const normalizeHimalayas = (j: HimalayasJob): RawPosting => {
+  const where = (j.locationRestrictions ?? []).map(str).filter(Boolean);
+  return {
+    externalId: str(j.guid),
+    title: htmlToText(str(j.title)),
+    company: str(j.companyName) || "Unknown company",
+    location: `Remote · ${where.length ? where.slice(0, 4).join(", ") : "Worldwide"}`,
+    remote: true,
+    country: null,
+    url: str(j.applicationLink),
+    description: htmlToText(str(j.description) || str(j.excerpt)),
+    tags: [...(j.categories ?? []), ...arr(j.seniority), str(j.employmentType)].map(str).filter(Boolean).slice(0, 8),
+    postedAt: j.pubDate ? new Date(j.pubDate * 1000) : null,
+  };
+};
+
+// ---------- Remote OK (free, no key). Terms: link back to the job on Remote OK and name it as the source. ----------
+type RemoteOkJob = { id?: string | number; slug?: string; url?: string; position?: string; company?: string; location?: string; description?: string; tags?: string[]; date?: string; epoch?: number };
+export function remoteok(): JobSource {
+  return {
+    key: "remoteok",
+    minIntervalMs: 6 * 60 * MIN,
+    paginated: false,
+    async fetchPage(_page, signal) {
+      const json = (await getJson("https://remoteok.com/api", signal)) as RemoteOkJob[];
+      // The first element is Remote OK's legal notice, not a job.
+      const jobs = (Array.isArray(json) ? json : []).filter((j) => j && j.position && j.url);
+      return { postings: jobs.map(normalizeRemoteOk), hasMore: false };
+    },
+  };
+}
+export const normalizeRemoteOk = (j: RemoteOkJob): RawPosting => ({
+  externalId: str(j.id ?? j.slug),
+  title: htmlToText(str(j.position)),
+  company: str(j.company) || "Unknown company",
+  location: `Remote · ${str(j.location) || "Worldwide"}`,
+  remote: true,
+  url: str(j.url), // the Remote OK job page: their terms ask for this link back
+  description: htmlToText(str(j.description)),
+  tags: (j.tags ?? []).map(str).filter(Boolean).slice(0, 8),
+  postedAt: j.epoch ? new Date(j.epoch * 1000) : toDate(j.date),
+});
+
 // ---------- Sample (offline, for local dev/tests/e2e). Always labelled "Test". ----------
 const ROLES = [
   ["Senior React Engineer", "React, TypeScript, Next.js, Jest, accessibility", "Frontend"],
@@ -364,6 +430,7 @@ export type SourceConfig = {
   JOOBLE_LOCATIONS: string;
   JOOBLE_KEYWORDS: string;
   JOBICY_GEOS: string;
+  HIMALAYAS_COUNTRIES: string;
 };
 
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -386,5 +453,7 @@ export function createSources(cfg: SourceConfig): JobSource[] {
   }
   if (enabled.has("jooble") && cfg.JOOBLE_API_KEY) out.push(...list(cfg.JOOBLE_LOCATIONS).map((l) => jooble(cfg.JOOBLE_API_KEY!, l, cfg.JOOBLE_KEYWORDS)));
   if (enabled.has("jobicy")) out.push(...list(cfg.JOBICY_GEOS).map(jobicy));
+  if (enabled.has("himalayas")) out.push(...list(cfg.HIMALAYAS_COUNTRIES).map(himalayas));
+  if (enabled.has("remoteok")) out.push(remoteok());
   return out;
 }

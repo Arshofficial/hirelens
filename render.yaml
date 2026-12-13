@@ -39,7 +39,7 @@ services:
       - key: ADMIN_EMAILS
         sync: false
       - key: JOB_SOURCES
-        value: arbeitnow,remotive,adzuna,jooble,jobicy,greenhouse,lever,ashby
+        value: arbeitnow,remotive,adzuna,jooble,jobicy,greenhouse,lever,ashby,himalayas,remoteok
       - key: ADZUNA_COUNTRY
         value: in
       # One free Adzuna key covers every country it serves; the daily quota is spread across them.
@@ -54,13 +54,15 @@ services:
         sync: false
       # Public ATS boards (no keys needed), checked Dec 2026 to list India/remote roles.
       - key: GREENHOUSE_BOARDS
-        value: gitlab,grafanalabs,groww,hackerrank,circleci,datadog,mongodb,canonical,druva,airtable,elastic
+        value: gitlab,grafanalabs,groww,hackerrank,circleci,datadog,mongodb,canonical,druva,airtable,elastic,inmobi,okta,rubrik,highradius,celonis,stripe,databricks,toast,twilio,newrelic,airbnb,coinbase,anthropic,samsara,mixpanel,figma
       - key: LEVER_COMPANIES
-        value: paytm,zeta,mindtickle,cred
+        value: paytm,zeta,mindtickle,cred,meesho,fampay,outreach
       - key: ASHBY_ORGS
-        value: atlan,clickup,linear,posthog,ramp,replit,sarvam,supabase,plane,neon
+        value: atlan,clickup,linear,posthog,ramp,replit,sarvam,supabase,plane,neon,openai,airwallex,spotdraft,notion,elevenlabs,zapier,cohere,perplexity,langchain,modal
       - key: POOL_SOURCES_PER_TICK
-        value: "4"
+        value: "6"
+      - key: HIMALAYAS_COUNTRIES
+        value: IN
       - key: CRON_SECRET
         generateValue: true
 

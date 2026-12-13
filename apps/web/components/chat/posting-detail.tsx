@@ -84,7 +84,7 @@ export function PostingDetail({
               {t}
             </Badge>
           ))}
-          <span className="text-xs text-muted-foreground">via {p.source}</span>
+          <SourceCredit source={p.source} url={p.url} />
         </div>
       </header>
 
@@ -119,5 +119,23 @@ export function PostingDetail({
         {p.description || "No description provided by the source."}
       </section>
     </article>
+  );
+}
+
+/** Where the job came from. Some free feeds require a visible credit with a link back (Himalayas, Remote OK). */
+function SourceCredit({ source, url }: { source: string; url: string }) {
+  const credit = source.startsWith("himalayas")
+    ? { name: "Himalayas", href: "https://himalayas.app" }
+    : source === "remoteok"
+      ? { name: "Remote OK", href: url }
+      : null;
+  if (!credit) return <span className="text-xs text-muted-foreground">via {source}</span>;
+  return (
+    <span className="text-xs text-muted-foreground">
+      Job from{" "}
+      <a href={credit.href} target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white">
+        {credit.name}
+      </a>
+    </span>
   );
 }

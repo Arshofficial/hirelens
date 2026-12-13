@@ -11,6 +11,8 @@ import {
   normalizeJobicy,
   normalizeJooble,
   createSources,
+  normalizeHimalayas,
+  normalizeRemoteOk,
   normalizeArbeitnow,
   normalizeAshby,
   normalizeGreenhouse,
@@ -57,7 +59,7 @@ describe("source adapters normalise each API", () => {
 });
 
 describe("source configuration", () => {
-  const base = { JOB_SOURCES: "adzuna,jooble,jobicy", GREENHOUSE_BOARDS: "", LEVER_COMPANIES: "", ASHBY_ORGS: "", ADZUNA_COUNTRY: "in", JOOBLE_LOCATIONS: "India,Pakistan", JOOBLE_KEYWORDS: "developer", JOBICY_GEOS: "apac,emea" };
+  const base = { JOB_SOURCES: "adzuna,jooble,jobicy", GREENHOUSE_BOARDS: "", LEVER_COMPANIES: "", ASHBY_ORGS: "", ADZUNA_COUNTRY: "in", JOOBLE_LOCATIONS: "India,Pakistan", JOOBLE_KEYWORDS: "developer", JOBICY_GEOS: "apac,emea", HIMALAYAS_COUNTRIES: "IN,US" };
   it("adds one Adzuna source per country, spreading the free daily quota", () => {
     const s = createSources({ ...base, ADZUNA_APP_ID: "x", ADZUNA_APP_KEY: "y", ADZUNA_COUNTRIES: "all" });
     const adz = s.filter((x) => x.key.startsWith("adzuna:"));
@@ -70,6 +72,31 @@ describe("source configuration", () => {
     expect(keys).toEqual(["jobicy:apac", "jobicy:emea"]);
     const withJooble = createSources({ ...base, JOOBLE_API_KEY: "k" }).map((x) => x.key);
     expect(withJooble).toEqual(expect.arrayContaining(["jooble:india", "jooble:pakistan"]));
+  });
+  it("Himalayas (one per country) and Remote OK need no keys", () => {
+    const keys = createSources({ ...base, JOB_SOURCES: "himalayas,remoteok" }).map((x) => x.key);
+    expect(keys).toEqual(["himalayas:in", "himalayas:us", "remoteok"]);
+  });
+  it("normalises Himalayas jobs with the Himalayas apply link and drops nothing needed", () => {
+    const p = normalizeHimalayas({
+      guid: "test-guid-1",
+      title: "Test Backend Engineer",
+      companyName: "Test Co",
+      description: "<p>Test role</p>",
+      applicationLink: "https://himalayas.app/companies/test-co/jobs/test-backend-engineer?utm_source=api",
+      locationRestrictions: ["India", "Singapore"],
+      categories: ["Engineering"],
+      seniority: ["Mid-level"],
+      employmentType: "Full Time",
+      pubDate: 1765584000,
+    });
+    expect(p).toMatchObject({ externalId: "test-guid-1", location: "Remote · India, Singapore", remote: true, url: expect.stringContaining("himalayas.app") });
+    expect(p.postedAt?.getUTCFullYear()).toBe(2025);
+    expect(normalizeHimalayas({ guid: "g2", title: "Test", applicationLink: "https://himalayas.app/x", locationRestrictions: [] }).location).toBe("Remote · Worldwide");
+  });
+  it("normalises Remote OK jobs, linking back to Remote OK", () => {
+    const p = normalizeRemoteOk({ id: "123", url: "https://remoteok.com/remote-jobs/123-test", position: "Test Frontend Dev", company: "Test Co", location: "", tags: ["react"], epoch: 1765584000 });
+    expect(p).toMatchObject({ externalId: "123", url: "https://remoteok.com/remote-jobs/123-test", location: "Remote · Worldwide", tags: ["react"] });
   });
 });
 

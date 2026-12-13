@@ -86,6 +86,8 @@ const EnvSchema = z.object({
   JOOBLE_KEYWORDS: z.string().default("software developer"),
   // Jobicy remote-job regions (free, no key).
   JOBICY_GEOS: z.string().default("apac,emea,latam,usa,canada,uk,europe,anywhere"),
+  /** Himalayas search per country (ISO code); each also returns worldwide-friendly remote jobs. */
+  HIMALAYAS_COUNTRIES: z.string().default("IN"),
   // Small, frequent embedding batches stay inside free-tier per-minute limits (e.g. Gemini ~30k tokens/min).
   POOL_EMBED_BATCH: z.coerce.number().int().min(0).max(100).default(20),
   POOL_EMBED_MS: z.coerce.number().int().min(2_000).default(15_000),

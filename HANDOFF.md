@@ -226,3 +226,9 @@ display API that needs each end user's IP, not meant for storing postings).
 - `MAX_CHATS_PER_USER` 300 · `MAX_DOCUMENTS_PER_USER` 300 · `MAX_UPLOADS_PER_USER` 25.
 - Account deletion: `DELETE /v1/me` with `{ confirm: <email> }` (Account page). Removes data, files and the Supabase sign-in.
 - See docs/LAUNCH_AUDIT.md for what's still open before going public.
+
+## More job sources (13 Dec 2026)
+- Himalayas (`himalayas`, `HIMALAYAS_COUNTRIES`, default IN): free, no key; ~7.7K remote jobs open to India. Terms: visible credit with a link (shown on the job page), Apply uses their link unchanged, jobs shown only on HireLens, expired jobs dropped.
+- Remote OK (`remoteok`): free, no key; ~100 latest remote jobs. Terms: link back to the job on Remote OK and name it as the source.
+- 37 more company boards (Greenhouse/Lever/Ashby), each checked to exist on 13 Dec 2026.
+- If Render doesn't pick up render.yaml changes automatically, copy JOB_SOURCES, GREENHOUSE_BOARDS, LEVER_COMPANIES, ASHBY_ORGS, POOL_SOURCES_PER_TICK, HIMALAYAS_COUNTRIES from render.yaml into the service's Environment.
