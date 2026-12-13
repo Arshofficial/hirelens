@@ -181,12 +181,10 @@ function LoginForm() {
               <div className="flex items-center gap-3 text-xs text-zinc-500">
                 <span className="h-px flex-1 bg-white/10" /> or <span className="h-px flex-1 bg-white/10" />
               </div>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin}/auth/callback/` } })}
-              >
+              {/* Google sign-in isn't set up yet (needs a Google Cloud OAuth client in Supabase). Kept visible as "coming soon". */}
+              <Button variant="outline" className="w-full justify-center gap-2" disabled aria-disabled="true" title="Coming soon">
                 Continue with Google
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-zinc-300">Coming soon</span>
               </Button>
             </>
           )}
