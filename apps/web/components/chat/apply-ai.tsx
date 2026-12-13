@@ -1,27 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ClipboardCopy, Download, ExternalLink, Laptop, Link2, Loader2, Smartphone, Sparkles } from "lucide-react";
-import type { AiProvider, ApplicationDto, StartApplyAiDto } from "@hirelens/shared";
+import { Check, ChevronDown, ClipboardCopy, Download, ExternalLink, FileText, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+import type { ApplicationDto, ConnectorStatusDto, KitDto } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
-import { ErrorState, LoadingState } from "@/components/states";
+import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/lib/api";
 import { detectDevice, type DeviceKind } from "@/lib/device";
 import { useSession } from "@/lib/session";
-import { copyText, cn } from "@/lib/utils";
+import { cn, copyText } from "@/lib/utils";
 
-const AI: Record<AiProvider, { name: string; maker: string }> = {
-  anthropic: { name: "Claude", maker: "Anthropic" },
-  openai: { name: "ChatGPT", maker: "OpenAI" },
-};
-
-type Step = "pick" | "open" | "copy" | "paste" | "done";
+const STEPS = ["Reading the job…", "Tailoring your resume…", "Writing your cover note…", "Preparing answers…", "Checking your fit…"];
+const CLAUDE_ASK = "Use the HireLens connector to open my application queue and help me apply to those jobs, one at a time.";
 
 /**
- * Apply with AI. HireLens writes a job-specific prompt; the user runs it in their own Claude or ChatGPT.
- * Their AI tailors the resume and returns a one-time code, which links the application to the tracker.
+ * Apply with AI, inside HireLens: HireLens writes the application kit (tailored resume, cover note, answers)
+ * from the user's real resume. Then the user applies with Claude (through the HireLens connector, which can
+ * fill the form and mark it applied), with ChatGPT, or themselves.
  */
 export function ApplyWithAi({
   postingId,
@@ -33,7 +29,6 @@ export function ApplyWithAi({
 }: {
   postingId: string;
   resumeId: string | null;
-  /** Open an existing Apply-with-AI application at its last step (from the tracker). */
   applicationId?: string;
   onNeedResume: () => void;
   onOpenTracker: () => void;
@@ -42,347 +37,437 @@ export function ApplyWithAi({
   const { auth } = useSession();
   const [device, setDevice] = useState<DeviceKind>("computer");
   useEffect(() => setDevice(detectDevice()), []);
-  const [step, setStep] = useState<Step>(applicationId ? "done" : "pick");
-  const [provider, setProvider] = useState<AiProvider | null>(null);
-  const [started, setStarted] = useState<StartApplyAiDto | null>(null);
-  const [startError, setStartError] = useState<ApiError | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [confirmText, setConfirmText] = useState("");
-  const [confirming, setConfirming] = useState(false);
-  const [confirmError, setConfirmError] = useState<ApiError | null>(null);
   const [app, setApp] = useState<ApplicationDto | null>(null);
-  const [loadError, setLoadError] = useState<ApiError | null>(null);
-  const startReq = useRef<Promise<StartApplyAiDto> | null>(null);
-  const ai = provider ? AI[provider] : null;
+  const [kit, setKit] = useState<KitDto | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [step, setStep] = useState(0);
+  const [nonce, setNonce] = useState(0);
 
-  // Opened from the tracker: load the application.
   useEffect(() => {
-    if (!applicationId) return;
-    api<{ application: ApplicationDto }>(auth, `/v1/applications/${applicationId}`)
+    if (!applicationId && !resumeId) return;
+    let cancelled = false;
+    setError(null);
+    setKit(null);
+    setStep(0);
+    const tick = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 4500);
+    const req = applicationId
+      ? api<{ application: ApplicationDto; kit: KitDto }>(auth, `/v1/applications/${applicationId}/kit`)
+      : api<{ application: ApplicationDto; kit: KitDto }>(auth, "/v1/apply-ai/kit", { body: { postingId, resumeId } });
+    req
       .then((r) => {
+        if (cancelled) return;
         setApp(r.application);
-        setProvider(r.application.provider);
+        setKit(r.kit);
       })
-      .catch(setLoadError);
-  }, [applicationId, auth]);
+      .catch((e: ApiError) => !cancelled && setError(e))
+      .finally(() => clearInterval(tick));
+    return () => {
+      cancelled = true;
+      clearInterval(tick);
+    };
+  }, [auth, postingId, resumeId, applicationId, nonce]);
 
-  function start(p: AiProvider, d: DeviceKind) {
-    if (!resumeId) return onNeedResume();
-    setStartError(null);
-    setStarted(null);
-    const req = api<StartApplyAiDto>(auth, "/v1/apply-ai/start", { body: { postingId, resumeId, provider: p, device: d } });
-    startReq.current = req;
-    req.then((r) => startReq.current === req && setStarted(r)).catch((e: ApiError) => startReq.current === req && setStartError(e));
-  }
-
-  function pick(p: AiProvider) {
-    if (!resumeId) return onNeedResume();
-    setProvider(p);
-    // Nothing opens by itself: the user starts the chat where they prefer (desktop app, website or phone app).
-    start(p, device);
-    setStep("open");
-  }
-
-  async function copyPrompt() {
-    const prompt = started?.prompt ?? (await startReq.current?.catch(() => null))?.prompt;
-    if (!prompt) return;
-    await copyText(prompt);
-    setCopied(true);
-    setTimeout(() => setStep((s) => (s === "copy" ? "paste" : s)), 2500);
-  }
-
-  async function confirm() {
-    setConfirmError(null);
-    setConfirming(true);
-    try {
-      const r = await api<{ application: ApplicationDto }>(auth, "/v1/apply-ai/confirm", { body: { applicationId: started?.application.id, text: confirmText } });
-      setApp(r.application);
-      setStep("done");
-    } catch (e) {
-      setConfirmError(e as ApiError);
-    } finally {
-      setConfirming(false);
-    }
-  }
+  // Poll while HireLens scores the tailored resume.
+  useEffect(() => {
+    if (!app?.rescoring) return;
+    const t = setTimeout(() => api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}`).then((r) => setApp(r.application)).catch(() => undefined), 2500);
+    return () => clearTimeout(t);
+  }, [app, auth]);
 
   if (!resumeId && !applicationId) {
     return (
-      <Intro>
+      <Section title="Apply with AI">
         <p className="text-sm text-muted-foreground">Apply with AI tailors your resume to this job, so it needs your resume first.</p>
         <Button onClick={onNeedResume}>Attach your resume</Button>
-      </Intro>
+      </Section>
+    );
+  }
+  if (error) return <ErrorState error={error} onRetry={() => setNonce((n) => n + 1)} />;
+  if (!kit || !app) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-12 text-center" role="status" aria-live="polite">
+        <Loader2 className="size-8 animate-spin text-zinc-300" aria-hidden="true" />
+        <p className="text-lg font-medium">{STEPS[step]}</p>
+        <ol className="space-y-1 text-sm text-muted-foreground">
+          {STEPS.map((s, i) => (
+            <li key={s} className={cn("flex items-center justify-center gap-2", i < step && "text-emerald-300")}>
+              {i < step ? <Check className="size-3.5" aria-hidden="true" /> : <span className="size-3.5" />} {s.replace("…", "")}
+            </li>
+          ))}
+        </ol>
+        <p className="text-xs text-muted-foreground">HireLens uses only what&apos;s in your resume. This takes about half a minute.</p>
+      </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
-      <Steps step={step} />
+    <div className="mx-auto max-w-2xl space-y-5">
+      <header className="space-y-1">
+        <p className="flex items-center gap-2 text-sm text-emerald-300">
+          <Check className="size-4" aria-hidden="true" /> Your application is ready
+        </p>
+        <h3 className="text-xl font-semibold">
+          {app.role} · {app.company}
+        </h3>
+      </header>
 
-      {step === "pick" && (
-        <Intro>
-          <p className="text-sm text-muted-foreground">
-            Use your own Claude or ChatGPT account. HireLens gives it a prompt for this job; it tailors your resume and helps you apply. HireLens never sees your AI chat.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(Object.keys(AI) as AiProvider[]).map((p) => (
-              <button
-                key={p}
-                onClick={() => pick(p)}
-                className="hl-rim group flex flex-col items-start gap-1 rounded-xl border bg-background/40 p-4 text-left transition hover:bg-accent"
-              >
-                <span className="text-lg font-semibold">{AI[p].name}</span>
-                <span className="text-xs text-muted-foreground">by {AI[p].maker} · uses your plan</span>
-                <span className="mt-2 flex items-center gap-1 text-sm text-zinc-300 group-hover:text-white">
-                  Use {AI[p].name} <ArrowRight className="size-3.5" aria-hidden="true" />
-                </span>
-              </button>
+      <div className="grid grid-cols-2 gap-2 text-center">
+        <Stat label="Your resume" value={app.score} busy={app.rescoring && app.score === null} />
+        <Stat label="Tailored resume" value={app.tailoredScore} busy={app.rescoring} />
+      </div>
+      {app.tailoredReportId && (
+        <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(app.tailoredReportId!)}>
+          See how the tailored resume matches
+        </button>
+      )}
+
+      {kit.warnings.length > 0 && (
+        <div className="flex gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <ul className="space-y-1">
+            {kit.warnings.map((w) => (
+              <li key={w}>{w}</li>
             ))}
+          </ul>
+        </div>
+      )}
+
+      <ApplyChoices app={app} kit={kit} device={device} onChange={setApp} onOpenTracker={onOpenTracker} />
+
+      <h4 className="pt-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">Your application kit</h4>
+      <KitPart title="Tailored resume">
+        <pre className="max-h-72 overflow-y-auto rounded-lg bg-zinc-950 p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap">{kit.resume}</pre>
+        <div className="flex flex-wrap gap-2">
+          <CopyBtn text={kit.resume} label="Copy resume" />
+          <Button size="sm" variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
+            <Download aria-hidden="true" /> Download PDF
+          </Button>
+        </div>
+        {(kit.changes.length > 0 || kit.gaps.length > 0) && (
+          <div className="grid gap-3 text-sm sm:grid-cols-2">
+            {kit.changes.length > 0 && <List title="What changed" items={kit.changes} />}
+            {kit.gaps.length > 0 && <List title="Not in your resume (left out)" items={kit.gaps} />}
           </div>
-          <DeviceLine device={device} onChange={setDevice} />
-        </Intro>
+        )}
+      </KitPart>
+      <KitPart title="Cover note">
+        <p className="text-sm leading-relaxed whitespace-pre-wrap">{kit.coverNote}</p>
+        <CopyBtn text={kit.coverNote} label="Copy note" />
+      </KitPart>
+      {kit.answers.length > 0 && (
+        <KitPart title={`Answers to likely questions (${kit.answers.length})`}>
+          <ul className="space-y-3">
+            {kit.answers.map((a) => (
+              <li key={a.question} className="space-y-1 text-sm">
+                <p className="font-medium">{a.question}</p>
+                <p className="text-zinc-300">{a.answer}</p>
+                <CopyBtn text={a.answer} label="Copy" />
+              </li>
+            ))}
+          </ul>
+        </KitPart>
       )}
 
-      {step === "open" && ai && (
-        <section className="space-y-4">
-          <h3 className="text-lg font-semibold">Start a new chat in {ai.name}</h3>
-          <p className="text-sm text-muted-foreground">
-            {device === "computer"
-              ? `We recommend the ${ai.name} desktop app: start a new chat there, so its agent can fill in the application with you on this computer.`
-              : `Start a new chat in the ${ai.name} app, then come back here.`}
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button onClick={() => setStep("copy")}>
-              I&apos;m in a new chat <ArrowRight aria-hidden="true" />
-            </Button>
-            <Button variant="outline" asChild>
-              <a href={started?.openUrl ?? (provider === "anthropic" ? "https://claude.ai/new" : "https://chatgpt.com/")} target="_blank" rel="noopener noreferrer">
-                Open {ai.name} <ExternalLink aria-hidden="true" />
-              </a>
-            </Button>
-            {device === "computer" && (
-              <Button variant="outline" asChild>
-                <a href={started?.appUrl ?? (provider === "anthropic" ? "https://claude.com/download" : "https://chatgpt.com/download")} target="_blank" rel="noopener noreferrer">
-                  Get the desktop app <Download aria-hidden="true" />
-                </a>
-              </Button>
-            )}
-          </div>
-          {startError && <ErrorState error={startError} onRetry={() => provider && start(provider, device)} />}
-        </section>
-      )}
-
-      {(step === "copy" || step === "paste") && ai && (
-        <section className="space-y-4">
-          <h3 className="text-lg font-semibold">{step === "copy" ? "Copy your prompt" : `Paste the link code from ${ai.name}`}</h3>
-          {startError ? (
-            <ErrorState error={startError} onRetry={() => provider && start(provider, device)} />
-          ) : (
-            <Button
-              className={cn("h-12 w-full text-base", copied && "bg-emerald-600 text-white hover:bg-emerald-600")}
-              disabled={!started}
-              aria-busy={!started}
-              onClick={() => void copyPrompt()}
-            >
-              {!started ? <Loader2 className="animate-spin" aria-hidden="true" /> : copied ? <Check aria-hidden="true" /> : <ClipboardCopy aria-hidden="true" />}
-              {!started ? "Preparing your prompt…" : copied ? `Prompt copied — paste it into ${ai.name}` : "Copy prompt"}
-            </Button>
-          )}
-          {step === "copy" && (
-            <p className="text-sm text-muted-foreground">
-              It&apos;s written for this job and your resume. Paste it as the first message of the new chat and send.
-            </p>
-          )}
-          {step === "paste" && (
-            <div className="space-y-3 rounded-xl border bg-background/40 p-4">
-              <p className="text-sm text-muted-foreground">
-                {device === "phone"
-                  ? `${ai.name} replies first with a short block that starts “HireLens application link”. Copy that block and paste it here.`
-                  : `${ai.name} writes your tailored resume, then a short block that starts “HireLens application link”. Copy that block and paste it here.`}
-              </p>
-              <label htmlFor="hl-apply-confirm" className="sr-only">
-                Link code from {ai.name}
-              </label>
-              <Textarea
-                id="hl-apply-confirm"
-                rows={4}
-                value={confirmText}
-                onChange={(e) => setConfirmText(e.target.value)}
-                placeholder={"HireLens application link\nCode: HLA-XXXX-XXXX\n…"}
-                className="font-mono text-sm"
-              />
-              <Button onClick={() => void confirm()} disabled={confirming || confirmText.trim().length < 8} aria-busy={confirming}>
-                {confirming ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />} Link to my tracker
-              </Button>
-              {confirmError && <ErrorState error={confirmError} />}
-            </div>
-          )}
-        </section>
-      )}
-
-      {step === "done" &&
-        (loadError ? (
-          <ErrorState error={loadError} />
-        ) : !app ? (
-          <LoadingState label="Loading…" rows={2} />
-        ) : (
-          <Done app={app} device={device} aiName={app.provider ? AI[app.provider].name : "your AI"} onChange={setApp} onOpenTracker={onOpenTracker} onOpenReport={onOpenReport} />
-        ))}
     </div>
   );
 }
 
-function Intro({ children }: { children: React.ReactNode }) {
+function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: ApplicationDto; kit: KitDto; device: DeviceKind; onChange: (a: ApplicationDto) => void; onOpenTracker: () => void }) {
+  const { auth } = useSession();
+  const [connector, setConnector] = useState<ConnectorStatusDto | null>(null);
+  const [setup, setSetup] = useState(false);
+  const [asked, setAsked] = useState<"anthropic" | "openai" | "self" | null>(app.queuedAt ? "anthropic" : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  useEffect(() => {
+    api<ConnectorStatusDto>(auth, "/v1/connector").then(setConnector).catch(() => setConnector({ connected: false, createdAt: null, lastUsedAt: null }));
+  }, [auth]);
+
+  if (app.status !== "preparing") {
+    return (
+      <Section title="Applied">
+        <p className="text-sm text-emerald-300">In your tracker as applied{app.provider ? ` (with ${app.provider === "anthropic" ? "Claude" : "ChatGPT"})` : ""}.</p>
+        <Button variant="outline" onClick={onOpenTracker}>
+          Open tracker
+        </Button>
+      </Section>
+    );
+  }
+
+  async function applyWithClaude() {
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { method: "POST" });
+      onChange(r.application);
+      setAsked("anthropic");
+      // Opens the Claude desktop app with the request typed in; the user presses Enter.
+
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function applyWithChatGpt() {
+    const text = [
+      `Help me apply for this job using ONLY the facts in my tailored resume below. Don't invent anything.`,
+      `Job: ${app.role} at ${app.company}`,
+      `Apply link: ${app.jobUrl ?? ""}`,
+      "",
+      "My tailored resume:",
+      kit.resume,
+      "",
+      "My cover note:",
+      kit.coverNote,
+    ].join("\n");
+    await copyText(text);
+    window.open("https://chatgpt.com/", "_blank", "noopener");
+    setAsked("openai");
+  }
+  async function markApplied(provider?: "anthropic" | "openai") {
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/applied`, { body: provider ? { provider } : {} });
+      onChange(r.application);
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const claude = (
+    <Choice
+      key="claude"
+      title="Apply with Claude"
+      badge={device === "computer" ? "Recommended" : undefined}
+      body={
+        device === "computer"
+          ? "Claude fills in the employer's form for you and marks it applied here. Form filling needs a paid Claude plan; on the free plan Claude guides you step by step."
+          : "Best on a computer: Claude can fill in the form there."
+      }
+    >
+      {!connector ? (
+        <Loader2 className="size-4 animate-spin" aria-label="Checking" />
+      ) : connector.connected && !setup ? (
+        <div className="space-y-2">
+          <Button onClick={() => void applyWithClaude()} disabled={busy} aria-busy={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with Claude
+          </Button>
+          {asked === "anthropic" && (
+            <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
+              <p>Added to your Claude queue. Open Claude, then press Enter: the request is already typed in.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" asChild>
+                  <a href={`claude://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`}>Open Claude app</a>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href={`https://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`} target="_blank" rel="noopener">
+                    Claude on the web <ExternalLink aria-hidden="true" />
+                  </a>
+                </Button>
+              </div>
+            </div>
+          )}
+          <button className="block text-xs text-muted-foreground underline underline-offset-2" onClick={() => setSetup(true)}>
+            Connector settings
+          </button>
+        </div>
+      ) : (
+        <ConnectorSetup connected={connector.connected} onDone={(s) => (setConnector(s), setSetup(false))} />
+      )}
+    </Choice>
+  );
+  const chatgpt = (
+    <Choice key="chatgpt" title="Apply with ChatGPT" body="Copies the job, link and your tailored resume, then opens ChatGPT: paste and ask for help.">
+      <Button variant="outline" onClick={() => void applyWithChatGpt()}>
+        <ClipboardCopy aria-hidden="true" /> Copy &amp; open ChatGPT
+      </Button>
+    </Choice>
+  );
+  const self = (
+    <Choice key="self" title="Apply myself" body="Open the employer's page and use your tailored resume, cover note and answers.">
+      <div className="flex flex-wrap gap-2">
+        {app.jobUrl && (
+          <Button variant="outline" asChild>
+            <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
+              Open the job <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        )}
+        <Button variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
+          <FileText aria-hidden="true" /> Resume PDF
+        </Button>
+      </div>
+    </Choice>
+  );
+
   return (
-    <section className="space-y-4">
-      <h3 className="flex items-center gap-2 text-lg font-semibold">
-        <Sparkles className="size-4" aria-hidden="true" /> Apply with AI
-      </h3>
+    <Section title="How do you want to apply?">
+      <div className="space-y-2">{device === "computer" ? [claude, chatgpt, self] : [self, chatgpt, claude]}</div>
+      {asked && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background/40 p-3">
+          <span className="text-sm">Did you apply?</span>
+          <Button size="sm" onClick={() => void markApplied(asked === "self" ? undefined : asked)} disabled={busy}>
+            Yes, add to tracker
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setAsked(null)}>
+            Not yet
+          </Button>
+        </div>
+      )}
+      {error && <ErrorState error={error} />}
+    </Section>
+  );
+}
+
+/** One-time setup: a personal connector link the user adds to Claude (Settings → Connectors). */
+export function ConnectorSetup({ connected, onDone }: { connected: boolean; onDone: (s: ConnectorStatusDto) => void }) {
+  const { auth } = useSession();
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ url: string }>(auth, "/v1/connector", { method: "POST" });
+      setUrl(r.url);
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-2 text-sm">
+      {!url ? (
+        <>
+          <p className="text-muted-foreground">
+            {connected ? "Replacing the link stops the old one from working." : "One-time setup: connect Claude to your HireLens account."}
+          </p>
+          <Button size="sm" onClick={() => void create()} disabled={busy} aria-busy={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />} {connected ? "Create a new connector link" : "Connect Claude"}
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="font-medium">Your private connector link (shown once):</p>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-md bg-white/5 px-2 py-1.5 text-xs">{url}</code>
+            <CopyBtn text={url} label="Copy link" />
+          </div>
+          <ol className="list-decimal space-y-0.5 pl-5 text-muted-foreground">
+            <li>In Claude, open Settings → Connectors.</li>
+            <li>Choose “Add custom connector”.</li>
+            <li>Name it HireLens, paste the link, then Add.</li>
+          </ol>
+          <p className="text-xs text-muted-foreground">Keep the link private: anyone with it can read your queued applications.</p>
+          <Button size="sm" onClick={() => onDone({ connected: true, createdAt: new Date().toISOString(), lastUsedAt: null })}>
+            I&apos;ve added it
+          </Button>
+        </>
+      )}
+      {error && <ErrorState error={error} />}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h4 className="flex items-center gap-2 font-semibold">
+        <Sparkles className="size-4" aria-hidden="true" /> {title}
+      </h4>
       {children}
     </section>
   );
 }
 
-const STEP_LABELS: [Step, string][] = [
-  ["pick", "Choose AI"],
-  ["open", "Open chat"],
-  ["copy", "Copy prompt"],
-  ["paste", "Link code"],
-  ["done", "Apply"],
-];
-function Steps({ step }: { step: Step }) {
-  const at = STEP_LABELS.findIndex(([s]) => s === step);
+function Choice({ title, badge, body, children }: { title: string; badge?: string; body: string; children: React.ReactNode }) {
   return (
-    <ol className="flex gap-1" aria-label="Progress">
-      {STEP_LABELS.map(([s, label], i) => (
-        <li key={s} className="flex-1" aria-current={i === at ? "step" : undefined}>
-          <span className={cn("block h-1 rounded-full", i <= at ? "bg-white" : "bg-white/15")} />
-          <span className={cn("mt-1 hidden text-[11px] sm:block", i === at ? "text-white" : "text-muted-foreground")}>{label}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function DeviceLine({ device, onChange }: { device: DeviceKind; onChange: (d: DeviceKind) => void }) {
-  const other: DeviceKind = device === "computer" ? "phone" : "computer";
-  const Icon = device === "computer" ? Laptop : Smartphone;
-  return (
-    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-      <Icon className="size-3.5" aria-hidden="true" />
-      {device === "computer" ? "On a computer: your AI can fill in the application with you." : "On a phone: your AI gives you a tailored resume and the apply link."}
-      <button className="underline underline-offset-2 hover:text-white" onClick={() => onChange(other)}>
-        I&apos;m on a {other}
-      </button>
-    </p>
-  );
-}
-
-/** Linked: next steps in the user's AI, plus HireLens's own check of the tailored resume. */
-function Done({
-  app,
-  device,
-  aiName,
-  onChange,
-  onOpenTracker,
-  onOpenReport,
-}: {
-  app: ApplicationDto;
-  device: DeviceKind;
-  aiName: string;
-  onChange: (a: ApplicationDto) => void;
-  onOpenTracker: () => void;
-  onOpenReport: (id: string) => void;
-}) {
-  const { auth } = useSession();
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-
-  // Poll while HireLens re-scores the tailored resume.
-  useEffect(() => {
-    if (!app.rescoring) return;
-    const t = setTimeout(() => api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}`).then((r) => onChange(r.application)).catch(setError), 2000);
-    return () => clearTimeout(t);
-  }, [app, auth, onChange]);
-
-  async function rescore() {
-    setError(null);
-    setSending(true);
-    try {
-      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/tailored`, { body: { text } });
-      onChange(r.application);
-      setText("");
-    } catch (e) {
-      setError(e as ApiError);
-    } finally {
-      setSending(false);
-    }
-  }
-
-  const failed = app.tailored && !app.rescoring && app.tailoredScore === null;
-  return (
-    <section className="space-y-5">
-      <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-        <Check className="mt-0.5 size-5 shrink-0 text-emerald-400" aria-hidden="true" />
-        <div className="space-y-1">
-          <p className="font-medium">
-            In your tracker: {app.role} · {app.company}
-          </p>
-          <p className="text-sm text-zinc-300">
-            {device === "phone"
-              ? `Tell ${aiName} it's linked. It will give you the tailored resume and the apply link.`
-              : `Tell ${aiName} it's linked. It will help fill in the application and ask you before submitting.`}
-          </p>
-          {app.jobUrl && (
-            <a className="inline-flex items-center gap-1 text-sm underline underline-offset-2" href={app.jobUrl} target="_blank" rel="noopener noreferrer">
-              Apply link <ExternalLink className="size-3" aria-hidden="true" />
-            </a>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="HireLens score, your resume" value={app.score} />
-        <Stat label={`${aiName}'s estimate, tailored`} value={app.aiEstimate} note="not checked" />
-        <Stat label="HireLens score, tailored" value={app.tailoredScore} busy={app.rescoring} />
-      </div>
-
-      <div className="space-y-3 rounded-xl border bg-background/40 p-4">
-        <h4 className="font-medium">Check the tailored resume with HireLens</h4>
-        <p className="text-sm text-muted-foreground">Paste the tailored resume from {aiName}. HireLens scores it against this job the same way it scored your original.</p>
-        <label htmlFor="hl-tailored" className="sr-only">
-          Tailored resume
-        </label>
-        <Textarea id="hl-tailored" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the whole tailored resume here" className="text-sm" />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => void rescore()} disabled={sending || app.rescoring || text.trim().length < 200} aria-busy={sending || app.rescoring}>
-            {sending || app.rescoring ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-            {app.rescoring ? "Scoring… (about a minute)" : app.tailored ? "Score again" : "Score it"}
-          </Button>
-          {text.trim().length > 0 && text.trim().length < 200 && <span className="text-xs text-muted-foreground">Paste the whole resume, not a part.</span>}
-          {app.tailoredReportId && (
-            <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(app.tailoredReportId!)}>
-              View tailored report
-            </button>
-          )}
-        </div>
-        {failed && <p className="text-sm text-amber-300">The last check didn&apos;t finish. Paste it again to retry.</p>}
-        {error && <ErrorState error={error} />}
-      </div>
-
-      <Button variant="outline" onClick={onOpenTracker}>
-        Open tracker
-      </Button>
-    </section>
-  );
-}
-
-function Stat({ label, value, note, busy }: { label: string; value: number | null; note?: string; busy?: boolean }) {
-  return (
-    <div className="rounded-xl border bg-background/40 p-3">
-      <div className={cn("text-2xl font-bold", value !== null && scoreTone(value))}>{busy ? <Loader2 className="mx-auto size-6 animate-spin" aria-label="Scoring" /> : (value ?? "—")}</div>
-      <div className="mt-1 text-[11px] leading-tight text-muted-foreground">{label}</div>
-      {note && value !== null && <div className="text-[10px] text-muted-foreground/70">{note}</div>}
+    <div className="space-y-2 rounded-xl border bg-background/40 p-4">
+      <p className="flex items-center gap-2 font-medium">
+        {title}
+        {badge && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">{badge}</span>}
+      </p>
+      <p className="text-sm text-muted-foreground">{body}</p>
+      {children}
     </div>
   );
+}
+
+function KitPart({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  return (
+    <details ref={ref} open={open} className="group rounded-xl border bg-background/40 p-4 [&_summary::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between font-medium">
+        {title} <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-3 space-y-3">{children}</div>
+    </details>
+  );
+}
+
+function List({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium tracking-wide text-zinc-400 uppercase">{title}</p>
+      <ul className="list-disc space-y-0.5 pl-5 text-zinc-300">
+        {items.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CopyBtn({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() =>
+        void copyText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        })
+      }
+    >
+      {done ? <Check aria-hidden="true" /> : <ClipboardCopy aria-hidden="true" />} {done ? "Copied" : label}
+    </Button>
+  );
+}
+
+function Stat({ label, value, busy }: { label: string; value: number | null; busy?: boolean }) {
+  return (
+    <div className="rounded-xl border bg-background/40 p-3">
+      <div className={cn("text-2xl font-bold", value !== null && scoreTone(value))}>
+        {busy && value === null ? <Loader2 className="mx-auto size-6 animate-spin" aria-label="Scoring" /> : (value ?? "—")}
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+/** Printable page → "Save as PDF" (works on phones too, through the share/print sheet). */
+function downloadPdf(resume: string, name: string) {
+  const w = window.open("", "_blank");
+  if (!w) return;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const lines = resume.split("\n").map((l) => {
+    const t = l.trim();
+    if (!t) return "<br>";
+    if (/^[-•*]\s+/.test(t)) return `<li>${esc(t.replace(/^[-•*]\s+/, ""))}</li>`;
+    if (t.length < 40 && t === t.toUpperCase() && /[A-Z]/.test(t)) return `<h2>${esc(t)}</h2>`;
+    return `<p>${esc(t)}</p>`;
+  });
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)} – resume</title>
+<style>@page{margin:16mm}body{font:11pt/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:180mm;margin:0 auto}
+h2{font-size:11pt;letter-spacing:.06em;margin:14px 0 4px;border-bottom:1px solid #ccc}p{margin:2px 0}li{margin:2px 0 2px 18px}</style></head>
+<body>${lines.join("\n")}<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body></html>`);
+  w.document.close();
 }

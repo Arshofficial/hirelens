@@ -19,6 +19,7 @@ type HintChunk = { id: string; content: string };
 export type MatchHint = { task: "match"; resumeChunks: HintChunk[]; jdChunks: HintChunk[] };
 export type TailorHint = { task: "tailor"; resumeChunks: HintChunk[]; requirements: string[] };
 export type ChatHint = { task: "chat"; sources: { label: string; content: string }[]; question: string };
+export type KitHint = { task: "kit"; resume: string; title: string; company: string; requirements: string[] };
 export type ConverseHint = { task: "converse"; message: string; search: string | null };
 
 const GENERIC = new Set(
@@ -123,6 +124,18 @@ function mockTailor(h: TailorHint) {
   return { bullets };
 }
 
+/** Offline kit: the original resume (truthful by construction), with a role line, and a templated note. */
+function mockKit(h: KitHint) {
+  const resume = `${h.resume.trim()}\n\nTarget role: ${h.title} at ${h.company}`.slice(0, 13_000);
+  return {
+    resume: resume.length >= 50 ? resume : `${resume}\n(Test resume text)`.padEnd(60, "."),
+    changes: ["Added a target-role line (offline mock: no rewording)."],
+    gaps: h.requirements.slice(0, 2),
+    coverNote: `Test cover note: I'd like to apply for ${h.title} at ${h.company}. My resume shows the experience most relevant to this role.`,
+    answers: [{ question: `Why ${h.company}?`, answer: "(add yours)" }],
+  };
+}
+
 function mockChat(h: ChatHint): string {
   const q = new Set(keywords(h.question));
   const ranked = h.sources
@@ -147,9 +160,11 @@ export class MockProvider implements LlmProvider, EmbeddingProvider {
   constructor(readonly dim: number) {}
 
   async generateJson(req: JsonRequest) {
-    const h = req.hint as MatchHint | TailorHint | ConverseHint | undefined;
+    const h = req.hint as MatchHint | TailorHint | ConverseHint | KitHint | undefined;
     const out =
-      h?.task === "match"
+      h?.task === "kit"
+        ? mockKit(h)
+        : h?.task === "match"
         ? mockMatch(h)
         : h?.task === "tailor"
           ? mockTailor(h)

@@ -4,6 +4,7 @@ import { streamSSE } from "hono/streaming";
 import {
   ChatInput,
   ClaimReferralInput,
+  KitInput,
   ConfirmApplyAiInput,
   DeleteAccountInput,
   CreateApplicationInput,
@@ -23,6 +24,8 @@ import {
   type ApplicationDto,
   type MatchReport,
   type ReferralMeDto,
+  type ConnectorStatusDto,
+  type KitDto,
   type StartApplyAiDto,
   normalizeReferralCode,
   type DocumentDto,
@@ -40,6 +43,8 @@ import { sniffMime } from "../lib/parse.js";
 import { sha256 } from "../lib/text.js";
 import { jsonBody, parse } from "../lib/validate.js";
 import { streamChat } from "../services/chat.js";
+import { writeKit } from "../services/kit.js";
+import { registerMcp } from "./mcp.js";
 import { randomInt } from "node:crypto";
 import { PROVIDERS, SHARE_TTL_DAYS, buildApplyPrompt, newApplyCode, newShareToken, parseConfirmation } from "../services/apply.js";
 import { hitRateLimit, tokensUsedToday } from "../services/limits.js";
@@ -121,6 +126,8 @@ const toApp = (r: Record<string, unknown>): ApplicationDto => ({
   tailored: Boolean(r.tailored_doc_id),
   rescoring: Boolean(r.rescoring),
   appliedAt: r.applied_at ? new Date(r.applied_at as string).toISOString() : null,
+  queuedAt: r.queued_at ? new Date(r.queued_at as string).toISOString() : null,
+  hasKit: Boolean(r.kit),
 });
 
 /** Applications with live scores: the original-resume match and HireLens's re-score of the tailored resume. */
@@ -827,7 +834,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   // ---------- tracker ----------
   app.get("/v1/applications", async (c) => {
     const rows = await asUser(c, (q) =>
-      q.query(`${APP_SELECT} where a.user_id = $1 and a.status <> 'preparing' order by coalesce(a.applied_at, a.created_at) desc limit 200`, [p(c).userId]),
+      q.query(`${APP_SELECT} where a.user_id = $1 and (a.status <> 'preparing' or a.queued_at is not null) order by coalesce(a.applied_at, a.queued_at, a.created_at) desc limit 200`, [p(c).userId]),
     );
     return c.json({ applications: rows.map(toApp) });
   });
@@ -1001,11 +1008,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   });
 
   // HireLens's own check of the tailored resume: same matcher, same job, so the two scores compare fairly.
-  app.post("/v1/applications/:id/tailored", async (c) => {
-    writable(c);
-    await llmLimit(c);
-    const { id } = parse(IdParam, c.req.param());
-    const { text } = parse(TailoredResumeInput, await jsonBody(c.req));
+  /** Save a tailored resume for an application and have HireLens score it (and the original) against the job. */
+  async function rescoreTailored(c: C, id: string, text: string) {
     const userId = p(c).userId;
     const appRow = await loadApp(c, id);
     if (!appRow.posting_id || !appRow.resume_id) throw new AppError("CONFLICT", "Only Apply with AI jobs can be re-scored");
@@ -1032,8 +1036,132 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       }
     });
     deps.kickWorker();
+  }
+
+  app.post("/v1/applications/:id/tailored", async (c) => {
+    writable(c);
+    await llmLimit(c);
+    const { id } = parse(IdParam, c.req.param());
+    const { text } = parse(TailoredResumeInput, await jsonBody(c.req));
+    await rescoreTailored(c, id, text);
     return c.json({ application: toApp(await loadApp(c, id)) }, 202);
   });
+
+  // ---------- native Apply with AI: HireLens writes the kit; the user's Claude can apply via the connector ----------
+  app.post("/v1/apply-ai/kit", async (c) => {
+    writable(c);
+    await llmLimit(c);
+    const body = parse(KitInput, await jsonBody(c.req));
+    const userId = p(c).userId;
+    const posting = await getPosting(deps.db, body.postingId);
+    const [resume] = await asUser(c, (q) =>
+      q.query<{ id: string; title: string; status: string; raw_text: string | null }>(
+        "select id, title, status, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume'",
+        [body.resumeId, userId],
+      ),
+    );
+    if (!resume) throw new AppError("NOT_FOUND", "Resume not found");
+    if (resume.status !== "ready" || !resume.raw_text) throw new AppError("CONFLICT", "Your resume is still processing — try again in a few seconds");
+    const { jdId } = await postingToJd(deps, userId, posting.id);
+    const row = await asUser(c, async (q) => {
+      const [existing] = await q.query<Record<string, unknown>>(
+        "select * from public.applications where user_id = $1 and posting_id = $2 and resume_id = $3 and via = 'ai' order by created_at desc limit 1",
+        [userId, posting.id, resume.id],
+      );
+      if (existing) return existing;
+      const [{ n } = { n: 0 }] = await q.query<{ n: number }>(
+        "select count(*)::int as n from public.applications where user_id = $1 and via = 'ai' and created_at > now() - interval '24 hours'",
+        [userId],
+      );
+      if (n >= deps.env.APPLY_AI_DAILY_LIMIT)
+        throw new AppError("RATE_LIMITED", `You've used Apply with AI for ${n} jobs in the last 24 hours. Try again tomorrow.`, { retryAfterSeconds: 3600 });
+      const [r] = await q.query<Record<string, unknown>>(
+        `insert into public.applications (user_id, jd_id, posting_id, resume_id, company, role, status, via)
+         values ($1,$2,$3,$4,$5,$6,'preparing','ai') returning *`,
+        [userId, jdId, posting.id, resume.id, posting.company.slice(0, 120) || "Unknown company", posting.title.slice(0, 120) || "Untitled role"],
+      );
+      return r!;
+    });
+    const id = String(row.id);
+    if (row.kit && !body.refresh) return c.json({ application: toApp(await loadApp(c, id)), kit: row.kit as KitDto });
+    const [rep] = await asUser(c, (q) =>
+      q.query<{ report: MatchReport }>("select report from public.match_reports where user_id = $1 and resume_id = $2 and jd_id = $3 order by created_at desc limit 1", [userId, resume.id, jdId]),
+    );
+    const kit = await writeKit(deps, callCtx(p(c), c.get("requestId")), { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null });
+    await asUser(c, (q) => q.query("update public.applications set kit = $2, kit_model = $3, updated_at = now() where id = $1", [id, JSON.stringify(kit), kit.model]));
+    // HireLens scores the tailored resume (and the original, if not scored yet) with its own matcher.
+    await rescoreTailored(c, id, kit.resume).catch((e: Error) => c.get("log").warn({ err: e.message }, "kit_rescore_failed"));
+    return c.json({ application: toApp(await loadApp(c, id)), kit }, 201);
+  });
+
+  app.get("/v1/applications/:id/kit", async (c) => {
+    const { id } = parse(IdParam, c.req.param());
+    const row = await loadApp(c, id);
+    if (!row.kit) throw new AppError("NOT_FOUND", "No application kit yet");
+    return c.json({ application: toApp(row), kit: row.kit as KitDto });
+  });
+
+  // Hand a prepared application to the user's own Claude (it reads the queue through the HireLens connector).
+  app.post("/v1/applications/:id/queue", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    const row = await loadApp(c, id);
+    if (!row.kit) throw new AppError("CONFLICT", "Prepare the application first");
+    await asUser(c, (q) => q.query("update public.applications set queued_at = coalesce(queued_at, now()), ai_provider = 'anthropic', updated_at = now() where id = $1 and user_id = $2", [id, p(c).userId]));
+    return c.json({ application: toApp(await loadApp(c, id)) });
+  });
+  app.delete("/v1/applications/:id/queue", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    await asUser(c, (q) => q.query("update public.applications set queued_at = null, updated_at = now() where id = $1 and user_id = $2", [id, p(c).userId]));
+    return c.json({ application: toApp(await loadApp(c, id)) });
+  });
+
+  /** "Did you apply?" → yes. Also used by the connector when Claude finishes an application. */
+  async function markApplied(q: Queryable, userId: string, id: string, provider?: "anthropic" | "openai") {
+    const [r] = await q.query<{ id: string }>(
+      `update public.applications
+          set status = case when status in ('preparing', 'analysed') then 'applied' else status end,
+              applied_at = coalesce(applied_at, now()), queued_at = null,
+              ai_provider = coalesce($3, ai_provider), updated_at = now()
+        where id = $1 and user_id = $2 returning id`,
+      [id, userId, provider ?? null],
+    );
+    if (!r) throw new AppError("NOT_FOUND", "Application not found");
+  }
+  app.post("/v1/applications/:id/applied", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    const body = (await jsonBody(c.req).catch(() => ({}))) as { provider?: string };
+    const provider = body?.provider === "openai" || body?.provider === "anthropic" ? body.provider : undefined;
+    await asUser(c, (q) => markApplied(q, p(c).userId, id, provider));
+    return c.json({ application: toApp(await loadApp(c, id)) });
+  });
+
+  // ---------- HireLens connector (MCP) for the user's own Claude ----------
+  app.get("/v1/connector", async (c) => {
+    const [r] = await deps.db.query<{ created_at: Date; last_used_at: Date | null }>("select created_at, last_used_at from public.connector_keys where user_id = $1", [p(c).userId]);
+    const out: ConnectorStatusDto = { connected: Boolean(r), createdAt: r ? new Date(r.created_at).toISOString() : null, lastUsedAt: r?.last_used_at ? new Date(r.last_used_at).toISOString() : null };
+    return c.json(out);
+  });
+  /** New connector link (replaces any old one). The token is shown once; only its hash is stored. */
+  app.post("/v1/connector", async (c) => {
+    writable(c);
+    const token = `hlc_${newShareToken()}`;
+    await deps.db.query(
+      `insert into public.connector_keys (user_id, token_hash) values ($1, $2)
+       on conflict (user_id) do update set token_hash = excluded.token_hash, created_at = now(), last_used_at = null`,
+      [p(c).userId, sha256(token)],
+    );
+    return c.json({ url: `${publicBase(c)}/mcp/${token}` }, 201);
+  });
+  app.delete("/v1/connector", async (c) => {
+    writable(c);
+    await deps.db.query("delete from public.connector_keys where user_id = $1", [p(c).userId]);
+    return c.body(null, 204);
+  });
+
+  registerMcp(app, deps, { markApplied });
 
   // Private, expiring resume link for the user's own AI (Apply with AI). The token is the only key.
   app.get("/share/resume/:token", async (c) => {

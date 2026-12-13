@@ -237,3 +237,10 @@ display API that needs each end user's IP, not meant for storing postings).
 - Adzuna free key: 250 calls/day, 1,000/week, 2,500/month, meant for evaluation; larger use needs an agreement with Adzuna. HireLens paces ~75 calls/day and stops at 240/day, 950/week, 2,400/30 days (`ADZUNA_MAX_PER_*`).
 - Jooble free key: a small fixed number of requests (reported as 500 in total). HireLens searches 7 locations every 3 days and stops at `JOOBLE_MAX_CALLS` (450).
 - When a cap is reached the source is skipped quietly (not shown as failing) and checked again next interval. Jobs already in the pool stay until they're 45 days old.
+
+## Apply with AI (native, 13 Dec 2026)
+- HireLens writes the application kit itself (`POST /v1/apply-ai/kit`): tailored resume, cover note, answers, from the user's real resume only. New skills not in the original are flagged as warnings. HireLens then scores the tailored resume.
+- Apply with Claude: the job goes into the user's queue; their own Claude reads it through the HireLens connector (`/mcp/<private link>`, MCP over HTTP) and marks it applied. Link created on the Account page (stored as a hash). Form filling needs Claude in Chrome (paid Claude plans); on free plans Claude guides step by step.
+- Apply with ChatGPT: copies job + tailored resume, opens ChatGPT; "Did you apply?" marks it in the tracker.
+- Apply myself: open the job, resume as PDF (browser print), "Did you apply?".
+- Migration `0010_native_apply.sql`. The older prompt/code endpoints remain but the UI no longer uses them.

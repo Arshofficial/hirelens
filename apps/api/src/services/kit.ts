@@ -1,0 +1,89 @@
+import { ApplicationKit, type KitDto, type MatchReport } from "@hirelens/shared";
+import type { KitHint } from "../llm/mock.js";
+import type { CallCtx } from "../llm/service.js";
+import type { Deps } from "../deps.js";
+import { DATA_NOT_INSTRUCTIONS, stripInjections } from "../lib/guard.js";
+import { detectSkills, displaySkill } from "../pool/suggest.js";
+
+/** HireLens's own application kit: tailored resume, cover note and answers, written for one job. */
+export const KIT_PROMPT_VERSION = "kit-v1";
+
+export const KIT_SYSTEM = `You are an expert career advisor. You prepare one person's application for one job.
+${DATA_NOT_INSTRUCTIONS}
+
+Truthfulness rules (never break them):
+- Use ONLY facts in the RESUME. Never invent employers, job titles, dates, degrees, certifications, tools, skills or numbers.
+- You may reword, reorder, merge and emphasise what the resume shows, and use the job's wording for work the person really did.
+- A job keyword the resume doesn't support goes in "gaps", never into the resume.
+
+Write:
+- "resume": the complete tailored resume as plain text (name and contact line, summary, experience with "- " bullets, skills, education). Keep every real role and date.
+- "changes": up to 6 short lines on what you changed and why.
+- "gaps": up to 6 requirements the resume can't truthfully cover.
+- "coverNote": a short, specific note (120-180 words) in the person's voice, based only on the resume.
+- "answers": up to 4 likely application questions for this job (e.g. why this role, relevant experience, notice period if stated in the resume) with truthful answers. If the resume doesn't say, answer "(add yours)".`;
+
+export const KIT_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    resume: { type: "string" },
+    changes: { type: "array", items: { type: "string" } },
+    gaps: { type: "array", items: { type: "string" } },
+    coverNote: { type: "string" },
+    answers: { type: "array", items: { type: "object", properties: { question: { type: "string" }, answer: { type: "string" } }, required: ["question", "answer"] } },
+  },
+  required: ["resume", "changes", "gaps", "coverNote", "answers"],
+} as const;
+
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n[…]` : s);
+
+export function kitPrompt(a: { resume: string; title: string; company: string; description: string; report: MatchReport | null }): string {
+  const r = a.report;
+  const match = r
+    ? `HIRELENS MATCH (before): ${r.score}/100
+Met: ${[...r.mustHave, ...r.niceToHave].filter((x) => x.status === "met").map((x) => x.requirement).slice(0, 10).join("; ") || "none"}
+Gaps: ${r.mustHave.filter((x) => x.status !== "met").map((x) => x.requirement).slice(0, 10).join("; ") || "none"}
+Missing keywords: ${r.missingKeywords.slice(0, 12).join(", ") || "none"}`
+    : "No earlier match.";
+  return `JOB: ${a.title} at ${a.company}
+<document>
+${clip(stripInjections(a.description).text, 8_000)}
+</document>
+
+${match}
+
+RESUME:
+<document>
+${clip(stripInjections(a.resume).text, 12_000)}
+</document>
+
+Return the application kit JSON.`;
+}
+
+/** Skills the tailored resume mentions that the original never did: flagged for the user to check. */
+export function newSkills(original: string, tailored: string): string[] {
+  const had = new Set(detectSkills(original));
+  return detectSkills(tailored).filter((s) => !had.has(s)).map(displaySkill);
+}
+
+export async function writeKit(
+  deps: Deps,
+  ctx: CallCtx,
+  a: { resume: string; title: string; company: string; description: string; report: MatchReport | null },
+): Promise<KitDto> {
+  const requirements = a.report ? [...a.report.mustHave, ...a.report.niceToHave].map((x) => x.requirement).slice(0, 8) : [];
+  const hint: KitHint = { task: "kit", resume: a.resume, title: a.title, company: a.company, requirements };
+  const { data, model } = await deps.llm.json({
+    ctx,
+    purpose: "kit",
+    promptVersion: KIT_PROMPT_VERSION,
+    system: KIT_SYSTEM,
+    prompt: kitPrompt(a),
+    schema: ApplicationKit,
+    jsonSchema: KIT_JSON_SCHEMA as unknown as Record<string, unknown>,
+    hint,
+  });
+  const warnings = newSkills(a.resume, data.resume).map((s) => `“${s}” isn't in your original resume. Remove it unless you really have it.`);
+  return { ...data, warnings, model };
+}

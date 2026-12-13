@@ -72,7 +72,7 @@ for (const size of SIZES) {
     await expect(posting.getByRole("region", { name: "Job description" })).toBeVisible();
     await shot("posting");
     await posting.getByRole("button", { name: "Apply with AI" }).click();
-    await expect(page.getByRole("dialog", { name: "Apply with AI" }).getByRole("button", { name: /Use Claude/ })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Apply with AI" }).getByText("How do you want to apply?")).toBeVisible({ timeout: 30_000 });
     await shot("apply-ai");
     await page.getByRole("button", { name: "Back to Job posting" }).click();
     await posting.getByRole("button", { name: /match with my resume/i }).click();

@@ -82,7 +82,8 @@ export function TrackerView({
                       {a.via === "ai" && (
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
-                            <Wand2 className="size-3" aria-hidden="true" /> Applied with {a.provider === "openai" ? "ChatGPT" : "Claude"}
+                            <Wand2 className="size-3" aria-hidden="true" />{" "}
+                            {a.status === "preparing" ? "Waiting for Claude" : a.provider ? `Applied with ${a.provider === "openai" ? "ChatGPT" : "Claude"}` : "Applied with AI help"}
                           </span>
                           {a.jobUrl && (
                             <a className="inline-flex items-center gap-0.5 underline underline-offset-2" href={a.jobUrl} target="_blank" rel="noopener noreferrer">
@@ -103,6 +104,11 @@ export function TrackerView({
                       {a.rescoring && <span className="text-xs text-muted-foreground"> · scoring…</span>}
                     </TableCell>
                     <TableCell>
+                      {a.status === "preparing" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-xs text-violet-200">
+                          <Wand2 className="size-3" aria-hidden="true" /> In Claude queue
+                        </span>
+                      ) : (
                       <select
                         aria-label={`Status for ${a.company} – ${a.role}`}
                         className="h-8 rounded-md border bg-background px-2 text-sm capitalize disabled:opacity-70"
@@ -116,12 +122,13 @@ export function TrackerView({
                           </option>
                         ))}
                       </select>
+                      )}
                     </TableCell>
                     <TableCell className="text-muted-foreground">{fmtDate(a.appliedAt ?? a.createdAt)}</TableCell>
                     <TableCell className="space-x-3 whitespace-nowrap">
                       {a.via === "ai" && a.postingId && onOpenApplyAi && (
                         <button className="text-sm underline underline-offset-2" onClick={() => onOpenApplyAi(a)}>
-                          {a.tailoredScore === null ? "Check tailored resume" : "Details"}
+                          {a.hasKit ? "Application kit" : a.tailoredScore === null ? "Check tailored resume" : "Details"}
                           <span className="sr-only"> for {a.company}</span>
                         </button>
                       )}

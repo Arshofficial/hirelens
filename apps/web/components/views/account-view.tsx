@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/use-api";
+import { ConnectorSetup } from "@/components/chat/apply-ai";
+import type { ConnectorStatusDto } from "@hirelens/shared";
 
 /** Account: who's signed in, and permanent deletion of the account and all its data. */
 export function AccountView() {
@@ -41,6 +44,8 @@ export function AccountView() {
         <p className="text-muted-foreground">Signed in as {email ?? "—"}</p>
       </div>
 
+      <ConnectorPanel />
+
       <section aria-label="Delete account" className="space-y-3 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
         <h4 className="font-medium text-red-200">Delete account</h4>
         <p className="text-sm text-zinc-300">
@@ -57,5 +62,40 @@ export function AccountView() {
         {error && <ErrorState error={error} />}
       </section>
     </div>
+  );
+}
+
+/** The HireLens connector for Claude: status, new link (replaces the old one), remove. */
+function ConnectorPanel() {
+  const { auth } = useSession();
+  const { data, reload } = useApi<ConnectorStatusDto>("/v1/connector");
+  const [editing, setEditing] = useState(false);
+  return (
+    <section aria-label="Claude connector" className="space-y-3 rounded-xl border bg-background/40 p-4">
+      <h4 className="font-medium">Claude connector</h4>
+      <p className="text-sm text-muted-foreground">
+        Lets your own Claude read the jobs you queue with Apply with AI, help you apply, and mark them applied here.
+      </p>
+      {data?.connected && !editing ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-emerald-300">Connected</span>
+          <span className="text-muted-foreground">· last used {data.lastUsedAt ? new Date(data.lastUsedAt).toLocaleString() : "never"}</span>
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            New link
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void api(auth, "/v1/connector", { method: "DELETE" }).then(reload)}>
+            Disconnect
+          </Button>
+        </div>
+      ) : (
+        <ConnectorSetup
+          connected={Boolean(data?.connected)}
+          onDone={() => {
+            setEditing(false);
+            reload();
+          }}
+        />
+      )}
+    </section>
   );
 }

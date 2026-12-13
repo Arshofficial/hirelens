@@ -110,6 +110,21 @@ export function normalizeReferralCode(raw: string): string | null {
   const t = raw.trim().toUpperCase().replace(/\s+/g, "").replace(/^HLR-?/, "");
   return /^[2-9A-HJKMNP-Z]{6}$/.test(t) ? `HLR-${t}` : null;
 }
+export const ApplicationKit = z.object({
+  resume: z.string().min(50).max(14_000),
+  changes: z.array(z.string().min(2).max(300)).max(8),
+  gaps: z.array(z.string().min(2).max(300)).max(8),
+  coverNote: z.string().min(20).max(2_000),
+  answers: z.array(z.object({ question: z.string().min(3).max(200), answer: z.string().min(2).max(1_200) })).max(6),
+});
+export type ApplicationKit = z.infer<typeof ApplicationKit>;
+export const KitInput = z.object({ postingId: Uuid, resumeId: Uuid, refresh: z.boolean().optional() });
+export type KitDto = ApplicationKit & {
+  /** Skills that appear in the tailored resume but not in the original: shown to the user to check. */
+  warnings: string[];
+  model: string;
+};
+
 export const DeleteAccountInput = z.object({ confirm: z.string().trim().min(3).max(320) });
 export const ClaimReferralInput = z.object({ code: z.string().trim().min(1).max(40) });
 
@@ -298,6 +313,9 @@ export type ApplicationDto = {
   /** True while that tailored resume is being re-scored. */
   rescoring: boolean;
   appliedAt: string | null;
+  /** Waiting in the user's Claude queue (HireLens connector). */
+  queuedAt: string | null;
+  hasKit: boolean;
 };
 
 export type ReferralMeDto = {
@@ -310,6 +328,8 @@ export type ReferralMeDto = {
   referredBy: string | null;
   rules: { sharePct: number; minPayoutUsd: number; paidPlansLive: boolean };
 };
+
+export type ConnectorStatusDto = { connected: boolean; createdAt: string | null; lastUsedAt: string | null };
 
 export type StartApplyAiDto = { application: ApplicationDto; code: string; prompt: string; openUrl: string; appUrl: string };
 
