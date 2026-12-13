@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandMark } from "@/components/brand-mark";
 import { useEffect, useMemo, useState } from "react";
 import { LogIn, LogOut, PanelLeft, Search, SquarePen, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -61,7 +62,7 @@ export function Sidebar({
         <div className={cn("flex items-center gap-1 px-2 pt-3 pb-2", open ? "justify-between" : "flex-col")}>
           {open ? (
             <span className="flex items-center gap-2 px-2 font-semibold tracking-tight">
-              <span className="hl-rim [--hl-r:8px] flex size-7 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white">H</span>
+              <BrandMark className="size-7" />
               HireLens
             </span>
           ) : null}

@@ -1,16 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- HireLens: a person seen through a lens -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f43f5e"/>
-      <stop offset="0.35" stop-color="#a855f7"/>
-      <stop offset="0.7" stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#22d3ee"/>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a5b4fc"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
     </linearGradient>
+    <clipPath id="l"><circle cx="29" cy="29" r="15"/></clipPath>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#g)"/>
-  <rect x="7" y="7" width="50" height="50" rx="12" fill="#09090b"/>
-  <!-- lens: an H inside a ring, with a handle -->
-  <circle cx="29" cy="29" r="15" fill="none" stroke="url(#g)" stroke-width="5"/>
-  <path d="M40 40 L50 50" stroke="url(#g)" stroke-width="6" stroke-linecap="round"/>
-  <path d="M23.5 21.5v15M34.5 21.5v15M23.5 29h11" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#18181b" stroke="#3f3f46" stroke-width="2"/>
+  <g clip-path="url(#l)">
+    <circle cx="29" cy="25" r="5.5" fill="url(#a)"/>
+    <path d="M17.5 44c1.4-7 6-10.5 11.5-10.5S39.1 37 40.5 44" fill="url(#a)" opacity="0.85"/>
+  </g>
+  <circle cx="29" cy="29" r="15" fill="none" stroke="#e4e4e7" stroke-width="3.5"/>
+  <path d="M40.5 40.5 L49 49" stroke="#e4e4e7" stroke-width="5" stroke-linecap="round"/>
 </svg>

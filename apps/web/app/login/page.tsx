@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { normalizeReferralCode } from "@hirelens/shared";
+import { BrandMark } from "@/components/brand-mark";
 import { checkReferral, rememberSignupSource, setPendingReferral } from "@/lib/referral";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/lib/session";
@@ -131,7 +132,9 @@ function LoginForm() {
       <div className="hl-rim relative z-10 w-full max-w-sm rounded-2xl [--hl-r:16px]">
         <div className="space-y-5 rounded-2xl bg-card p-6">
           <div className="space-y-1">
-            <span className="text-sm font-medium text-zinc-400">HireLens</span>
+            <span className="flex items-center gap-2 text-sm font-medium text-zinc-400">
+              <BrandMark className="size-6" /> HireLens
+            </span>
             <h1 className="text-2xl font-semibold tracking-tight">{COPY[mode].title}</h1>
           </div>
 
