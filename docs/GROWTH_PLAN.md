@@ -1,19 +1,28 @@
 # HireLens — growth plan (planning only, nothing built yet)
 
-Logged 13 Dec 2026. Status: ideas to decide on; no code or spend yet.
+Logged 13 Dec 2026. Status: planning; referral and pricing rules decided (sections 2 and 5); nothing built yet.
 
 ## 1. Talent pool is the asset
 - The goal is a large pool of signed-up candidates (the "talent pool").
 - Phase 1: freshers, through universities and grad schools (placement cells, student clubs, campus ambassadors).
 - Phase 2: experienced people, through professional forums and communities.
 
-## 2. Referral rewards ("a cut" on sign-up)
-- People who bring sign-ups earn a reward per qualified sign-up.
-- Open questions:
-  - Who gets the cut: the referrer, the new user, or both?
-  - What counts as qualified (verified email, resume uploaded, first Apply with AI)?
-  - Cash or free Apply-with-AI credits? Credits cost $0 to start; cash needs a payout provider and KYC.
-- Guard against fake sign-ups: one reward per verified person, a hold period, a cap per referrer.
+## 2. Referral rewards — decided 13 Dec 2026
+- Who earns: human promoters. College collaborators first; any student with strong potential can become one.
+- What counts: a paid conversion. A sign-up alone earns nothing.
+- How it's tracked: a "Referred by" box on the sign-up form captures each user's referrer. Rewards go to that referrer.
+- Reward: 10% of every order the referred user pays, recurring.
+- Paid in cash.
+- Cash-out: once a referrer's balance reaches the minimum, $20 (was $100).
+- Payout provider: choose one when the first referrer nears the minimum.
+- Guards still needed: no self-referral, one referrer per user (fixed at sign-up), rewards held until the payment can no longer be refunded.
+
+What 10% means in money (before payment-provider fees):
+| Plan | Price | Referrer's 10% | Paid orders to reach $20 |
+|---|---|---|---|
+| Monthly | $1 / month | $0.10 per month | 200 paid months |
+| Yearly | $12 / year | $1.20 per year | about 17 yearly orders |
+| Yearly on offer | $6 / year | $0.60 per year | about 34 yearly orders |
 
 ## 3. HireLens Business Development Partner roles (commission-based)
 - List HireLens's own roles on the market, modelled on commission-only partner roles like this one seen in the pool:
@@ -30,9 +39,11 @@ Logged 13 Dec 2026. Status: ideas to decide on; no code or spend yet.
 - A person reviews and posts each reply, from an account that says it is from or affiliated with HireLens, and only where the group's rules allow promotion.
 - Not planned: bots that post on their own, or that drop the link while hiding the affiliation. That breaks most groups' rules, gets accounts banned, and would damage trust in HireLens.
 
-## 5. Pricing (from the Apply with AI plan)
-- First 3 Apply-with-AI jobs free, then $1/month (proposed).
-- Payment fees take a large share of $1; consider a yearly price or a credits pack instead.
+## 5. Pricing — decided 13 Dec 2026
+- First 3 Apply-with-AI jobs free.
+- Then: $1 a month, or $12 a year.
+- Launch offer: $6 a year.
+- Note: card fees take a large share of a $1 charge, so the yearly plans keep more per user.
 
 ## 6. Product items
 - Sign up with Google: shown as "Coming soon" on the sign-in page. To enable it: create a Google Cloud OAuth client and add it in Supabase Auth → Providers → Google (free).
