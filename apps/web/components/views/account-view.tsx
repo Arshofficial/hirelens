@@ -12,7 +12,7 @@ import { ConnectorSetup } from "@/components/chat/apply-ai";
 import type { ConnectorClient, ConnectorStatusDto } from "@hirelens/shared";
 
 /** Account: who's signed in, and permanent deletion of the account and all its data. */
-export function AccountView() {
+export function AccountView({ hasResume = true, onNeedResume }: { hasResume?: boolean; onNeedResume?: () => void }) {
   const { auth, email, signOut } = useSession();
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,8 +44,20 @@ export function AccountView() {
         <p className="text-muted-foreground">Signed in as {email ?? "—"}</p>
       </div>
 
-      <ConnectorPanel client="chatgpt" />
-      <ConnectorPanel client="claude" />
+      {hasResume ? (
+        <>
+          <ConnectorPanel client="chatgpt" />
+          <ConnectorPanel client="claude" />
+        </>
+      ) : (
+        <section aria-label="AI connectors" className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-4 opacity-80">
+          <h4 className="font-medium">ChatGPT and Claude connectors</h4>
+          <p className="text-sm text-muted-foreground">Add your resume first. Connectors hand your applications to ChatGPT or Claude, and applications start from your resume.</p>
+          <Button size="sm" onClick={onNeedResume}>
+            Add your resume
+          </Button>
+        </section>
+      )}
 
       <section aria-label="Delete account" className="space-y-3 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
         <h4 className="font-medium text-red-200">Delete account</h4>

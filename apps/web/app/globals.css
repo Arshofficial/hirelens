@@ -205,3 +205,8 @@ dialog.hl-modal[data-closing]::backdrop { animation: hl-backdrop-out 260ms ease-
   dialog.hl-modal[open], dialog.hl-modal[open]::backdrop, dialog.hl-modal[data-closing], dialog.hl-modal[data-closing]::backdrop { animation: none; }
   .hl-modal-frame { transition: none; }
 }
+
+/* "Add your resume first": the card rises in with a soft glow pulse. */
+@keyframes hl-nudge { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(165,180,252,0.45); } 100% { box-shadow: 0 0 0 14px rgba(165,180,252,0); } }
+.hl-nudge { animation: hl-nudge 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .hl-nudge { animation: none; } }

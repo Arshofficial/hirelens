@@ -104,11 +104,18 @@ export function PostingDetail({
           {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
           {running ? phase : resumeId ? "Match with my resume" : "Attach a resume to match"}
         </Button>
-        <Button variant="outline" asChild>
-          <a href={p.url} target="_blank" rel="noopener noreferrer">
+        {resumeId ? (
+          <Button variant="outline" asChild>
+            <a href={p.url} target="_blank" rel="noopener noreferrer">
+              Apply on employer site <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        ) : (
+          // Every action needs the resume first: it takes the user to the start screen to add it.
+          <Button variant="outline" onClick={onNeedResume}>
             Apply on employer site <ExternalLink aria-hidden="true" />
-          </a>
-        </Button>
+          </Button>
+        )}
       </div>
       <div aria-live="polite">
         {matchError && <ErrorState error={matchError} onRetry={startMatch} />}

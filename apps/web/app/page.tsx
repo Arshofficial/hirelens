@@ -123,6 +123,7 @@ export default function Home() {
   const [home, setHome] = useState<HomeDto | null>(null);
   const [homeChoice, setHomeChoiceState] = useState<string | null>(null);
   const [skipResume, setSkipResume] = useState(false);
+  const [resumeNudge, setResumeNudge] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<ApiError | null>(null);
   const [pool, setPool] = useState<PoolStatsDto | null>(null);
@@ -205,6 +206,19 @@ export default function Home() {
       /* ignore */
     }
   }, [chatKey]);
+  // HireLens needs a resume to work: actions that need one bring the user back to the start screen,
+  // with the "Start with your resume" card showing (even if they chose "Just chat for now" earlier).
+  const needResume = () => {
+    closeAllModals();
+    newChat();
+    setSkipResume(false);
+    try {
+      window.localStorage.removeItem(`hirelens.skipResume:${chatKey}`);
+    } catch {
+      /* ignore */
+    }
+    setResumeNudge((n) => n + 1);
+  };
   const dismissResumePrompt = () => {
     setSkipResume(true);
     try {
@@ -454,7 +468,7 @@ export default function Home() {
     {
       icon: Sparkles,
       label: "My matches",
-      onClick: () => (resume?.status === "ready" ? pushModal({ type: "matches", resumeId: resume.id }) : fileRef.current?.click()),
+      onClick: () => (resume?.status === "ready" ? pushModal({ type: "matches", resumeId: resume.id }) : pushModal({ type: "documents" })),
     },
     { icon: FileText, label: "Documents", onClick: () => pushModal({ type: "documents" }) },
     { icon: KanbanSquare, label: "Tracker", onClick: () => pushModal({ type: "tracker" }) },
@@ -562,7 +576,7 @@ export default function Home() {
                 )}
               </p>
               {resumeChecked && !resume && !skipResume && (
-                <div className="hl-rim mx-auto mt-6 max-w-md rounded-2xl [--hl-r:16px]" role="region" aria-label="Add your resume">
+                <div key={resumeNudge} className={cn("hl-rim mx-auto mt-6 max-w-md rounded-2xl [--hl-r:16px]", resumeNudge > 0 && "hl-nudge")} role="region" aria-label="Add your resume">
                   <div className="rounded-2xl bg-zinc-950 p-5 text-left">
                     <p className="flex items-center gap-2 font-medium">
                       <FileText className="size-4 text-zinc-400" aria-hidden="true" /> Start with your resume
@@ -718,10 +732,7 @@ export default function Home() {
                 resumeId={resume?.status === "ready" ? resume.id : null}
                 onReport={openReport}
                 onApplyAi={() => pushModal({ type: "applyAi", postingId: m.id })}
-                onNeedResume={() => {
-                  closeAllModals();
-                  fileRef.current?.click();
-                }}
+                onNeedResume={needResume}
               />
             )}
             {m.type === "applyAi" && (
@@ -731,10 +742,7 @@ export default function Home() {
                 resumeId={resume?.status === "ready" ? resume.id : null}
                 onOpenTracker={() => pushModal({ type: "tracker" })}
                 onOpenReport={openReport}
-                onNeedResume={() => {
-                  closeAllModals();
-                  fileRef.current?.click();
-                }}
+                onNeedResume={needResume}
               />
             )}
             {m.type === "matches" && <MatchesView resumeId={m.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
@@ -750,7 +758,7 @@ export default function Home() {
               />}
             {m.type === "metrics" && <MetricsView />}
             {m.type === "referrals" && <ReferralsView />}
-            {m.type === "account" && <AccountView />}
+            {m.type === "account" && <AccountView hasResume={resume?.status === "ready"} onNeedResume={needResume} />}
             {m.type === "docs" && <DocsView />}
             {m.type === "pool" && <PoolView onOpen={openPosting} initialQuery={m.query} />}
           </ModalPane>
