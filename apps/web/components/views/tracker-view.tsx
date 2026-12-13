@@ -83,7 +83,7 @@ export function TrackerView({
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <Wand2 className="size-3" aria-hidden="true" />{" "}
-                            {a.status === "preparing" ? "Waiting for Claude" : a.provider ? `Applied with ${a.provider === "openai" ? "ChatGPT" : "Claude"}` : "Applied with AI help"}
+                            {a.status === "preparing" ? `Waiting for ${a.provider === "openai" ? "ChatGPT" : "Claude"}` : a.provider ? `Applied with ${a.provider === "openai" ? "ChatGPT" : "Claude"}` : "Applied with AI help"}
                           </span>
                           {a.jobUrl && (
                             <a className="inline-flex items-center gap-0.5 underline underline-offset-2" href={a.jobUrl} target="_blank" rel="noopener noreferrer">
@@ -106,7 +106,7 @@ export function TrackerView({
                     <TableCell>
                       {a.status === "preparing" ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-xs text-violet-200">
-                          <Wand2 className="size-3" aria-hidden="true" /> In Claude queue
+                          <Wand2 className="size-3" aria-hidden="true" /> In {a.provider === "openai" ? "ChatGPT" : "Claude"} queue
                         </span>
                       ) : (
                       <select

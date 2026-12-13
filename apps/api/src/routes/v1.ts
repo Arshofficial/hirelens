@@ -25,6 +25,8 @@ import {
   type MatchReport,
   type ReferralMeDto,
   type ConnectorStatusDto,
+  type ConnectorClient,
+  CONNECTOR_CLIENTS,
   type KitDto,
   type StartApplyAiDto,
   normalizeReferralCode,
@@ -1107,7 +1109,11 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const { id } = parse(IdParam, c.req.param());
     const row = await loadApp(c, id);
     if (!row.kit) throw new AppError("CONFLICT", "Prepare the application first");
-    await asUser(c, (q) => q.query("update public.applications set queued_at = coalesce(queued_at, now()), ai_provider = 'anthropic', updated_at = now() where id = $1 and user_id = $2", [id, p(c).userId]));
+    const body = (await jsonBody(c.req).catch(() => ({}))) as { provider?: string };
+    const provider = body?.provider === "openai" ? "openai" : "anthropic";
+    await asUser(c, (q) =>
+      q.query("update public.applications set queued_at = coalesce(queued_at, now()), ai_provider = $3, updated_at = now() where id = $1 and user_id = $2", [id, p(c).userId, provider]),
+    );
     return c.json({ application: toApp(await loadApp(c, id)) });
   });
   app.delete("/v1/applications/:id/queue", async (c) => {
@@ -1139,25 +1145,38 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   });
 
   // ---------- HireLens connector (MCP) for the user's own Claude ----------
+  const clientOf = (v: unknown): ConnectorClient => (v === "chatgpt" ? "chatgpt" : "claude");
   app.get("/v1/connector", async (c) => {
-    const [r] = await deps.db.query<{ created_at: Date; last_used_at: Date | null }>("select created_at, last_used_at from public.connector_keys where user_id = $1", [p(c).userId]);
-    const out: ConnectorStatusDto = { connected: Boolean(r), createdAt: r ? new Date(r.created_at).toISOString() : null, lastUsedAt: r?.last_used_at ? new Date(r.last_used_at).toISOString() : null };
+    const rows = await deps.db.query<{ client: string; created_at: Date; last_used_at: Date | null }>(
+      "select client, created_at, last_used_at from public.connector_keys where user_id = $1",
+      [p(c).userId],
+    );
+    const link = (client: ConnectorClient) => {
+      const r = rows.find((x) => x.client === client);
+      return { connected: Boolean(r), createdAt: r ? new Date(r.created_at).toISOString() : null, lastUsedAt: r?.last_used_at ? new Date(r.last_used_at).toISOString() : null };
+    };
+    const clients = Object.fromEntries(CONNECTOR_CLIENTS.map((k) => [k, link(k)])) as Record<ConnectorClient, ReturnType<typeof link>>;
+    const out: ConnectorStatusDto = { ...clients.claude, clients };
     return c.json(out);
   });
   /** New connector link (replaces any old one). The token is shown once; only its hash is stored. */
   app.post("/v1/connector", async (c) => {
     writable(c);
+    const body = (await jsonBody(c.req).catch(() => ({}))) as { client?: string };
+    const client = clientOf(body?.client);
     const token = `hlc_${newShareToken()}`;
     await deps.db.query(
-      `insert into public.connector_keys (user_id, token_hash) values ($1, $2)
-       on conflict (user_id) do update set token_hash = excluded.token_hash, created_at = now(), last_used_at = null`,
-      [p(c).userId, sha256(token)],
+      `insert into public.connector_keys (user_id, client, token_hash) values ($1, $2, $3)
+       on conflict (user_id, client) do update set token_hash = excluded.token_hash, created_at = now(), last_used_at = null`,
+      [p(c).userId, client, sha256(token)],
     );
     return c.json({ url: `${publicBase(c)}/mcp/${token}` }, 201);
   });
   app.delete("/v1/connector", async (c) => {
     writable(c);
-    await deps.db.query("delete from public.connector_keys where user_id = $1", [p(c).userId]);
+    const only = c.req.query("client");
+    if (only) await deps.db.query("delete from public.connector_keys where user_id = $1 and client = $2", [p(c).userId, clientOf(only)]);
+    else await deps.db.query("delete from public.connector_keys where user_id = $1", [p(c).userId]);
     return c.body(null, 204);
   });
 

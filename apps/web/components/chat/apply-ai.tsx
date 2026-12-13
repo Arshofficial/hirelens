@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ClipboardCopy, Download, ExternalLink, FileText, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
-import type { ApplicationDto, ConnectorStatusDto, KitDto } from "@hirelens/shared";
+import type { ApplicationDto, ConnectorClient, ConnectorStatusDto, KitDto } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { cn, copyText } from "@/lib/utils";
 
 const STEPS = ["Reading the job…", "Tailoring your resume…", "Writing your cover note…", "Preparing answers…", "Checking your fit…"];
 const CLAUDE_ASK = "Use the HireLens connector to open my application queue and help me apply to those jobs, one at a time.";
+const CHATGPT_ASK = "Use the HireLens app to open my application queue and help me apply to those jobs, one at a time.";
 
 /**
  * Apply with AI, inside HireLens: HireLens writes the application kit (tailored resume, cover note, answers)
@@ -187,7 +188,11 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   const { auth } = useSession();
   const [connector, setConnector] = useState<ConnectorStatusDto | null>(null);
   const [setup, setSetup] = useState(false);
-  const [asked, setAsked] = useState<"anthropic" | "openai" | "self" | null>(app.queuedAt ? "anthropic" : null);
+  const [setupGpt, setSetupGpt] = useState(false);
+  const [gptQueued, setGptQueued] = useState(Boolean(app.queuedAt) && app.provider === "openai");
+  const [asked, setAsked] = useState<"anthropic" | "openai" | "self" | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
+  const gptLinked = Boolean(connector?.clients?.chatgpt.connected);
+  const claudeLinked = connector ? (connector.clients?.claude.connected ?? connector.connected) : false;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   useEffect(() => {
@@ -209,11 +214,26 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     setError(null);
     setBusy(true);
     try {
-      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { method: "POST" });
+      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { body: { provider: "anthropic" } });
       onChange(r.application);
       setAsked("anthropic");
-      // Opens the Claude desktop app with the request typed in; the user presses Enter.
+      setGptQueued(false);
 
+    } catch (e) {
+      setError(e as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+  // ChatGPT Plus/Pro with the HireLens app (developer mode): queue it, ChatGPT reads it through the connector.
+  async function queueForChatGpt() {
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/queue`, { body: { provider: "openai" } });
+      onChange(r.application);
+      setAsked("openai");
+      setGptQueued(true);
     } catch (e) {
       setError(e as ApiError);
     } finally {
@@ -263,12 +283,12 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     >
       {!connector ? (
         <Loader2 className="size-4 animate-spin" aria-label="Checking" />
-      ) : connector.connected && !setup ? (
+      ) : claudeLinked && !setup ? (
         <div className="space-y-2">
           <Button onClick={() => void applyWithClaude()} disabled={busy} aria-busy={busy}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with Claude
           </Button>
-          {asked === "anthropic" && (
+          {asked === "anthropic" && !gptQueued && (
             <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
               <p>Added to your Claude queue. Open Claude, then press Enter: the request is already typed in.</p>
               <div className="flex flex-wrap gap-2">
@@ -288,15 +308,63 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
           </button>
         </div>
       ) : (
-        <ConnectorSetup connected={connector.connected} onDone={(s) => (setConnector(s), setSetup(false))} />
+        <ConnectorSetup client="claude" connected={claudeLinked} onDone={() => (setConnector((c) => linked(c, "claude")), setSetup(false))} />
       )}
     </Choice>
   );
   const chatgpt = (
-    <Choice key="chatgpt" title="Apply with ChatGPT" body="Copies the job, link and your tailored resume, then opens ChatGPT: paste and ask for help.">
-      <Button variant="outline" onClick={() => void applyWithChatGpt()}>
-        <ClipboardCopy aria-hidden="true" /> Copy &amp; open ChatGPT
-      </Button>
+    <Choice
+      key="chatgpt"
+      title="Apply with ChatGPT"
+      badge={gptLinked ? "Connected" : undefined}
+      body={
+        gptLinked
+          ? "ChatGPT reads this job from HireLens, helps you apply, and marks it applied here."
+          : "Copies the job, link and your tailored resume, then opens ChatGPT: paste and ask for help. Plus or Pro? Connect ChatGPT to skip the copying."
+      }
+    >
+      {!connector ? (
+        <Loader2 className="size-4 animate-spin" aria-label="Checking" />
+      ) : gptLinked && !setupGpt ? (
+        <div className="space-y-2">
+          <Button onClick={() => void queueForChatGpt()} disabled={busy} aria-busy={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with ChatGPT
+          </Button>
+          {gptQueued && (
+            <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
+              <p>Added to your ChatGPT queue. Open ChatGPT and send the message. If ChatGPT doesn&apos;t use HireLens, type @ and pick HireLens.</p>
+              <Button size="sm" asChild>
+                <a href={`https://chatgpt.com/?q=${encodeURIComponent(CHATGPT_ASK)}`} target="_blank" rel="noopener">
+                  Open ChatGPT <ExternalLink aria-hidden="true" />
+                </a>
+              </Button>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <button className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => void applyWithChatGpt()}>
+              Copy &amp; paste instead
+            </button>
+            <button className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => setSetupGpt(true)}>
+              Connector settings
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {!setupGpt && (
+            <Button variant="outline" onClick={() => void applyWithChatGpt()}>
+              <ClipboardCopy aria-hidden="true" /> Copy &amp; open ChatGPT
+            </Button>
+          )}
+          {setupGpt ? (
+            <ConnectorSetup client="chatgpt" connected={gptLinked} onDone={() => (setConnector((c) => linked(c, "chatgpt")), setSetupGpt(false))} />
+          ) : (
+            <button className="block text-xs text-muted-foreground underline underline-offset-2" onClick={() => setSetupGpt(true)}>
+              Have ChatGPT Plus or Pro? Connect ChatGPT
+            </button>
+          )}
+        </div>
+      )}
     </Choice>
   );
   const self = (
@@ -335,8 +403,27 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   );
 }
 
-/** One-time setup: a personal connector link the user adds to Claude (Settings → Connectors). */
-export function ConnectorSetup({ connected, onDone }: { connected: boolean; onDone: (s: ConnectorStatusDto) => void }) {
+/** Marks one AI app's link as connected in a status we already hold (after the user finishes setup). */
+function linked(s: ConnectorStatusDto | null, client: ConnectorClient): ConnectorStatusDto {
+  const now = { connected: true, createdAt: new Date().toISOString(), lastUsedAt: null };
+  const off = { connected: false, createdAt: null, lastUsedAt: null };
+  const base = s ?? { ...off };
+  const clients = { claude: base.clients?.claude ?? { connected: base.connected, createdAt: base.createdAt, lastUsedAt: base.lastUsedAt }, chatgpt: base.clients?.chatgpt ?? off, [client]: now };
+  return { ...clients.claude, clients };
+}
+
+const SETUP_STEPS: Record<ConnectorClient, React.ReactNode[]> = {
+  claude: ["In Claude, open Settings → Connectors.", "Choose “Add custom connector”.", "Name it HireLens, paste the link, then Add."],
+  chatgpt: [
+    "On ChatGPT on the web (Plus or Pro), turn on Developer mode in Settings if it isn't on.",
+    "Open chatgpt.com/plugins, press +, then “Add custom MCP server”.",
+    "Name it HireLens, paste the link as Server URL, Authentication: No authentication.",
+    "Confirm the warning, create it, then install it.",
+  ],
+};
+
+/** One-time setup: a personal connector link the user adds to Claude or ChatGPT (one link per app). */
+export function ConnectorSetup({ connected, onDone, client = "claude" }: { connected: boolean; onDone: (s: ConnectorStatusDto) => void; client?: ConnectorClient }) {
   const { auth } = useSession();
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -345,7 +432,7 @@ export function ConnectorSetup({ connected, onDone }: { connected: boolean; onDo
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ url: string }>(auth, "/v1/connector", { method: "POST" });
+      const r = await api<{ url: string }>(auth, "/v1/connector", { body: { client } });
       setUrl(r.url);
     } catch (e) {
       setError(e as ApiError);
@@ -358,10 +445,12 @@ export function ConnectorSetup({ connected, onDone }: { connected: boolean; onDo
       {!url ? (
         <>
           <p className="text-muted-foreground">
-            {connected ? "Replacing the link stops the old one from working." : "One-time setup: connect Claude to your HireLens account."}
+            {connected
+              ? "Replacing the link stops the old one from working."
+              : `One-time setup: connect ${client === "chatgpt" ? "ChatGPT" : "Claude"} to your HireLens account.`}
           </p>
           <Button size="sm" onClick={() => void create()} disabled={busy} aria-busy={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />} {connected ? "Create a new connector link" : "Connect Claude"}
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />} {connected ? "Create a new connector link" : client === "chatgpt" ? "Connect ChatGPT" : "Connect Claude"}
           </Button>
         </>
       ) : (
@@ -372,12 +461,12 @@ export function ConnectorSetup({ connected, onDone }: { connected: boolean; onDo
             <CopyBtn text={url} label="Copy link" />
           </div>
           <ol className="list-decimal space-y-0.5 pl-5 text-muted-foreground">
-            <li>In Claude, open Settings → Connectors.</li>
-            <li>Choose “Add custom connector”.</li>
-            <li>Name it HireLens, paste the link, then Add.</li>
+            {SETUP_STEPS[client].map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
           </ol>
           <p className="text-xs text-muted-foreground">Keep the link private: anyone with it can read your queued applications.</p>
-          <Button size="sm" onClick={() => onDone({ connected: true, createdAt: new Date().toISOString(), lastUsedAt: null })}>
+          <Button size="sm" onClick={() => onDone(linked(null, client))}>
             I&apos;ve added it
           </Button>
         </>

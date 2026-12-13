@@ -55,7 +55,8 @@ An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am
 3. HireLens scores the tailored resume with the same matcher, so you see before/after.
 4. You choose how to apply:
    - **Claude:** the job goes to your application queue. Your own Claude reads it through the HireLens connector (below) and helps you fill the employer's form. Form filling needs Claude in Chrome (paid Claude plans); on the free plan Claude guides you step by step.
-   - **ChatGPT:** HireLens copies the job, link and tailored resume and opens ChatGPT.
+   - **ChatGPT (Plus or Pro, web):** connect ChatGPT once (developer mode). The job goes to your queue; ChatGPT reads it through the connector, helps you apply, and marks it applied. ChatGPT asks you before every change.
+   - **ChatGPT (any plan):** HireLens copies the job, link and tailored resume and opens ChatGPT.
    - **Yourself:** open the job, download the resume as PDF.
 5. "Did you apply?" adds it to your tracker.
 
@@ -63,14 +64,15 @@ Rules any connected AI is given: use only true information; you handle sign-ins,
 
 ## 8. The HireLens connector (MCP)
 
-- A personal link (`/mcp/hlc_…`) created in Account. It speaks the Model Context Protocol over HTTP (JSON-RPC, stateless).
+- A personal link (`/mcp/hlc_…`) created in Account, one per AI app (Claude, ChatGPT), each replaceable or removable on its own. It speaks the Model Context Protocol over HTTP (JSON-RPC, stateless).
 - Only a hash of the link is stored. Anyone with the link can read your queue and kits: keep it private, replace it if it leaks, or disconnect.
 - Tools:
   - `list_application_queue`: jobs waiting to be applied.
   - `get_application_kit`: the kit and job details for one application. Job text is cleaned of embedded instructions before it reaches the AI.
   - `mark_applied`: moves it to Applied in your tracker.
   - `remove_from_queue`: takes it out of the queue.
-- Works with any MCP client that supports remote HTTP servers without OAuth (Claude custom connectors; ChatGPT developer mode on web, where available to your plan).
+- Works with any MCP client that supports remote HTTP servers without OAuth: Claude custom connectors; ChatGPT on the web (chatgpt.com/plugins → Add custom MCP server, Authentication: No authentication).
+- Read tools are marked read-only; `mark_applied` and `remove_from_queue` are marked as changes, so ChatGPT asks you before running them.
 
 ## 9. Offline behaviour
 

@@ -88,3 +88,48 @@ test("Apply with AI on a phone: apply myself → 'Did you apply?' → tracker", 
   expect(overflow).toBe(0);
   await ctx.close();
 });
+
+test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it applied, tracker says ChatGPT", async ({ page, context, request }) => {
+  await context.route(/https:\/\/(claude\.ai|chatgpt\.com)\/.*/, (r) => r.fulfill({ contentType: "text/html", body: "<title>Test AI chat</title>Test AI chat" }));
+  await page.goto("/login/");
+  await page.getByLabel("Email").fill("test.applygpt@example.com");
+  await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
+  await page.waitForURL(/localhost:3000\/$/);
+  await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({ name: "Test Resume - GPT.pdf", mimeType: "application/pdf", buffer: makePdf(["Test Resume - GPT Candidate", "- Developed Node.js REST APIs with Express and PostgreSQL."]) });
+  await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("Message HireLens").fill("node developer jobs");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: /Job ID/ }).first().click();
+  await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
+  const flow = page.getByRole("dialog", { name: "Apply with AI" });
+  await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
+
+  // Without the connector: copy & paste stays the default, with an offer to connect.
+  await expect(flow.getByRole("button", { name: /Copy & open ChatGPT/ })).toBeVisible();
+  await flow.getByRole("button", { name: "Have ChatGPT Plus or Pro? Connect ChatGPT" }).click();
+  await flow.getByRole("button", { name: "Connect ChatGPT" }).click();
+  await expect(flow.getByText(/chatgpt\.com\/plugins/)).toBeVisible();
+  const link = (await flow.locator("code").first().textContent())!.trim();
+  await flow.getByRole("button", { name: "I've added it" }).click();
+  await flow.getByRole("button", { name: "Apply with ChatGPT" }).click();
+  await expect(flow.getByText(/Added to your ChatGPT queue/)).toBeVisible();
+  await expect(flow.getByRole("link", { name: /Open ChatGPT/ })).toHaveAttribute("href", /^https:\/\/chatgpt\.com\/\?q=/);
+  await page.screenshot({ path: "test-results/apply-ai-chatgpt.png" });
+
+  // What ChatGPT does through its own link.
+  const call = async (name: string, args: Record<string, string> = {}) =>
+    (await (await request.post(link.replace(/^https?:\/\/[^/]+/, "http://localhost:8787"), { data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } })).json()).result.content[0].text as string;
+  const id = (await call("list_application_queue")).match(/application_id: ([0-9a-f-]{36})/)![1]!;
+  expect(await call("mark_applied", { application_id: id })).toContain("Marked as applied");
+
+  await flow.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Tracker" }).first().click();
+  await expect(page.getByRole("dialog", { name: "Application tracker" }).getByText("Applied with ChatGPT")).toBeVisible();
+
+  // Account shows both connectors separately.
+  await page.getByRole("dialog", { name: "Application tracker" }).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Account" }).first().click();
+  const account = page.getByRole("dialog", { name: "Account" });
+  await expect(account.getByRole("region", { name: "ChatGPT connector" }).getByText("Connected")).toBeVisible();
+  await expect(account.getByRole("region", { name: "Claude connector" }).getByRole("button", { name: "Connect Claude" })).toBeVisible();
+});

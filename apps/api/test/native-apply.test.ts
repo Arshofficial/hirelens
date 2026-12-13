@@ -125,4 +125,29 @@ describe("native Apply with AI + HireLens connector", () => {
     expect((await res.json()).application).toMatchObject({ status: "applied", provider: "openai" });
     expect((await t.app.request(`/v1/applications/${application.id}/applied`, post({}, USER_B))).status).toBe(404);
   });
+
+  it("ChatGPT gets its own link: queued for ChatGPT, marked applied through it, revoked on its own", async () => {
+    const [row] = await t.db.query<{ id: string }>(
+      "insert into public.postings (job_code, source, external_id, title, company, location, remote, url, description, tags) values ('HL-TESTNA3','test','test-na3','Test ChatGPT Role','Test Company','London',false,'https://example.com/test-na3','Test posting three: Node.js','{}') returning id",
+    );
+    const { application } = await (await t.app.request("/v1/apply-ai/kit", post({ postingId: row!.id, resumeId }))).json();
+    await t.app.request(`/v1/applications/${application.id}/queue`, post({ provider: "openai" }));
+    const gptPath = new URL((await (await t.app.request("/v1/connector", post({ client: "chatgpt" }))).json()).url).pathname;
+    expect(gptPath).not.toBe(mcpPath);
+    const status = await (await t.app.request("/v1/connector", { headers: auth(USER_A) })).json();
+    expect(status.clients.claude.connected).toBe(true);
+    expect(status.clients.chatgpt.connected).toBe(true);
+    const call = (path: string, body: unknown) => t.app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    // ChatGPT treats tools without readOnlyHint as write actions and asks the user first.
+    const tools = (await (await call(gptPath, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json()).result.tools;
+    expect(tools.find((x: { name: string }) => x.name === "mark_applied").annotations.readOnlyHint).toBe(false);
+    const done = await (await call(gptPath, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "mark_applied", arguments: { application_id: application.id } } })).json();
+    expect(done.result.content[0].text).toContain("Marked as applied");
+    const { application: after } = await (await t.app.request(`/v1/applications/${application.id}`, { headers: auth(USER_A) })).json();
+    expect(after).toMatchObject({ status: "applied", provider: "openai" });
+    // Disconnect ChatGPT only: its link stops, Claude's keeps working.
+    expect((await t.app.request("/v1/connector?client=chatgpt", { method: "DELETE", headers: auth(USER_A) })).status).toBe(204);
+    expect((await call(gptPath, { jsonrpc: "2.0", id: 3, method: "ping" })).status).toBe(401);
+    expect((await call(mcpPath, { jsonrpc: "2.0", id: 4, method: "ping" })).status).toBe(200);
+  });
 });

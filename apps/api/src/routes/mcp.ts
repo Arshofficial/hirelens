@@ -8,8 +8,8 @@ import { sha256 } from "../lib/text.js";
 
 /**
  * HireLens connector: a minimal MCP server (Streamable HTTP, JSON responses, stateless) that a user adds to
- * their own Claude as a custom connector. The secret link identifies the user; it's created and revoked on the
- * Account page. Claude reads the user's queued applications and kits, then marks them applied.
+ * their own AI app (Claude custom connector, ChatGPT developer-mode app). The secret link identifies the user (one link
+ * per AI app); it's created and revoked on the Account page. The AI reads queued applications and kits, then marks them applied.
  */
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -26,7 +26,7 @@ const TOOLS = [
     name: "list_application_queue",
     description: "List the job applications the user queued in HireLens for you to help submit (newest first).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    annotations: { readOnlyHint: true },
+    annotations: { title: "List my HireLens application queue", readOnlyHint: true, openWorldHint: false },
   },
   {
     name: "get_application_kit",
@@ -38,7 +38,7 @@ const TOOLS = [
       required: ["application_id"],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true },
+    annotations: { title: "Get an application kit", readOnlyHint: true, openWorldHint: false },
   },
   {
     name: "mark_applied",
@@ -49,6 +49,7 @@ const TOOLS = [
       required: ["application_id"],
       additionalProperties: false,
     },
+    annotations: { title: "Mark as applied in HireLens", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "remove_from_queue",
@@ -59,6 +60,7 @@ const TOOLS = [
       required: ["application_id"],
       additionalProperties: false,
     },
+    annotations: { title: "Remove from the HireLens queue", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
@@ -131,7 +133,7 @@ export function registerMcp(
         );
       }
       if (name === "mark_applied") {
-        await helpers.markApplied(q, userId, id, "anthropic");
+        await helpers.markApplied(q, userId, id); // keeps the AI app the job was queued for
         return text(`Marked as applied in HireLens: ${row.role} at ${row.company}.`);
       }
       if (name === "remove_from_queue") {

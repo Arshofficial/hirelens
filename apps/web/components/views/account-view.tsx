@@ -9,7 +9,7 @@ import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { ConnectorSetup } from "@/components/chat/apply-ai";
-import type { ConnectorStatusDto } from "@hirelens/shared";
+import type { ConnectorClient, ConnectorStatusDto } from "@hirelens/shared";
 
 /** Account: who's signed in, and permanent deletion of the account and all its data. */
 export function AccountView() {
@@ -44,7 +44,8 @@ export function AccountView() {
         <p className="text-muted-foreground">Signed in as {email ?? "—"}</p>
       </div>
 
-      <ConnectorPanel />
+      <ConnectorPanel client="claude" />
+      <ConnectorPanel client="chatgpt" />
 
       <section aria-label="Delete account" className="space-y-3 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
         <h4 className="font-medium text-red-200">Delete account</h4>
@@ -65,31 +66,36 @@ export function AccountView() {
   );
 }
 
-/** The HireLens connector for Claude: status, new link (replaces the old one), remove. */
-function ConnectorPanel() {
+/** HireLens connector links, one per AI app: status, new link (replaces the old one), disconnect. */
+function ConnectorPanel({ client }: { client: ConnectorClient }) {
   const { auth } = useSession();
   const { data, reload } = useApi<ConnectorStatusDto>("/v1/connector");
   const [editing, setEditing] = useState(false);
+  const name = client === "chatgpt" ? "ChatGPT" : "Claude";
+  const link = data?.clients?.[client] ?? (client === "claude" ? data : undefined);
   return (
-    <section aria-label="Claude connector" className="space-y-3 rounded-xl border bg-background/40 p-4">
-      <h4 className="font-medium">Claude connector</h4>
+    <section aria-label={`${name} connector`} className="space-y-3 rounded-xl border bg-background/40 p-4">
+      <h4 className="font-medium">{name} connector</h4>
       <p className="text-sm text-muted-foreground">
-        Lets your own Claude read the jobs you queue with Apply with AI, help you apply, and mark them applied here.
+        {client === "chatgpt"
+          ? "For ChatGPT Plus or Pro on the web (developer mode). ChatGPT reads the jobs you queue, helps you apply, and marks them applied here. It asks you before every change."
+          : "Lets your own Claude read the jobs you queue with Apply with AI, help you apply, and mark them applied here."}
       </p>
-      {data?.connected && !editing ? (
+      {link?.connected && !editing ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-emerald-300">Connected</span>
-          <span className="text-muted-foreground">· last used {data.lastUsedAt ? new Date(data.lastUsedAt).toLocaleString() : "never"}</span>
+          <span className="text-muted-foreground">· last used {link.lastUsedAt ? new Date(link.lastUsedAt).toLocaleString() : "never"}</span>
           <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
             New link
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => void api(auth, "/v1/connector", { method: "DELETE" }).then(reload)}>
+          <Button size="sm" variant="ghost" onClick={() => void api(auth, `/v1/connector?client=${client}`, { method: "DELETE" }).then(reload)}>
             Disconnect
           </Button>
         </div>
       ) : (
         <ConnectorSetup
-          connected={Boolean(data?.connected)}
+          client={client}
+          connected={Boolean(link?.connected)}
           onDone={() => {
             setEditing(false);
             reload();

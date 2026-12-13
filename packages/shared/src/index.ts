@@ -329,7 +329,11 @@ export type ReferralMeDto = {
   rules: { sharePct: number; minPayoutUsd: number; paidPlansLive: boolean };
 };
 
-export type ConnectorStatusDto = { connected: boolean; createdAt: string | null; lastUsedAt: string | null };
+export type ConnectorClient = "claude" | "chatgpt";
+export const CONNECTOR_CLIENTS: ConnectorClient[] = ["claude", "chatgpt"];
+export type ConnectorLinkDto = { connected: boolean; createdAt: string | null; lastUsedAt: string | null };
+/** Top-level fields describe the Claude link (kept for older clients); `clients` has one entry per AI app. */
+export type ConnectorStatusDto = ConnectorLinkDto & { clients?: Record<ConnectorClient, ConnectorLinkDto> };
 
 export type StartApplyAiDto = { application: ApplicationDto; code: string; prompt: string; openUrl: string; appUrl: string };
 
