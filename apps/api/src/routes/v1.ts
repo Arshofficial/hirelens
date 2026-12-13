@@ -5,6 +5,7 @@ import {
   ChatInput,
   ClaimReferralInput,
   ConfirmApplyAiInput,
+  DeleteAccountInput,
   CreateApplicationInput,
   CreateJdInput,
   CreateMatchInput,
@@ -179,15 +180,69 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json(body);
   });
 
+  // Delete the account and everything in it (DPDP Act / GDPR erasure). The user types their email to confirm.
+  app.delete("/v1/me", async (c) => {
+    writable(c);
+    const pr = p(c);
+    const { confirm } = parse(DeleteAccountInput, await jsonBody(c.req));
+    if (!pr.email || confirm.trim().toLowerCase() !== pr.email.toLowerCase())
+      throw new AppError("BAD_REQUEST", "Type the email address of this account to confirm.");
+    const userId = pr.userId;
+    const files = await deps.db.query<{ storage_path: string }>("select storage_path from public.documents where user_id = $1 and storage_path is not null", [userId]);
+    for (const f of files) await deps.storage.remove(f.storage_path).catch(() => undefined);
+    await deps.db.tx(async (q) => {
+      for (const sql of [
+        "delete from public.applications where user_id = $1",
+        "delete from public.tailorings where user_id = $1",
+        "delete from public.match_reports where user_id = $1",
+        "delete from public.documents where user_id = $1",
+        "delete from public.jobs where user_id = $1",
+        "delete from public.chat_messages where user_id = $1",
+        "delete from public.chats where user_id = $1",
+        "delete from public.llm_calls where user_id = $1",
+        "delete from public.referrals where referred_user_id = $1 or referrer_user_id = $1",
+        "delete from public.referral_codes where user_id = $1",
+        "delete from public.token_usage_daily where subject = $1::text",
+        "delete from public.rate_limits where subject = $1::text",
+      ])
+        await q.query(sql, [userId]);
+    });
+    // Finally the sign-in itself (Supabase Auth). Data above is already gone if this step fails.
+    let signInRemoved = deps.env.AUTH_MODE !== "supabase";
+    if (deps.env.AUTH_MODE === "supabase" && deps.env.SUPABASE_URL && deps.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const key = deps.env.SUPABASE_SERVICE_ROLE_KEY;
+      const res = await fetch(`${deps.env.SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+        method: "DELETE",
+        headers: { apikey: key, ...(key.split(".").length === 3 ? { authorization: `Bearer ${key}` } : {}) },
+      }).catch(() => null);
+      signInRemoved = Boolean(res && (res.ok || res.status === 404));
+      if (!signInRemoved) c.get("log").error({ status: res?.status }, "account_auth_delete_failed");
+    }
+    return c.json({ deleted: true, signInRemoved });
+  });
+
   // ---------- documents ----------
   app.get("/v1/documents", async (c) => {
     const rows = await asUser(c, (q) => q.query("select * from public.documents where user_id = $1 and source <> 'tailored' order by created_at desc limit 100", [p(c).userId]));
     return c.json({ documents: rows.map(toDoc) });
   });
 
+  /** Storage caps per account (free database and file storage are shared by everyone). */
+  async function assertDocQuota(userId: string, upload: boolean) {
+    const [r] = await deps.db.query<{ total: number; up: number }>(
+      "select count(*)::int as total, count(*) filter (where source = 'upload')::int as up from public.documents where user_id = $1",
+      [userId],
+    );
+    if (Number(r?.total ?? 0) >= deps.env.MAX_DOCUMENTS_PER_USER)
+      throw new AppError("PAYLOAD_TOO_LARGE", `You have ${r?.total} saved documents, the most an account can keep. Remove some in Documents first.`);
+    if (upload && Number(r?.up ?? 0) >= deps.env.MAX_UPLOADS_PER_USER)
+      throw new AppError("PAYLOAD_TOO_LARGE", `You have ${r?.up} uploaded files, the most an account can keep. Remove old resumes in Documents first.`);
+  }
+
   app.post("/v1/documents", async (c) => {
     writable(c);
     const userId = p(c).userId;
+    await assertDocQuota(userId, (c.req.header("content-type") ?? "").includes("multipart/form-data"));
     const isMultipart = (c.req.header("content-type") ?? "").includes("multipart/form-data");
     const docId = randomUUID();
     let insert: { kind: string; title: string; source: string; storagePath?: string; sourceUrl?: string; mime?: string; rawText?: string; hash: string };
@@ -391,6 +446,12 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const json = JSON.stringify(body.messages);
     if (json.length > 600_000) throw new AppError("PAYLOAD_TOO_LARGE", "This chat is too long to save. Start a new chat.");
     const userId = p(c).userId;
+    const [cnt] = await deps.db.query<{ n: number; mine: boolean }>(
+      "select count(*)::int as n, bool_or(id = $2) as mine from public.chats where user_id = $1",
+      [userId, id],
+    );
+    if (!cnt?.mine && Number(cnt?.n ?? 0) >= deps.env.MAX_CHATS_PER_USER)
+      throw new AppError("PAYLOAD_TOO_LARGE", `You have ${cnt?.n} saved chats, the most an account can keep. Delete some old chats first.`);
     await asUser(c, (q) =>
       q.query(
         `insert into public.chats (id, user_id, title, messages) values ($1, $2, $3, $4::jsonb)
@@ -939,6 +1000,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const userId = p(c).userId;
     const appRow = await loadApp(c, id);
     if (!appRow.posting_id || !appRow.resume_id) throw new AppError("CONFLICT", "Only Apply with AI jobs can be re-scored");
+    await assertDocQuota(userId, false);
     const { jdId } = await postingToJd(deps, userId, String(appRow.posting_id));
     const docId = randomUUID();
     await asUser(c, async (q) => {

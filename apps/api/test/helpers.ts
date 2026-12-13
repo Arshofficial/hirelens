@@ -31,7 +31,7 @@ export async function setup(overrides: Record<string, string> = {}) {
   const db = await createDb(env.DATABASE_URL);
   await migrate(db);
   const mock = new MockProvider(env.EMBEDDING_DIM);
-  const llm = new LlmService(db, mock, mock, { cacheTtlHours: env.CACHE_TTL_HOURS, timeoutMs: 5000 }, log);
+  const llm = new LlmService(db, mock, mock, { cacheTtlHours: env.CACHE_TTL_HOURS, timeoutMs: 5000, globalDailyBudget: env.GLOBAL_DAILY_TOKEN_BUDGET }, log);
   const storage = new LocalStorage(mkdtempSync(join(tmpdir(), "hirelens-")));
   const deps: Deps = { env, db, llm, storage, log, kickWorker: () => undefined };
   const worker = new Worker(deps);

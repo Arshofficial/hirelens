@@ -110,6 +110,7 @@ export function normalizeReferralCode(raw: string): string | null {
   const t = raw.trim().toUpperCase().replace(/\s+/g, "").replace(/^HLR-?/, "");
   return /^[2-9A-HJKMNP-Z]{6}$/.test(t) ? `HLR-${t}` : null;
 }
+export const DeleteAccountInput = z.object({ confirm: z.string().trim().min(3).max(320) });
 export const ClaimReferralInput = z.object({ code: z.string().trim().min(1).max(40) });
 
 export const MetricsQuery = z.object({

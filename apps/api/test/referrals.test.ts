@@ -57,3 +57,73 @@ describe("referrals API", () => {
     expect((await t.app.request("/v1/referrals/claim", claim(USER_C, codeA))).status).toBe(409);
   });
 });
+
+describe("account deletion", () => {
+  let t: Awaited<ReturnType<typeof setup>>;
+  beforeAll(async () => {
+    t = await setup();
+  });
+  afterAll(() => t.db.close());
+
+  it("needs the account email typed, then removes everything the user owns", async () => {
+    const del = (confirm: string) => t.app.request("/v1/me", { method: "DELETE", headers: { ...auth(USER_A), "content-type": "application/json" }, body: JSON.stringify({ confirm }) });
+    await t.app.request("/v1/referrals/me", { headers: auth(USER_A) });
+    await t.app.request("/v1/chats/55555555-5555-4555-8555-555555555555", {
+      method: "PUT",
+      headers: { ...auth(USER_A), "content-type": "application/json" },
+      body: JSON.stringify({ title: "Test chat", messages: [{ role: "user", text: "Test hello" }] }),
+    });
+    const form = new FormData();
+    form.set("kind", "resume");
+    form.set("title", "Test Resume – Delete");
+    const { makePdf } = await import("./pdf.js");
+    form.set("file", new File([makePdf(["Test Resume", "Test line about React and Node.js"])], "r.pdf", { type: "application/pdf" }));
+    await t.app.request("/v1/documents", { method: "POST", headers: auth(USER_A), body: form });
+    await t.drain();
+    // B keeps their own data.
+    await t.app.request("/v1/referrals/me", { headers: auth(USER_B) });
+
+    expect((await del("someone@else.com")).status).toBe(400);
+    const res = await del("TEST@example.com");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: true, signInRemoved: true });
+    for (const [table, col] of [["documents", "user_id"], ["chats", "user_id"], ["chunks", "user_id"], ["referral_codes", "user_id"], ["jobs", "user_id"]] as const) {
+      const [{ n }] = (await t.db.query<{ n: number }>(`select count(*)::int as n from public.${table} where ${col} = $1`, [USER_A])) as [{ n: number }];
+      expect(n, table).toBe(0);
+    }
+    const [{ n }] = (await t.db.query<{ n: number }>("select count(*)::int as n from public.referral_codes where user_id = $1", [USER_B])) as [{ n: number }];
+    expect(n).toBe(1);
+  });
+});
+
+describe("storage caps", () => {
+  let t: Awaited<ReturnType<typeof setup>>;
+  beforeAll(async () => {
+    t = await setup({ MAX_CHATS_PER_USER: "10" });
+  });
+  afterAll(() => t.db.close());
+
+  it("an account can't keep more chats than the cap, but can still update existing ones", async () => {
+    const put = (i: number) =>
+      t.app.request(`/v1/chats/66666666-6666-4666-8666-${String(i).padStart(12, "0")}`, {
+        method: "PUT",
+        headers: { ...auth(USER_A), "content-type": "application/json" },
+        body: JSON.stringify({ title: `Test chat ${i}`, messages: [] }),
+      });
+    for (let i = 0; i < 10; i++) expect((await put(i)).status).toBe(200);
+    expect((await put(10)).status).toBe(413);
+    expect((await put(3)).status).toBe(200);
+  });
+});
+
+describe("global AI capacity", () => {
+  it("stops user AI calls once all users together reach the daily cap; system work isn't counted", async () => {
+    const { assertGlobalBudget } = await import("../src/services/limits.js");
+    const t = await setup();
+    await t.db.query("insert into public.token_usage_daily (subject, day, tokens) values ('test-user-1', (now() at time zone 'utc')::date, 6000), ('system:pool-embeds', (now() at time zone 'utc')::date, 900000)");
+    await expect(assertGlobalBudget(t.db, 10_000, 1000)).resolves.toBeUndefined();
+    await t.db.query("insert into public.token_usage_daily (subject, day, tokens) values ('test-user-2', (now() at time zone 'utc')::date, 3500)");
+    await expect(assertGlobalBudget(t.db, 10_000, 1000)).rejects.toMatchObject({ code: "BUDGET_EXCEEDED" });
+    await t.db.close();
+  });
+});

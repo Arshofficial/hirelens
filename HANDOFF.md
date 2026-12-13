@@ -220,3 +220,9 @@ display API that needs each end user's IP, not meant for storing postings).
 - The code is kept in the browser and in Supabase user metadata until the first sign-in, then `POST /v1/referrals/claim` links it (table `referrals`): one referrer per account, no self-referral, not after the first week.
 - "Invite & earn" (sidebar) shows the code, a share link that pre-fills sign-up, and the sign-up count. Rewards start with paid plans (docs/GROWTH_PLAN.md).
 - Migration `0008_referrals.sql`.
+
+## Launch safety limits (env, all optional)
+- `GLOBAL_DAILY_TOKEN_BUDGET` (default 5,000,000): all users' AI tokens per UTC day.
+- `MAX_CHATS_PER_USER` 300 · `MAX_DOCUMENTS_PER_USER` 300 · `MAX_UPLOADS_PER_USER` 25.
+- Account deletion: `DELETE /v1/me` with `{ confirm: <email> }` (Account page). Removes data, files and the Supabase sign-in.
+- See docs/LAUNCH_AUDIT.md for what's still open before going public.

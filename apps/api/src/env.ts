@@ -50,7 +50,13 @@ const EnvSchema = z.object({
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(120),
   LLM_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(6),
   DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(200_000),
+  /** All users together, per UTC day: protects the shared free-tier AI quota from a few heavy accounts. */
+  GLOBAL_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(10_000).default(5_000_000),
   DEMO_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(50_000),
+  /** Per-user storage caps, so one account can't fill the free database or file storage. */
+  MAX_DOCUMENTS_PER_USER: z.coerce.number().int().min(10).default(300),
+  MAX_UPLOADS_PER_USER: z.coerce.number().int().min(1).default(25),
+  MAX_CHATS_PER_USER: z.coerce.number().int().min(10).default(300),
   MAX_UPLOAD_BYTES: z.coerce.number().int().default(5 * 1024 * 1024),
 
   // Worker (runs in-process on the same free Render service)

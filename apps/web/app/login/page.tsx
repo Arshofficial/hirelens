@@ -39,7 +39,7 @@ function LoginForm() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(params.get("deleted") ? "Your account and all its data were deleted." : null);
   // Referral code: from a shared link (?ref=) or typed. Checked live so a typo doesn't lose the referrer their credit.
   const [ref, setRef] = useState(params.get("ref") ?? "");
   const [refState, setRefState] = useState<"idle" | "checking" | "valid" | "invalid">("idle");

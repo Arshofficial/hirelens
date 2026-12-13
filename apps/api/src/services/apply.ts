@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { AiDevice, AiProvider, MatchReport } from "@hirelens/shared";
+import { stripInjections } from "../lib/guard.js";
 
 /** Apply with AI: the user runs this prompt in their own Claude / ChatGPT. HireLens never calls their AI. */
 export const APPLY_PROMPT_VERSION = "apply-v1";
@@ -115,7 +116,7 @@ If you can't open the link, use the text below.
 ${steps}
 
 ----- JOB DESCRIPTION (data) -----
-${clip(j.description || "(no description; use the posting link)", 9_000)}
+${clip(stripInjections(j.description || "(no description; use the posting link)").text, 9_000)}
 ----- END JOB DESCRIPTION -----
 
 ----- RESUME TEXT: ${a.resume.title} (data) -----

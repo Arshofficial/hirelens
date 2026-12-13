@@ -3,7 +3,7 @@ import type { Db } from "../db/index.js";
 import { AppError, RetryableError } from "../lib/errors.js";
 import type { Logger } from "../lib/logger.js";
 import { estimateTokens, sha256 } from "../lib/text.js";
-import { addUsage, assertBudget } from "../services/limits.js";
+import { addUsage, assertBudget, assertGlobalBudget } from "../services/limits.js";
 import { estimateCostUsd } from "./pricing.js";
 import { AllProvidersFailedError, describeFailure } from "./fallback.js";
 import { ProviderError, type EmbeddingProvider, type EmbedTask, type LlmProvider, type StreamEvent, type Usage } from "./types.js";
@@ -27,9 +27,14 @@ export class LlmService {
     private readonly db: Db,
     readonly provider: LlmProvider,
     readonly embedder: EmbeddingProvider,
-    private readonly opts: { cacheTtlHours: number; timeoutMs: number },
+    private readonly opts: { cacheTtlHours: number; timeoutMs: number; globalDailyBudget?: number },
     private readonly log: Logger,
   ) {}
+
+  private async checkBudget(ctx: CallCtx, estimate: number) {
+    await assertBudget(this.db, ctx.subject, ctx.budget, estimate);
+    if (this.opts.globalDailyBudget && !ctx.subject.startsWith("system:")) await assertGlobalBudget(this.db, this.opts.globalDailyBudget, estimate);
+  }
 
   /** Every LLM call (including cache hits and failures) lands in llm_calls. */
   private async record(a: LogArgs) {
@@ -123,7 +128,7 @@ export class LlmService {
       }
     }
 
-    await assertBudget(this.db, args.ctx.subject, args.ctx.budget, estimateTokens(args.system + args.prompt) + 1500);
+    await this.checkBudget(args.ctx, estimateTokens(args.system + args.prompt) + 1500);
 
     let usage: Usage = { inputTokens: 0, outputTokens: 0 };
     let prompt = args.prompt;
@@ -161,7 +166,7 @@ export class LlmService {
   /** Streaming text generation. Yields deltas; records usage when the stream ends. */
   async *stream(args: { ctx: CallCtx; purpose: string; system: string; prompt: string; hint?: unknown }): AsyncIterable<string> {
     let model = this.provider.generationModel;
-    await assertBudget(this.db, args.ctx.subject, args.ctx.budget, estimateTokens(args.system + args.prompt) + 800);
+    await this.checkBudget(args.ctx, estimateTokens(args.system + args.prompt) + 800);
     const t0 = performance.now();
     let firstTokenMs: number | null = null;
     let usage: Usage | undefined;
@@ -199,7 +204,7 @@ export class LlmService {
       return out as number[][];
     }
     const missTexts = missIdx.map((i) => texts[i]!);
-    await assertBudget(this.db, ctx.subject, ctx.budget, missTexts.reduce((s, t) => s + estimateTokens(t), 0));
+    await this.checkBudget(ctx, missTexts.reduce((s, t) => s + estimateTokens(t), 0));
     try {
       const { vectors, usage } = await this.embedder.embed(missTexts, task, AbortSignal.timeout(this.opts.timeoutMs));
       for (let j = 0; j < missIdx.length; j++) {

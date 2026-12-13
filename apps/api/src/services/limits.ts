@@ -43,3 +43,17 @@ export async function addUsage(db: Queryable, subject: string, tokens: number): 
     [subject, tokens],
   );
 }
+
+/**
+ * Whole-service daily cap for user-driven AI calls. Per-user budgets alone don't stop many accounts together
+ * from using up the shared free-tier quota for everyone. System work (pool embeddings) has its own cap.
+ */
+export async function assertGlobalBudget(db: Queryable, budget: number, estimate: number): Promise<void> {
+  const rows = await db.query<{ tokens: number }>(
+    "select coalesce(sum(tokens), 0)::bigint as tokens from public.token_usage_daily where day = (now() at time zone 'utc')::date and subject not like 'system:%'",
+  );
+  const used = Number(rows[0]?.tokens ?? 0);
+  if (used + estimate > budget) {
+    throw new AppError("BUDGET_EXCEEDED", "HireLens has reached today's AI capacity. It resets at 05:30 IST (00:00 UTC).", { used, budget, scope: "global" });
+  }
+}
