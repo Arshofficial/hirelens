@@ -179,3 +179,9 @@ dialog.hl-rim { overflow: visible; }
     font-size: 16px;
   }
 }
+
+/* Grid and flex children default to min-width:auto, so one long unbroken title can push a card past
+   the screen on phones. Let them shrink (zero specificity: an explicit min-w-* class still wins). */
+:where(.grid, .flex) > * {
+  min-width: 0;
+}

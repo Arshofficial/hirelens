@@ -12,6 +12,17 @@ const SIZES = [
 async function noSideScroll(page: Page, label: string) {
   const { scroll, inner } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
   expect(scroll, `${label}: page is wider than the screen`).toBeLessThanOrEqual(inner);
+  // Inside an open pop-up, nothing may stick out past its right edge (the pop-up clips it, so the page check misses it).
+  const sticking = await page.evaluate(() => {
+    const d = document.querySelector("dialog[open]");
+    if (!d) return [];
+    const edge = d.getBoundingClientRect().right + 1;
+    return [...d.querySelectorAll("*")]
+      .filter((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right > edge)
+      .slice(0, 3)
+      .map((el) => `${el.tagName} "${(el.textContent ?? "").trim().slice(0, 40)}"`);
+  });
+  expect(sticking, `${label}: content wider than the pop-up`).toEqual([]);
 }
 
 for (const size of SIZES) {
@@ -60,6 +71,10 @@ for (const size of SIZES) {
     const posting = page.getByRole("dialog", { name: "Job posting" });
     await expect(posting.getByRole("region", { name: "Job description" })).toBeVisible();
     await shot("posting");
+    await posting.getByRole("button", { name: "Apply with AI" }).click();
+    await expect(page.getByRole("dialog", { name: "Apply with AI" }).getByRole("button", { name: /Use Claude/ })).toBeVisible();
+    await shot("apply-ai");
+    await page.getByRole("button", { name: "Back to Job posting" }).click();
     await posting.getByRole("button", { name: /match with my resume/i }).click();
     const report = page.getByRole("dialog", { name: "Match report" });
     await expect(report.getByRole("figure", { name: /match score/i })).toBeVisible({ timeout: 30_000 });

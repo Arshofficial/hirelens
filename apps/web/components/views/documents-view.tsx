@@ -106,9 +106,10 @@ export function DocumentsView({ onOpenReport, onChange }: { onOpenReport: (id: s
         ) : !matches.data?.matches.length ? (
           <EmptyState title="No reports yet" body="Run a match from any job posting to get a scored, cited report." />
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
+          // minmax(0,1fr): a long job title must truncate, not stretch the column past the screen.
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
             {matches.data.matches.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="min-w-0">
                 <button
                   onClick={() => onOpenReport(m.id)}
                   className="hl-rim-hover flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-left transition hover:bg-white/5 [--hl-r:12px]"
@@ -116,7 +117,7 @@ export function DocumentsView({ onOpenReport, onChange }: { onOpenReport: (id: s
                   <span className={cn("w-10 shrink-0 text-center text-xl font-bold tabular-nums", scoreTone(m.score))} aria-label={`Score ${m.score}`}>
                     {m.score}
                   </span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{m.jdTitle}</span>
                     <span className="block truncate text-xs text-zinc-500">
                       {m.resumeTitle} · {fmtDate(m.createdAt)}
