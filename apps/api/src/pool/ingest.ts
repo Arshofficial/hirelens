@@ -23,10 +23,20 @@ export function jobCode(source: string, externalId: string): string {
 
 type Cursor = { source: string; last_run_at: Date | null; backfill_page: number; backfill_done: boolean };
 
-export type RunResult = { source: string; mode: "new" | "backfill"; page: number; fetched: number; inserted: number; embedded: number; error?: string };
+export type RunResult = { source: string; mode: "new" | "backfill"; page: number; fetched: number; inserted: number; embedded: number; error?: string; skipped?: "quota" };
 export type TickResult = { status: "locked" | "idle" | "ran"; runs: RunResult[]; embedded: number };
 
-export type PoolOptions = { embedBatch: number; maxAgeDays: number; maxRows: number; budget: number; sourcesPerTick?: number; embedDailyLimit?: number };
+/** Hard limits on calls to keyed free APIs (per source-key prefix): rolling day / 7 days / 30 days / ever. */
+export type CallCap = { day?: number; week?: number; month?: number; total?: number };
+export type PoolOptions = {
+  embedBatch: number;
+  maxAgeDays: number;
+  maxRows: number;
+  budget: number;
+  sourcesPerTick?: number;
+  embedDailyLimit?: number;
+  callCaps?: Record<string, CallCap>;
+};
 
 /**
  * One refresh tick (every ~2 minutes):
@@ -105,9 +115,42 @@ export class PoolIngestor {
     }
   }
 
+  /** True when calls to this provider have reached any of its caps (counted per UTC day in token_usage_daily). */
+  async overCap(prefix: string): Promise<boolean> {
+    const cap = this.opts.callCaps?.[prefix];
+    if (!cap) return false;
+    const [r] = await this.deps.db.query<{ day: number; week: number; month: number; total: number }>(
+      `select coalesce(sum(tokens) filter (where day >= (now() at time zone 'utc')::date), 0)::int as day,
+              coalesce(sum(tokens) filter (where day > (now() at time zone 'utc')::date - 7), 0)::int as week,
+              coalesce(sum(tokens) filter (where day > (now() at time zone 'utc')::date - 30), 0)::int as month,
+              coalesce(sum(tokens), 0)::int as total
+         from public.token_usage_daily where subject = $1`,
+      [`system:calls:${prefix}`],
+    );
+    if (!r) return false;
+    return (
+      (cap.day !== undefined && r.day >= cap.day) ||
+      (cap.week !== undefined && r.week >= cap.week) ||
+      (cap.month !== undefined && r.month >= cap.month) ||
+      (cap.total !== undefined && r.total >= cap.total)
+    );
+  }
+
   private async run(src: JobSource, mode: "new" | "backfill", page: number, now: Date): Promise<RunResult> {
     const t0 = performance.now();
     const out: RunResult = { source: src.key, mode, page, fetched: 0, inserted: 0, embedded: 0 };
+    const capPrefix = Object.keys(this.opts.callCaps ?? {}).find((p) => src.key.startsWith(p));
+    if (capPrefix && (await this.overCap(capPrefix))) {
+      // Free quota for this provider is used up for now: skip quietly and check again next interval.
+      await this.deps.db.query(
+        `insert into public.source_cursors (source, last_run_at, updated_at) values ($1, $2, now())
+         on conflict (source) do update set last_run_at = excluded.last_run_at, updated_at = now()`,
+        [src.key, now],
+      );
+      out.skipped = "quota";
+      return out;
+    }
+    if (capPrefix) await addUsage(this.deps.db, `system:calls:${capPrefix}`, 1);
     try {
       const { postings, hasMore } = await src.fetchPage(page, AbortSignal.timeout(20_000));
       out.fetched = postings.length;

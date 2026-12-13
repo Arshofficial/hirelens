@@ -221,7 +221,9 @@ export const normalizeAdzuna = (j: AdzunaJob, country: string): RawPosting => ({
 // ---------- Jooble (free API key on request; 60+ countries; POST, paginated) ----------
 // Docs: https://jooble.org/api/about. Keys have usage limits, so each location refreshes rarely.
 type JoobleJob = { id?: string | number; title?: string; location?: string; snippet?: string; salary?: string; source?: string; type?: string; link?: string; company?: string; updated?: string };
-export function jooble(apiKey: string, location: string, keywords: string, minIntervalMs = 12 * 60 * MIN): JobSource {
+// Free Jooble keys have a small, fixed number of requests: each location refreshes every 3 days, with a
+// lifetime cap in the ingestor (JOOBLE_MAX_CALLS).
+export function jooble(apiKey: string, location: string, keywords: string, minIntervalMs = 3 * 24 * 60 * MIN): JobSource {
   const slug = location.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return {
     key: `jooble:${slug}`,
@@ -447,8 +449,9 @@ export function createSources(cfg: SourceConfig): JobSource[] {
   if (enabled.has("adzuna") && cfg.ADZUNA_APP_ID && cfg.ADZUNA_APP_KEY) {
     const wanted = cfg.ADZUNA_COUNTRIES?.trim() === "all" ? ADZUNA_COUNTRIES : list(cfg.ADZUNA_COUNTRIES || cfg.ADZUNA_COUNTRY).map((c) => c.toLowerCase());
     const countries = wanted.filter((c) => ADZUNA_COUNTRIES.includes(c));
-    // ~200 calls/day budget shared by all countries (free tier ≈ 250/day).
-    const every = Math.max(15, Math.ceil((countries.length * 24 * 60) / 200)) * MIN;
+    // Free key: 250/day, 1,000/week, 2,500/month. Pace all countries to ~75 calls/day (≈2,300/month);
+    // hard caps in the ingestor stop calls at the limits whatever the pace.
+    const every = Math.max(15, Math.ceil((countries.length * 24 * 60) / 75)) * MIN;
     out.push(...countries.map((c) => adzuna(cfg.ADZUNA_APP_ID!, cfg.ADZUNA_APP_KEY!, c, every)));
   }
   if (enabled.has("jooble") && cfg.JOOBLE_API_KEY) out.push(...list(cfg.JOOBLE_LOCATIONS).map((l) => jooble(cfg.JOOBLE_API_KEY!, l, cfg.JOOBLE_KEYWORDS)));

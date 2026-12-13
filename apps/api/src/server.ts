@@ -53,6 +53,10 @@ if (env.POOL_ENABLED) {
     maxRows: env.POOL_MAX_ROWS,
     budget: env.POOL_DAILY_TOKEN_BUDGET,
     sourcesPerTick: env.POOL_SOURCES_PER_TICK,
+    callCaps: {
+      "adzuna:": { day: env.ADZUNA_MAX_PER_DAY, week: env.ADZUNA_MAX_PER_WEEK, month: env.ADZUNA_MAX_PER_MONTH },
+      "jooble:": { total: env.JOOBLE_MAX_CALLS },
+    },
   });
   await deps.pool.reconcileEmbeddings().catch((e: Error) => log.warn({ err: e.message }, "reconcile_failed"));
   deps.kickWorker();

@@ -82,8 +82,14 @@ const EnvSchema = z.object({
   JOOBLE_API_KEY: z.string().optional(),
   JOOBLE_LOCATIONS: z
     .string()
-    .default("India,Pakistan,Bangladesh,Nepal,Sri Lanka,Bhutan,United Arab Emirates,Saudi Arabia,Qatar,Kuwait,Oman,Bahrain,Australia,Canada,United States,Brazil,United Kingdom,Germany"),
+    // Only places that returned jobs on 13 Dec 2026: each call is precious on a free key.
+    .default("India,United States,United Kingdom,Canada,Australia,Germany,Brazil"),
   JOOBLE_KEYWORDS: z.string().default("software developer"),
+  /** Hard stops for keyed free APIs. Adzuna free key: 250/day, 1,000/week, 2,500/month. Jooble: small fixed total. */
+  ADZUNA_MAX_PER_DAY: z.coerce.number().int().min(0).default(240),
+  ADZUNA_MAX_PER_WEEK: z.coerce.number().int().min(0).default(950),
+  ADZUNA_MAX_PER_MONTH: z.coerce.number().int().min(0).default(2400),
+  JOOBLE_MAX_CALLS: z.coerce.number().int().min(0).default(450),
   // Jobicy remote-job regions (free, no key).
   JOBICY_GEOS: z.string().default("apac,emea,latam,usa,canada,uk,europe,anywhere"),
   /** Himalayas search per country (ISO code); each also returns worldwide-friendly remote jobs. */

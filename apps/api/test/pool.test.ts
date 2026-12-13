@@ -419,3 +419,26 @@ describe("/health/feed", () => {
     await t.db.close();
   });
 });
+
+describe("free API call caps", () => {
+  it("stops calling a keyed provider at its cap and skips quietly (not as a failure)", async () => {
+    const t = await setup();
+    let calls = 0;
+    const src = { key: "jooble:test", minIntervalMs: 0, paginated: false, fetchPage: async () => (calls++, { postings: [], hasMore: false }) };
+    const pool = new PoolIngestor(t.deps, [src], { embedBatch: 0, maxAgeDays: 45, maxRows: 10_000, budget: 1e7, callCaps: { "jooble:": { total: 2 } } });
+    for (let i = 0; i < 4; i++) await pool.tick(new Date(Date.now() + i * 60_000));
+    expect(calls).toBe(2);
+    const last = await pool.tick(new Date(Date.now() + 10 * 60_000));
+    expect(last.runs[0]).toMatchObject({ source: "jooble:test", skipped: "quota" });
+    expect(last.runs[0]!.error).toBeUndefined();
+    const [{ e }] = (await t.db.query<{ e: string | null }>("select last_error as e from public.source_cursors where source = 'jooble:test'")) as [{ e: string | null }];
+    expect(e).toBeNull();
+    await t.db.close();
+  });
+  it("paces Adzuna to stay inside the free month (~75 calls/day for all countries)", () => {
+    const s = createSources({ JOB_SOURCES: "adzuna", GREENHOUSE_BOARDS: "", LEVER_COMPANIES: "", ASHBY_ORGS: "", ADZUNA_COUNTRY: "in", JOOBLE_LOCATIONS: "", JOOBLE_KEYWORDS: "", JOBICY_GEOS: "", HIMALAYAS_COUNTRIES: "", ADZUNA_APP_ID: "x", ADZUNA_APP_KEY: "y", ADZUNA_COUNTRIES: "in,us,gb,ca,au,br,de,fr,nl,pl,sg,za" });
+    const perDay = s.reduce((n, x) => n + (24 * 3600_000) / x.minIntervalMs, 0);
+    expect(perDay).toBeLessThanOrEqual(76);
+    expect(perDay * 31).toBeLessThan(2500);
+  });
+});

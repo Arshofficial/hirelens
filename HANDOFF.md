@@ -232,3 +232,8 @@ display API that needs each end user's IP, not meant for storing postings).
 - Remote OK (`remoteok`): free, no key; ~100 latest remote jobs. Terms: link back to the job on Remote OK and name it as the source.
 - 37 more company boards (Greenhouse/Lever/Ashby), each checked to exist on 13 Dec 2026.
 - If Render doesn't pick up render.yaml changes automatically, copy JOB_SOURCES, GREENHOUSE_BOARDS, LEVER_COMPANIES, ASHBY_ORGS, POOL_SOURCES_PER_TICK, HIMALAYAS_COUNTRIES from render.yaml into the service's Environment.
+
+## Keyed free job APIs: limits (13 Dec 2026)
+- Adzuna free key: 250 calls/day, 1,000/week, 2,500/month, meant for evaluation; larger use needs an agreement with Adzuna. HireLens paces ~75 calls/day and stops at 240/day, 950/week, 2,400/30 days (`ADZUNA_MAX_PER_*`).
+- Jooble free key: a small fixed number of requests (reported as 500 in total). HireLens searches 7 locations every 3 days and stops at `JOOBLE_MAX_CALLS` (450).
+- When a cap is reached the source is skipped quietly (not shown as failing) and checked again next interval. Jobs already in the pool stay until they're 45 days old.
