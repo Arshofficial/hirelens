@@ -385,6 +385,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
 
   return (
     <Section title="How do you want to apply?">
+      <p className="-mt-2 text-[11px] leading-snug text-zinc-500">Applying through ChatGPT or Claude works best on their paid plans.</p>
       <div className="space-y-2">{device === "computer" ? [chatgpt, claude, self] : [self, chatgpt, claude]}</div>
       {asked && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background/40 p-3">
