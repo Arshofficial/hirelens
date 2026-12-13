@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, FileText, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { originalScoresHigher, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { ErrorState } from "@/components/states";
@@ -329,43 +329,42 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     }
   }
 
+  const spin = <Loader2 className="size-4 animate-spin text-zinc-400" aria-label="Checking" />;
+  const link = "text-xs text-zinc-400 transition-colors hover:text-zinc-100";
   const claude = (
     <Choice
       key="claude"
       title="Apply with Claude"
       body={
         device === "computer"
-          ? "Claude fills in the employer's form for you and marks it applied here. Form filling needs a paid Claude plan; on the free plan Claude guides you step by step."
+          ? "Claude fills in the employer's form and marks it applied here. Form filling needs a paid Claude plan; on the free plan Claude guides you step by step."
           : "Best on a computer: Claude can fill in the form there."
       }
-    >
-      {!connector ? (
-        <Loader2 className="size-4 animate-spin" aria-label="Checking" />
-      ) : claudeLinked && !setup ? (
-        <div className="space-y-2">
-          <Button onClick={() => void applyWithClaude()} disabled={busy} aria-busy={busy}>
+      action={
+        !connector ? spin : claudeLinked && !setup ? (
+          <Button size="sm" variant="outline" onClick={() => void applyWithClaude()} disabled={busy} aria-busy={busy}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with Claude
           </Button>
-          {asked === "anthropic" && !gptQueued && (
-            <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
-              <p>Added to your Claude queue. Open Claude, then press Enter: the request is already typed in.</p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" asChild>
-                  <a href={`claude://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`}>Open Claude app</a>
-                </Button>
-                <Button size="sm" variant="outline" asChild>
-                  <a href={`https://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`} target="_blank" rel="noopener">
-                    Claude on the web <ExternalLink aria-hidden="true" />
-                  </a>
-                </Button>
-              </div>
-            </div>
-          )}
-          <button className="block text-xs text-muted-foreground underline underline-offset-2" onClick={() => setSetup(true)}>
-            Connector settings
-          </button>
+        ) : null
+      }
+      links={claudeLinked && !setup ? <button className={link} onClick={() => setSetup(true)}>Connector settings</button> : null}
+    >
+      {connector && claudeLinked && !setup && asked === "anthropic" && !gptQueued && (
+        <div className="space-y-2 rounded-lg bg-white/[0.04] p-3 text-[13px] text-zinc-300">
+          <p>Added to your Claude queue. Open Claude, then press Enter: the request is already typed in.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" asChild>
+              <a href={`claude://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`}>Open Claude app</a>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href={`https://claude.ai/new?q=${encodeURIComponent(CLAUDE_ASK)}`} target="_blank" rel="noopener">
+                Claude on the web <ExternalLink aria-hidden="true" />
+              </a>
+            </Button>
+          </div>
         </div>
-      ) : (
+      )}
+      {connector && (!claudeLinked || setup) && (
         <ConnectorSetup client="claude" connected={claudeLinked} onDone={() => (setConnector((c) => linked(c, "claude")), setSetup(false))} />
       )}
     </Choice>
@@ -374,60 +373,53 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     <Choice
       key="chatgpt"
       title="Apply with ChatGPT"
-      badge={device === "computer" ? "Now recommended" : gptLinked ? "Connected" : undefined}
+      featured
+      badge={gptLinked ? "Now recommended · Connected" : "Now recommended"}
       body={
         gptLinked
           ? "ChatGPT reads this job from HireLens, helps you apply, and marks it applied here."
-          : "Copies the job, link and your tailored resume, then opens ChatGPT: paste and ask for help. Plus or Pro? Connect ChatGPT to skip the copying."
+          : "Copies the job, link and your resume, then opens ChatGPT: paste and ask for help. Plus or Pro? Connect ChatGPT to skip the copying."
+      }
+      action={
+        !connector ? spin : gptLinked && !setupGpt ? (
+          <Button size="sm" onClick={() => void queueForChatGpt()} disabled={busy} aria-busy={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with ChatGPT
+          </Button>
+        ) : !setupGpt ? (
+          <Button size="sm" onClick={() => void applyWithChatGpt()}>
+            <ClipboardCopy aria-hidden="true" /> Copy &amp; open ChatGPT
+          </Button>
+        ) : null
+      }
+      links={
+        !connector || setupGpt ? null : gptLinked ? (
+          <>
+            <button className={link} onClick={() => void applyWithChatGpt()}>Copy &amp; paste instead</button>
+            <button className={link} onClick={() => setSetupGpt(true)}>Connector settings</button>
+          </>
+        ) : (
+          <button className={link} onClick={() => setSetupGpt(true)}>Have ChatGPT Plus or Pro? Connect ChatGPT</button>
+        )
       }
     >
       {!gptLinked && (
-        <div className="text-xs text-muted-foreground">
+        <div className="text-xs leading-5 text-zinc-500">
           Already have ChatGPT Plus or Pro? You&apos;re set: just connect it. If not and you&apos;re applying to a lot of jobs, Plus ({chatGptPlusPrice()}, paid to OpenAI) lets ChatGPT read your applications from HireLens and help fill in the forms. Cancel anytime.{" "}
           <PlusGuide />
         </div>
       )}
-      {!connector ? (
-        <Loader2 className="size-4 animate-spin" aria-label="Checking" />
-      ) : gptLinked && !setupGpt ? (
-        <div className="space-y-2">
-          <Button onClick={() => void queueForChatGpt()} disabled={busy} aria-busy={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />} Apply with ChatGPT
+      {connector && gptLinked && !setupGpt && gptQueued && (
+        <div className="space-y-2 rounded-lg bg-white/[0.04] p-3 text-[13px] text-zinc-300">
+          <p>Added to your ChatGPT queue. Open ChatGPT and send the message. If ChatGPT doesn&apos;t use HireLens, type @ and pick HireLens.</p>
+          <Button size="sm" asChild>
+            <a href={`https://chatgpt.com/?q=${encodeURIComponent(CHATGPT_ASK)}`} target="_blank" rel="noopener">
+              Open ChatGPT <ExternalLink aria-hidden="true" />
+            </a>
           </Button>
-          {gptQueued && (
-            <div className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
-              <p>Added to your ChatGPT queue. Open ChatGPT and send the message. If ChatGPT doesn&apos;t use HireLens, type @ and pick HireLens.</p>
-              <Button size="sm" asChild>
-                <a href={`https://chatgpt.com/?q=${encodeURIComponent(CHATGPT_ASK)}`} target="_blank" rel="noopener">
-                  Open ChatGPT <ExternalLink aria-hidden="true" />
-                </a>
-              </Button>
-            </div>
-          )}
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <button className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => void applyWithChatGpt()}>
-              Copy &amp; paste instead
-            </button>
-            <button className="text-xs text-muted-foreground underline underline-offset-2" onClick={() => setSetupGpt(true)}>
-              Connector settings
-            </button>
-          </div>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {!setupGpt && (
-            <Button variant="outline" onClick={() => void applyWithChatGpt()}>
-              <ClipboardCopy aria-hidden="true" /> Copy &amp; open ChatGPT
-            </Button>
-          )}
-          {setupGpt ? (
-            <ConnectorSetup client="chatgpt" connected={gptLinked} onDone={() => (setConnector((c) => linked(c, "chatgpt")), setSetupGpt(false))} />
-          ) : (
-            <button className="block text-xs text-muted-foreground underline underline-offset-2" onClick={() => setSetupGpt(true)}>
-              Have ChatGPT Plus or Pro? Connect ChatGPT
-            </button>
-          )}
-        </div>
+      )}
+      {connector && setupGpt && (
+        <ConnectorSetup client="chatgpt" connected={gptLinked} onDone={() => (setConnector((c) => linked(c, "chatgpt")), setSetupGpt(false))} />
       )}
     </Choice>
   );
@@ -442,33 +434,27 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
           ? "Open the employer's page and use your own resume (it fits this job better), with the cover note and answers."
           : "Open the employer's page and use your tailored resume, cover note and answers."
       }
-    >
-      <div className="flex flex-wrap gap-2">
-        {app.jobUrl && (
-          <Button variant="outline" asChild>
+      action={
+        app.jobUrl ? (
+          <Button size="sm" variant="outline" asChild>
             <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
               Open the job <ExternalLink aria-hidden="true" />
             </a>
           </Button>
-        )}
-        {useOriginal ? (
+        ) : null
+      }
+      links={
+        useOriginal ? (
           <>
-            <Button variant="outline" onClick={openOriginal}>
-              <FileText aria-hidden="true" /> Your resume
-            </Button>
-            <Button variant="ghost" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
-              <FileText aria-hidden="true" /> Tailored PDF
-            </Button>
+            <button className={link} onClick={openOriginal}>Your resume</button>
+            <button className={link} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Tailored PDF</button>
           </>
         ) : (
-          <Button variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
-            <FileText aria-hidden="true" /> Resume PDF
-          </Button>
-        )}
-      </div>
-    </Choice>
+          <button className={link} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Resume PDF</button>
+        )
+      }
+    />
   );
-
   return (
     <Section title="How do you want to apply?">
       <p className="-mt-2 text-[11px] leading-snug text-zinc-500">Applying through ChatGPT or Claude works best on their paid plans.</p>
@@ -526,7 +512,7 @@ function PlusGuide() {
           id="plus-guide"
           role="dialog"
           aria-label="Using HireLens with ChatGPT"
-          className="absolute right-0 bottom-full z-20 mb-2 block w-[min(20rem,80vw)] space-y-2 rounded-xl border border-white/10 bg-zinc-900 p-3 text-left text-xs leading-relaxed text-zinc-300 shadow-xl"
+          className="absolute top-full left-0 z-30 mt-2 block w-[min(20rem,80vw)] space-y-2 rounded-xl border border-white/10 bg-zinc-900 p-3 text-left text-xs leading-relaxed text-zinc-300 shadow-xl"
         >
           <span className="block font-medium text-zinc-100">Why connect ChatGPT</span>
           <span className="block">
@@ -591,7 +577,7 @@ export function ConnectorSetup({ connected, onDone, client = "claude" }: { conne
     }
   }
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-2 text-[13px]">
       {!url ? (
         <>
           <p className="text-muted-foreground">
@@ -637,14 +623,56 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Choice({ title, badge, body, children }: { title: string; badge?: string; body: string; children: React.ReactNode }) {
+/** One way to apply, laid out like a settings row: name and note on the left, the action on the right. */
+function Choice({
+  title,
+  badge,
+  featured = false,
+  body,
+  action,
+  links,
+  children,
+}: {
+  title: string;
+  badge?: string;
+  /** The option we recommend: lifted card, accent hairline, brighter text. */
+  featured?: boolean;
+  body: string;
+  action?: React.ReactNode;
+  links?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
-    <div className="space-y-2 rounded-xl border bg-background/40 p-4">
-      <p className="flex items-center gap-2 font-medium">
-        {title}
-        {badge && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">{badge}</span>}
-      </p>
-      <p className="text-sm text-muted-foreground">{body}</p>
+    <div
+      className={cn(
+        "relative space-y-3 rounded-xl border px-4 py-3.5",
+        featured
+          ? "border-white/15 bg-gradient-to-b from-white/[0.07] to-white/[0.02] py-4 shadow-[0_8px_30px_-12px_rgba(99,102,241,0.45)]"
+          : "border-white/[0.07] bg-white/[0.015]",
+      )}
+    >
+      {featured && <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-indigo-300/70 to-transparent" />}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0 space-y-1">
+          <p className={cn("flex flex-wrap items-center gap-2 font-medium", featured ? "text-[15px] text-white" : "text-sm text-zinc-200")}>
+            {title}
+            {badge && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  featured ? "bg-indigo-400/15 text-indigo-200 ring-1 ring-indigo-300/25" : "bg-white/[0.08] text-zinc-300",
+                )}
+              >
+                {featured && <span aria-hidden="true" className="size-1.5 rounded-full bg-indigo-300" />}
+                {badge}
+              </span>
+            )}
+          </p>
+          <p className={cn("text-[13px] leading-5", featured ? "text-zinc-300" : "text-zinc-500")}>{body}</p>
+          {links && <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">{links}</div>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
       {children}
     </div>
   );

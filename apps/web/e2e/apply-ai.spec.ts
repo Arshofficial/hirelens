@@ -74,7 +74,7 @@ test("Apply with AI on a phone: apply myself → 'Did you apply?' → tracker", 
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
   // On a phone, applying yourself comes first.
-  const titles = await flow.locator("div.rounded-xl > p.font-medium").allTextContents();
+  const titles = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
   expect(titles.findIndex((t) => t.startsWith("Apply myself"))).toBeLessThan(titles.findIndex((t) => t.startsWith("Apply with Claude")));
   await page.screenshot({ path: "test-results/apply-ai-phone.png", fullPage: true });
   const [tab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
@@ -107,7 +107,7 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   // Without the connector: copy & paste stays the default, with an offer to connect.
   await expect(flow.getByRole("button", { name: /Copy & open ChatGPT/ })).toBeVisible();
   // Recommendation changed to ChatGPT, with the Plus price in the viewer's currency (tests run in India time).
-  await expect(flow.getByText("Now recommended")).toBeVisible();
+  await expect(flow.getByText("Now recommended", { exact: true })).toBeVisible();
   await expect(flow.getByText(/Already have ChatGPT Plus or Pro\? You're set.*Plus \(₹1,999 a month, paid to OpenAI\)/)).toBeVisible();
   // "How it works" pop-up: why, how to get Plus, come back, connect, docs.
   await flow.getByRole("button", { name: "How it works" }).click();

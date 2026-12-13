@@ -185,3 +185,8 @@ dialog.hl-rim { overflow: visible; }
 :where(.grid, .flex) > * {
   min-width: 0;
 }
+
+/* Quiet tab switch (Chat / Jobs): a short fade, no movement. */
+@keyframes hl-fade { from { opacity: 0; } to { opacity: 1; } }
+.hl-fade { animation: hl-fade 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .hl-fade { animation: none; } }

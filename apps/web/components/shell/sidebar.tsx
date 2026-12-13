@@ -87,9 +87,17 @@ export function Sidebar({
                 aria-label={`${open ? "Close" : "Open"} sidebar (${shortcut})`}
                 aria-expanded={open}
                 aria-keyshortcuts={mac ? "Shift+Meta+S" : "Shift+Control+S"}
-                className="rounded-lg p-2 text-zinc-400 hover:bg-white/10 hover:text-white"
+                className={cn("rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white", open ? "p-2" : "p-1.5")}
               >
-                <PanelLeft className="size-5" aria-hidden="true" />
+                {open ? (
+                  <PanelLeft className="size-5" aria-hidden="true" />
+                ) : (
+                  // Collapsed: the logo stands in for the toggle; hovering shows the panel icon (like Claude's sidebar).
+                  <span className="relative block size-7">
+                    <BrandMark className="size-7 transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0" />
+                    <PanelLeft className="absolute inset-0 m-auto size-5 opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100" aria-hidden="true" />
+                  </span>
+                )}
               </button>
               <span
                 role="tooltip"

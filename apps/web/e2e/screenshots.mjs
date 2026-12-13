@@ -21,7 +21,7 @@ await page.getByRole("button", { name: /Job ID/ }).first().click();
 await page.getByRole("dialog", { name: "Job posting" }).getByRole("region", { name: "Job description" }).waitFor();
 await page.screenshot({ path: `${out}/posting.png` });
 await page.keyboard.press("Escape");
-await page.getByRole("button", { name: "Job pool" }).first().click();
+await page.getByRole("tab", { name: "Jobs" }).click();
 await page.getByText(/matching postings/).waitFor();
 await page.screenshot({ path: `${out}/pool.png` });
 await browser.close();

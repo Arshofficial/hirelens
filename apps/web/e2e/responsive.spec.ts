@@ -81,8 +81,21 @@ for (const size of SIZES) {
     await shot("report");
     await report.getByRole("button", { name: "Close" }).click();
 
+    // Jobs is a tab next to Chat now (no pop-up): every posting is reachable by scrolling.
+    await page.getByRole("tab", { name: "Jobs" }).click();
+    const jobs = page.getByRole("tabpanel", { name: "Jobs" });
+    await jobs.getByText(/showing \d+/).waitFor();
+    await page.waitForTimeout(500);
+    await shot("jobs");
+    for (let i = 0; i < 30 && !(await jobs.getByText(/reached the end/).isVisible()); i++) {
+      await jobs.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await page.waitForTimeout(400);
+    }
+    await expect(jobs.getByText(/reached the end · all \d+ postings shown/)).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("tab", { name: "Chat" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Chat" })).toBeVisible();
+
     for (const [label, dialog] of [
-      ["Job pool", "Job pool"],
       ["Documents", "Your documents"],
       ["Tracker", "Application tracker"],
       ["Metrics", "LLM ops metrics"],
@@ -95,15 +108,6 @@ for (const size of SIZES) {
       await expect(d).toBeVisible();
       await page.waitForTimeout(700);
       await shot(label.toLowerCase().replace(/\s+/g, "-"));
-      if (label === "Job pool") {
-        // Infinite scroll: keep scrolling the modal until every posting is listed.
-        await d.getByText(/showing \d+/).waitFor();
-        for (let i = 0; i < 30 && !(await d.getByText(/reached the end/).isVisible()); i++) {
-          await d.locator("div.overflow-y-auto").first().evaluate((el) => el.scrollTo(0, el.scrollHeight));
-          await page.waitForTimeout(400);
-        }
-        await expect(d.getByText(/reached the end · all \d+ postings shown/)).toBeVisible({ timeout: 10_000 });
-      }
       await d.getByRole("button", { name: "Close" }).click();
     }
   });

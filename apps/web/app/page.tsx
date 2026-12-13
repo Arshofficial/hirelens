@@ -75,6 +75,13 @@ export default function Home() {
   const stackRef = useRef(stack);
   stackRef.current = stack;
   const modal = stack[stack.length - 1] ?? null;
+  // Chat / Jobs tabs: a quiet switch inside the page (no pop-up, no history entry).
+  const [tab, setTab] = useState<"chat" | "jobs">("chat");
+  const [poolQuery, setPoolQuery] = useState("");
+  const showJobs = useCallback((q: string) => {
+    setPoolQuery(q);
+    setTab("jobs");
+  }, []);
   const pushModal = useCallback((m: NonNullable<ModalState>) => {
     const top = stackRef.current[stackRef.current.length - 1];
     if (top && JSON.stringify(top) === JSON.stringify(m)) return;
@@ -262,6 +269,7 @@ export default function Home() {
   }, [toggleSidebar]);
 
   const newChat = useCallback(() => {
+    setTab("chat");
     setMessages([]);
     threadId.current = undefined;
     setChatId(uuid());
@@ -315,6 +323,7 @@ export default function Home() {
   }, [messages, busy, ready, chatKey, chatId, signedIn, auth]);
 
   const openChat = async (id: string) => {
+    setTab("chat");
     if (window.innerWidth < 768) setSidebarOpen(false);
     let c = listChats<Msg>(chatKey).find((x) => x.id === id);
     if (!c) {
@@ -439,7 +448,6 @@ export default function Home() {
       label: "My matches",
       onClick: () => (resume?.status === "ready" ? pushModal({ type: "matches", resumeId: resume.id }) : fileRef.current?.click()),
     },
-    { icon: Briefcase, label: "Job pool", onClick: () => pushModal({ type: "pool" }) },
     { icon: FileText, label: "Documents", onClick: () => pushModal({ type: "documents" }) },
     { icon: KanbanSquare, label: "Tracker", onClick: () => pushModal({ type: "tracker" }) },
     { icon: Gauge, label: "Metrics", onClick: () => pushModal({ type: "metrics" }) },
@@ -499,16 +507,38 @@ export default function Home() {
           <button onClick={newChat} aria-label="New chat" className="absolute top-3 right-3 rounded-lg p-2 text-zinc-300 hover:bg-white/10 md:hidden">
             <SquarePen className="size-5" aria-hidden="true" />
           </button>
-          <div className="flex rounded-full bg-white/5 p-1 text-sm backdrop-blur" role="group" aria-label="View">
-            <span className="rounded-full bg-white/10 px-4 py-1.5 font-medium">Chat</span>
-            <button className="rounded-full px-4 py-1.5 text-zinc-400 hover:text-white" onClick={() => pushModal({ type: "pool" })}>
-              Jobs
-            </button>
+          <div className="relative grid grid-cols-2 rounded-full bg-white/5 p-1 text-sm backdrop-blur" role="tablist" aria-label="View">
+            {/* sliding highlight under the active tab */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-white/10 transition-transform duration-300 ease-out"
+              style={{ transform: tab === "jobs" ? "translateX(100%)" : "none" }}
+            />
+            {(["chat", "jobs"] as const).map((t) => (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={tab === t}
+                aria-controls={`panel-${t}`}
+                onClick={() => setTab(t)}
+                className={cn("relative z-10 rounded-full px-5 py-1.5 transition-colors duration-300", tab === t ? "font-medium text-white" : "text-zinc-400 hover:text-white")}
+              >
+                {t === "chat" ? "Chat" : "Jobs"}
+              </button>
+            ))}
           </div>
         </header>
 
-        <main id="main" className={cn("relative isolate flex min-h-0 flex-1 flex-col", empty && "md:justify-center")}>
-          {empty && <MoleculeBackdrop />}
+        <main id="main" className={cn("relative isolate flex min-h-0 flex-1 flex-col", empty && tab === "chat" && "md:justify-center")}>
+          {(empty || tab === "jobs") && <MoleculeBackdrop />}
+          {tab === "jobs" ? (
+            <div id="panel-jobs" role="tabpanel" aria-label="Jobs" className="hl-fade min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-10">
+                <PoolView key={poolQuery} onOpen={openPosting} initialQuery={poolQuery} />
+              </div>
+            </div>
+          ) : (
+          <div id="panel-chat" role="tabpanel" aria-label="Chat" className={cn("hl-fade flex min-h-0 flex-1 flex-col", empty && "md:flex-none")}>
           {empty ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-none md:overflow-visible">
             <div className="hl-rise mx-auto my-auto w-full max-w-3xl px-4 py-6 text-center md:mb-6 md:py-0">
@@ -566,7 +596,7 @@ export default function Home() {
                       onOpen={openPosting}
                       currentResumeId={resume?.status === "ready" ? resume.id : null}
                       onViewAll={(rid) => pushModal({ type: "matches", resumeId: rid })}
-                      onViewResults={(q) => pushModal({ type: "pool", query: q })}
+                      onViewResults={(q) => showJobs(q)}
                       onAttach={() => fileRef.current?.click()}
                       onRetry={i === messages.length - 1 ? retryLast : undefined}
                       isLast={i === messages.length - 1}
@@ -659,6 +689,8 @@ export default function Home() {
               onAttach={() => fileRef.current?.click()}
             />
           </div>
+          </div>
+          )}
         </main>
       </div>
 
@@ -702,7 +734,10 @@ export default function Home() {
             {m.type === "documents" && <DocumentsView onOpenReport={openReport} onChange={reloadResume} />}
             {m.type === "tracker" && <TrackerView
                 onOpenReport={openReport}
-                onFindJobs={() => pushModal({ type: "pool" })}
+                onFindJobs={() => {
+                  closeAllModals();
+                  showJobs("");
+                }}
                 onOpenApplyAi={(a) => a.postingId && pushModal({ type: "applyAi", postingId: a.postingId, applicationId: a.id })}
               />}
             {m.type === "metrics" && <MetricsView />}
