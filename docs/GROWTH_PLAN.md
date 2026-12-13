@@ -46,5 +46,13 @@ What 10% means in money (before payment-provider fees):
 - Launch offer: $6 a year.
 - Note: card fees take a large share of a $1 charge, so the yearly plans keep more per user.
 
+## 5b. Payment options (future, nothing built)
+- Status: no payments exist yet. No checkout, no paywall; the "3 free jobs" limit isn't enforced (only a 20-per-day safety cap).
+- Idea: accept USDT (TRC20). The user pastes their transaction ID; HireLens checks it on the Tron blockchain (right address, USDT, amount, confirmed, used once).
+- Use a unique amount per order (e.g. 12.000317) so nobody can claim someone else's payment.
+- USDT only for the yearly plans: a TRC20 transfer costs the sender about $2–4.50, more than the $1 monthly plan.
+- Receive into a self-custody wallet, not an exchange deposit address (exchanges can freeze many small deposits from strangers).
+- India: UPI for local users. Check GST and crypto tax rules with a CA before launch.
+
 ## 6. Product items
 - Sign up with Google: shown as "Coming soon" on the sign-in page. To enable it: create a Google Cloud OAuth client and add it in Supabase Auth → Providers → Google (free).
