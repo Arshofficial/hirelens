@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { isDailyQuotaError, msUntilQuotaReset } from "../src/lib/quota.js";
+import { isDailyQuotaError, msUntilQuotaReset, quotaDay } from "../src/lib/quota.js";
 import { PoolIngestor } from "../src/pool/ingest.js";
 import { sample } from "../src/pool/sources.js";
 import { RESUME, USER_A, auth, setup } from "./helpers.js";
@@ -14,9 +14,13 @@ describe("daily quota detection", () => {
     expect(isDailyQuotaError(new Error("gemini HTTP 500: internal"))).toBe(false);
     expect(isDailyQuotaError(new Error("HTTP 429 rate limited, retry in 2s"))).toBe(false);
   });
-  it("waits until just after UTC midnight", () => {
-    const at = Date.UTC(2026, 11, 12, 22, 40);
-    expect(msUntilQuotaReset(at)).toBe((1 * 60 + 25) * 60_000);
+  it("waits until just after midnight Pacific, when Google resets the free daily quota", () => {
+    // 13 Dec 2026 06:09 UTC = 12 Dec 22:09 PST; reset at 13 Dec 08:00 UTC (+5 min).
+    const at = Date.UTC(2026, 11, 13, 6, 9);
+    expect(msUntilQuotaReset(at)).toBe((1 * 60 + 56) * 60_000);
+    expect(quotaDay(at)).toBe("2026-12-12");
+    // Summer (PDT, UTC-7): reset at 07:00 UTC.
+    expect(msUntilQuotaReset(Date.UTC(2026, 6, 1, 6, 0))).toBe(65 * 60_000);
   });
 });
 
@@ -45,6 +49,12 @@ describe("when the embedding quota is used up", () => {
     expect(await t.deps.pool!.embedBatch()).toBe(0);
     expect(await t.deps.pool!.embedBatch()).toBe(0);
     expect(spy.mock.calls.length).toBe(2); // the ingest + one pool attempt, then paused
+
+    // Questions about the resume still get answers: keyword search instead of vectors.
+    const { retrieve } = await import("../src/services/chat.js");
+    const hits = await retrieve(t.deps, USER_A, "PostgreSQL indexes", { userId: USER_A, subject: USER_A, requestId: "test", budget: 1e6 });
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]!.content).toMatch(/PostgreSQL/);
     spy.mockRestore();
 
     // Quota back (new pool, no pause): users' chunks are embedded first, then postings within the daily allowance.

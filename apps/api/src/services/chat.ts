@@ -1,3 +1,4 @@
+import { isDailyQuotaError } from "../lib/quota.js";
 import type { CitedChunk } from "@hirelens/shared";
 import type { Deps } from "../deps.js";
 import { toVector } from "../db/index.js";
@@ -9,7 +10,24 @@ const TOP_K = 6;
 
 /** pgvector cosine search over the user's chunks (optionally limited to some documents). */
 export async function retrieve(deps: Deps, userId: string, question: string, ctx: CallCtx, documentIds?: string[]) {
-  const [qv] = await deps.llm.embed([question], "query", ctx);
+  let qv: number[] | undefined;
+  try {
+    [qv] = await deps.llm.embed([question], "query", ctx);
+  } catch (e) {
+    // Daily embedding quota used up: answer from a keyword search instead of failing.
+    if (!isDailyQuotaError(e)) throw e;
+    return deps.db.asUser(userId, (q) =>
+      q.query<{ id: string; document_id: string; ord: number; content: string; title: string; distance: number }>(
+        `select c.id, c.document_id, c.ord, c.content, d.title,
+                1 - ts_rank(to_tsvector('english', c.content), websearch_to_tsquery('english', $1)) as distance
+           from public.chunks c join public.documents d on d.id = c.document_id
+          where c.user_id = $2 and d.status = 'ready' and d.source <> 'tailored' and ($3::uuid[] is null or c.document_id = any($3::uuid[]))
+          order by ts_rank(to_tsvector('english', c.content), websearch_to_tsquery('english', $1)) desc, c.ord
+          limit $4`,
+        [question, userId, documentIds?.length ? documentIds : null, TOP_K],
+      ),
+    );
+  }
   return deps.db.asUser(userId, (q) =>
     q.query<{ id: string; document_id: string; ord: number; content: string; title: string; distance: number }>(
       `select c.id, c.document_id, c.ord, c.content, d.title, (c.embedding <=> $1::vector) as distance

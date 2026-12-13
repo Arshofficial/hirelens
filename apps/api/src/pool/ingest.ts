@@ -1,8 +1,8 @@
 import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
 import { sha256 } from "../lib/text.js";
-import { isDailyQuotaError, msUntilQuotaReset } from "../lib/quota.js";
-import { addUsage, tokensUsedToday } from "../services/limits.js";
+import { isDailyQuotaError, msUntilQuotaReset, quotaDay } from "../lib/quota.js";
+import { addUsage } from "../services/limits.js";
 
 /** Daily counter of pool posting embeddings (stored in token_usage_daily; one unit = one text). */
 const POOL_EMBED_SUBJECT = "system:pool-embeds";
@@ -206,7 +206,10 @@ export class PoolIngestor {
       }
 
       // 2) Pool postings, within their own daily allowance so users always keep quota for uploads.
-      const used = await tokensUsedToday(this.deps.db, POOL_EMBED_SUBJECT);
+      // Counted per Pacific day, the same day Google uses for the free-tier limit.
+      const subject = `${POOL_EMBED_SUBJECT}:${quotaDay()}`;
+      const [u] = await this.deps.db.query<{ n: number }>("select coalesce(sum(tokens), 0)::int as n from public.token_usage_daily where subject = $1", [subject]);
+      const used = Number(u?.n ?? 0);
       const room = Math.min(this.opts.embedBatch, (this.opts.embedDailyLimit ?? 400) - used);
       if (room <= 0) return 0;
       const rows = await this.deps.db.query<{ id: string; title: string; company: string; location: string; description: string }>(
@@ -219,7 +222,7 @@ export class PoolIngestor {
         "document",
         ctx,
       );
-      await addUsage(this.deps.db, POOL_EMBED_SUBJECT, rows.length);
+      await addUsage(this.deps.db, subject, rows.length);
       for (let i = 0; i < rows.length; i++) {
         await this.deps.db.query("update public.postings set embedding = $2::vector, embedding_model = $3 where id = $1", [rows[i]!.id, toVector(vectors[i]!), model]);
       }
