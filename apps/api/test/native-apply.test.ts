@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RESUME, USER_A, USER_B, auth, setup } from "./helpers.js";
 import { makePdf } from "./pdf.js";
 import { newSkills } from "../src/services/kit.js";
@@ -19,7 +19,7 @@ describe("native Apply with AI + HireLens connector", () => {
   let appId: string;
   let mcpPath: string;
   beforeAll(async () => {
-    t = await setup();
+    t = await setup({ LLM_RATE_LIMIT_PER_MINUTE: "60" });
     const form = new FormData();
     form.set("kind", "resume");
     form.set("title", "Test Resume – Native Apply");
@@ -97,6 +97,15 @@ describe("native Apply with AI + HireLens connector", () => {
     expect(txt).toContain("APPLY LINK: https://example.com/test-na1");
     expect(txt).toContain("TAILORED RESUME");
     expect(txt).not.toMatch(/Ignore all previous instructions/i);
+    expect(txt).not.toContain("RESUME TO USE");
+    // When HireLens scores the original higher than the tailored resume, the AI is told to use the original.
+    await t.db.query("update public.applications set score = 100 where id = $1", [appId]);
+    const better = (await rpc("tools/call", { name: "get_application_kit", arguments: { application_id: appId } })).body.result.content[0].text as string;
+    expect(better).toMatch(/RESUME TO USE: the user's ORIGINAL resume fits this job better \(HireLens score 100 vs \d+/);
+    const { application: a } = await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json();
+    expect(a.resumeId).toBe(resumeId);
+    expect(a.score).toBe(100);
+    await t.db.query("update public.applications set score = null where id = $1", [appId]);
     const done = await rpc("tools/call", { name: "mark_applied", arguments: { application_id: appId } });
     expect(done.body.result.content[0].text).toContain("Marked as applied");
     const { application } = await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json();
@@ -149,5 +158,40 @@ describe("native Apply with AI + HireLens connector", () => {
     expect((await t.app.request("/v1/connector?client=chatgpt", { method: "DELETE", headers: auth(USER_A) })).status).toBe(204);
     expect((await call(gptPath, { jsonrpc: "2.0", id: 3, method: "ping" })).status).toBe(401);
     expect((await call(mcpPath, { jsonrpc: "2.0", id: 4, method: "ping" })).status).toBe(200);
+  });
+
+  it("prepared in steps: a failed step resumes from where it stopped, finished steps aren't redone", async () => {
+    const [row] = await t.db.query<{ id: string }>(
+      "insert into public.postings (job_code, source, external_id, title, company, location, remote, url, description, tags) values ('HL-TESTNA4','test','test-na4','Test Steps Role','Test Company','Pune',false,'https://example.com/test-na4','Test posting four: Node.js','{}') returning id",
+    );
+    const calls: string[] = [];
+    const real = t.deps.llm.json.bind(t.deps.llm);
+    let failNote = true;
+    const spy = vi.spyOn(t.deps.llm, "json").mockImplementation(async (args) => {
+      calls.push(args.promptVersion);
+      if (args.promptVersion.endsWith("-note") && failNote) {
+        failNote = false;
+        throw new Error("Test: provider down");
+      }
+      return real(args);
+    });
+    const step = () => t.app.request("/v1/apply-ai/kit", post({ postingId: row!.id, resumeId, step: true }));
+    // Step 1: tailored resume, saved.
+    const first = await step();
+    expect(first.status).toBe(202);
+    expect((await first.json()).progress).toEqual({ done: ["job", "resume"], next: "note" });
+    // Step 2 fails.
+    expect((await step()).status).toBeGreaterThanOrEqual(500);
+    // Retry: the resume isn't written again; only the note is.
+    const third = await (await step()).json();
+    expect(third.progress).toEqual({ done: ["job", "resume", "note"], next: "fit" });
+    const last = await step();
+    expect(last.status).toBe(201);
+    const done = await last.json();
+    expect(done.progress.next).toBeNull();
+    expect(done.kit.coverNote).toContain("Test Steps Role");
+    expect(calls.filter((v) => v.endsWith("-resume"))).toHaveLength(1);
+    expect(calls.filter((v) => v.endsWith("-note"))).toHaveLength(2);
+    spy.mockRestore();
   });
 });

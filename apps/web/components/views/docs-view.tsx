@@ -27,6 +27,12 @@ export function DocsView({ initial = "how-it-works", tabs = true }: { initial?: 
       .catch(() => setFailed(true));
   }, [page, text]);
 
+  // Links like /docs/#section jump to that heading once the page has loaded.
+  useEffect(() => {
+    if (!text[page] || typeof window === "undefined" || !window.location.hash) return;
+    requestAnimationFrame(() => document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView());
+  }, [text, page]);
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {tabs && (

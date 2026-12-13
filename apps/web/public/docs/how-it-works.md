@@ -4,6 +4,12 @@ Last updated: 13 December 2026
 
 Technical documentation for curious users, reviewers and AI assistants. Plain facts about what the app does, where data goes, and the limits it runs under. If anything here disagrees with the app, the app's behaviour wins; tell us so we fix this page.
 
+## A note from the founders
+
+HireLens is a small, pre-seed team. You may see us marked "unverified" in a few places, like a sign-in screen or a business badge on a messaging app. Those checks take time and money, and right now we're putting both into the product.
+
+What we promise instead: we never sell your data, you can delete everything at any time, HireLens never invents anything on your resume, and nothing is sent to an employer without you. We read every piece of feedback, and we deeply value the people who join us this early.
+
 ## 1. What HireLens is
 
 An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am I qualified for this?", "switch from QA to data engineering"). HireLens searches a pool of live job postings, ranks them against your resume, explains the match, writes application material from your real experience, and tracks where you applied.

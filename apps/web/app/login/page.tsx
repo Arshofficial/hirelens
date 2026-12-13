@@ -269,6 +269,9 @@ function LoginForm() {
           <a href="/privacy/" className="underline underline-offset-2 hover:text-zinc-300">Privacy policy</a>.{" "}
           <a href="/docs/" className="underline underline-offset-2 hover:text-zinc-300">How HireLens works</a>
         </p>
+        <p className="mt-2 text-center text-[11px] text-zinc-600">
+          Early access from a small pre-seed team. <a href="/docs/#a-note-from-the-founders" className="underline underline-offset-2 hover:text-zinc-400">A note from the founders</a>
+        </p>
       </div>
     </main>
   );

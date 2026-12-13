@@ -118,7 +118,17 @@ export const ApplicationKit = z.object({
   answers: z.array(z.object({ question: z.string().min(3).max(200), answer: z.string().min(2).max(1_200) })).max(6),
 });
 export type ApplicationKit = z.infer<typeof ApplicationKit>;
-export const KitInput = z.object({ postingId: Uuid, resumeId: Uuid, refresh: z.boolean().optional() });
+export const KitInput = z.object({
+  postingId: Uuid,
+  resumeId: Uuid,
+  refresh: z.boolean().optional(),
+  /** Do only the next unfinished step and report progress (the app calls this until the kit is ready). */
+  step: z.boolean().optional(),
+});
+/** Steps of preparing an application kit, in order. Finished steps are saved and never redone. */
+export const KIT_STEPS = ["job", "resume", "note", "fit"] as const;
+export type KitStep = (typeof KIT_STEPS)[number];
+export type KitProgressDto = { done: KitStep[]; next: KitStep | null };
 export type KitDto = ApplicationKit & {
   /** Skills that appear in the tailored resume but not in the original: shown to the user to check. */
   warnings: string[];
@@ -294,6 +304,8 @@ export type ApplicationDto = {
   status: ApplicationStatus;
   score: number | null;
   reportId: string | null;
+  /** The original resume this application used (Apply with AI). */
+  resumeId: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -376,3 +388,8 @@ export type MeDto = {
 };
 
 export const DEMO_HEADER = "x-hirelens-demo";
+
+/** HireLens scored the tailored resume lower than the user's own: suggest applying with the original. */
+export function originalScoresHigher(a: Pick<ApplicationDto, "score" | "tailoredScore">): boolean {
+  return a.score !== null && a.tailoredScore !== null && a.tailoredScore < a.score;
+}

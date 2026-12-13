@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ApplicationKit, type KitDto, type MatchReport } from "@hirelens/shared";
 import type { KitHint } from "../llm/mock.js";
 import type { CallCtx } from "../llm/service.js";
@@ -67,23 +68,59 @@ export function newSkills(original: string, tailored: string): string[] {
   return detectSkills(tailored).filter((s) => !had.has(s)).map(displaySkill);
 }
 
-export async function writeKit(
-  deps: Deps,
-  ctx: CallCtx,
-  a: { resume: string; title: string; company: string; description: string; report: MatchReport | null },
-): Promise<KitDto> {
-  const requirements = a.report ? [...a.report.mustHave, ...a.report.niceToHave].map((x) => x.requirement).slice(0, 8) : [];
-  const hint: KitHint = { task: "kit", resume: a.resume, title: a.title, company: a.company, requirements };
+/** Step "resume": the tailored resume, what changed, and what the resume can't cover. */
+const KitResumePart = ApplicationKit.pick({ resume: true, changes: true, gaps: true });
+export type KitResumePart = z.infer<typeof KitResumePart>;
+/** Step "note": the cover note and answers, written from the tailored resume. */
+const KitNotePart = ApplicationKit.pick({ coverNote: true, answers: true });
+export type KitNotePart = z.infer<typeof KitNotePart>;
+
+const pickSchema = (keys: string[]) => ({
+  type: "object",
+  properties: Object.fromEntries(keys.map((k) => [k, (KIT_JSON_SCHEMA.properties as Record<string, unknown>)[k]])),
+  required: keys,
+});
+
+type KitArgs = { resume: string; title: string; company: string; description: string; report: MatchReport | null };
+const hintFor = (a: KitArgs): KitHint => ({
+  task: "kit",
+  resume: a.resume,
+  title: a.title,
+  company: a.company,
+  requirements: a.report ? [...a.report.mustHave, ...a.report.niceToHave].map((x) => x.requirement).slice(0, 8) : [],
+});
+
+export async function writeKitResume(deps: Deps, ctx: CallCtx, a: KitArgs): Promise<KitResumePart & { model: string }> {
   const { data, model } = await deps.llm.json({
     ctx,
     purpose: "kit",
-    promptVersion: KIT_PROMPT_VERSION,
+    promptVersion: `${KIT_PROMPT_VERSION}-resume`,
     system: KIT_SYSTEM,
-    prompt: kitPrompt(a),
-    schema: ApplicationKit,
-    jsonSchema: KIT_JSON_SCHEMA as unknown as Record<string, unknown>,
-    hint,
+    prompt: `${kitPrompt(a)}\nFor this step return ONLY "resume", "changes" and "gaps".`,
+    schema: KitResumePart,
+    jsonSchema: pickSchema(["resume", "changes", "gaps"]),
+    hint: hintFor(a),
   });
-  const warnings = newSkills(a.resume, data.resume).map((s) => `“${s}” isn't in your original resume. Remove it unless you really have it.`);
-  return { ...data, warnings, model };
+  return { ...data, model };
+}
+
+export async function writeKitNote(deps: Deps, ctx: CallCtx, a: KitArgs, tailored: string): Promise<KitNotePart & { model: string }> {
+  const { data, model } = await deps.llm.json({
+    ctx,
+    purpose: "kit",
+    promptVersion: `${KIT_PROMPT_VERSION}-note`,
+    system: KIT_SYSTEM,
+    // The tailored resume holds only facts from the original, so the note can lean on it.
+    prompt: `${kitPrompt({ ...a, resume: tailored })}\nFor this step return ONLY "coverNote" and "answers".`,
+    schema: KitNotePart,
+    jsonSchema: pickSchema(["coverNote", "answers"]),
+    hint: hintFor(a),
+  });
+  return { ...data, model };
+}
+
+/** Put the saved steps together into the kit the app shows. */
+export function assembleKit(original: string, r: KitResumePart & { model: string }, n: KitNotePart & { model: string }): KitDto {
+  const warnings = newSkills(original, r.resume).map((s) => `“${s}” isn't in your original resume. Remove it unless you really have it.`);
+  return { resume: r.resume, changes: r.changes, gaps: r.gaps, coverNote: n.coverNote, answers: n.answers, warnings, model: r.model };
 }

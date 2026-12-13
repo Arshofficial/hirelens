@@ -26,6 +26,9 @@ import {
   type ReferralMeDto,
   type ConnectorStatusDto,
   type ConnectorClient,
+  KIT_STEPS,
+  type KitProgressDto,
+  type KitStep,
   CONNECTOR_CLIENTS,
   type KitDto,
   type StartApplyAiDto,
@@ -45,7 +48,7 @@ import { sniffMime } from "../lib/parse.js";
 import { sha256 } from "../lib/text.js";
 import { jsonBody, parse } from "../lib/validate.js";
 import { streamChat } from "../services/chat.js";
-import { writeKit } from "../services/kit.js";
+import { assembleKit, writeKitNote, writeKitResume, type KitNotePart, type KitResumePart } from "../services/kit.js";
 import { registerMcp } from "./mcp.js";
 import { randomInt } from "node:crypto";
 import { PROVIDERS, SHARE_TTL_DAYS, buildApplyPrompt, newApplyCode, newShareToken, parseConfirmation } from "../services/apply.js";
@@ -114,6 +117,7 @@ const toApp = (r: Record<string, unknown>): ApplicationDto => ({
   status: r.status as ApplicationDto["status"],
   score: num(r.base_score ?? r.score),
   reportId: ((r.base_report_id ?? r.report_id) as string | null) ?? null,
+  resumeId: (r.resume_id as string | null) ?? null,
   notes: (r.notes as string | null) ?? null,
   createdAt: new Date(r.created_at as string).toISOString(),
   updatedAt: new Date(r.updated_at as string).toISOString(),
@@ -1072,7 +1076,6 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   // ---------- native Apply with AI: HireLens writes the kit; the user's Claude can apply via the connector ----------
   app.post("/v1/apply-ai/kit", async (c) => {
     writable(c);
-    await llmLimit(c);
     const body = parse(KitInput, await jsonBody(c.req));
     const userId = p(c).userId;
     const posting = await getPosting(deps.db, body.postingId);
@@ -1105,15 +1108,40 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       return r!;
     });
     const id = String(row.id);
-    if (row.kit && !body.refresh) return c.json({ application: toApp(await loadApp(c, id)), kit: row.kit as KitDto });
+    const ALL: KitProgressDto = { done: [...KIT_STEPS], next: null };
+    if (row.kit && !body.refresh) return c.json({ application: toApp(await loadApp(c, id)), kit: row.kit as KitDto, progress: ALL });
+
+    // Prepared in steps; each finished step is saved, so a failure or a lost connection resumes where it stopped.
+    type Parts = { resume?: KitResumePart & { model: string }; note?: KitNotePart & { model: string } };
+    let parts = (body.refresh ? {} : ((row.kit_parts as Parts | null) ?? {})) as Parts;
+    if (body.refresh) await asUser(c, (q) => q.query("update public.applications set kit = null, kit_parts = '{}', updated_at = now() where id = $1", [id]));
+    const save = (next: Parts) =>
+      asUser(c, (q) => q.query("update public.applications set kit_parts = $2, updated_at = now() where id = $1", [id, JSON.stringify(next)])).then(() => (parts = next));
+    const progress = (): KitProgressDto => {
+      const done: KitStep[] = ["job", ...(parts.resume ? (["resume"] as const) : []), ...(parts.note ? (["note"] as const) : [])];
+      return { done, next: KIT_STEPS.find((s) => !done.includes(s)) ?? null };
+    };
     const [rep] = await asUser(c, (q) =>
       q.query<{ report: MatchReport }>("select report from public.match_reports where user_id = $1 and resume_id = $2 and jd_id = $3 order by created_at desc limit 1", [userId, resume.id, jdId]),
     );
-    const kit = await writeKit(deps, callCtx(p(c), c.get("requestId")), { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null });
+    const args = { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null };
+    const ctx = callCtx(p(c), c.get("requestId"));
+
+    if (!parts.resume) {
+      await llmLimit(c); // counted per AI call, so resuming a step costs one call, not a whole kit
+      await save({ ...parts, resume: await writeKitResume(deps, ctx, args) });
+      if (body.step) return c.json({ application: toApp(await loadApp(c, id)), progress: progress() }, 202);
+    }
+    if (!parts.note) {
+      await llmLimit(c);
+      await save({ ...parts, note: await writeKitNote(deps, ctx, args, parts.resume!.resume) });
+      if (body.step) return c.json({ application: toApp(await loadApp(c, id)), progress: progress() }, 202);
+    }
+    // Last step: put the kit together, then HireLens scores the tailored resume (and the original, if not scored yet).
+    const kit = assembleKit(resume.raw_text, parts.resume!, parts.note!);
     await asUser(c, (q) => q.query("update public.applications set kit = $2, kit_model = $3, updated_at = now() where id = $1", [id, JSON.stringify(kit), kit.model]));
-    // HireLens scores the tailored resume (and the original, if not scored yet) with its own matcher.
     await rescoreTailored(c, id, kit.resume).catch((e: Error) => c.get("log").warn({ err: e.message }, "kit_rescore_failed"));
-    return c.json({ application: toApp(await loadApp(c, id)), kit }, 201);
+    return c.json({ application: toApp(await loadApp(c, id)), kit, progress: ALL }, 201);
   });
 
   app.get("/v1/applications/:id/kit", async (c) => {

@@ -27,6 +27,7 @@ import { TrackerView } from "@/components/views/tracker-view";
 import { ReferralsView } from "@/components/views/referrals-view";
 import { AccountView } from "@/components/views/account-view";
 import { DocsView } from "@/components/views/docs-view";
+import { Greeting } from "@/components/chat/greeting";
 import { useClaimPendingReferral, useClaimSignupSource } from "@/lib/referral";
 import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
 import { getHomeChoice, setHomeChoice } from "@/lib/home";
@@ -509,7 +510,7 @@ export default function Home() {
           {empty ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-none md:overflow-visible">
             <div className="hl-rise mx-auto my-auto w-full max-w-3xl px-4 py-6 text-center md:mb-6 md:py-0">
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">Which job are we chasing today?</h1>
+              <Greeting email={email} liveCount={liveCount ?? pool?.total ?? null} />
               <p className="mt-2 text-sm text-zinc-500">Ask me anything about your job search, or search the pool directly.</p>
               <p className="mt-1 text-sm text-zinc-400">
                 {liveCount !== null ? (

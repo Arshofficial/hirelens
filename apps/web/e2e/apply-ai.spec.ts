@@ -108,7 +108,15 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   await expect(flow.getByRole("button", { name: /Copy & open ChatGPT/ })).toBeVisible();
   // Recommendation changed to ChatGPT, with the Plus price in the viewer's currency (tests run in India time).
   await expect(flow.getByText("Now recommended")).toBeVisible();
-  await expect(flow.getByText(/ChatGPT Plus \(₹1,999 a month\)/)).toBeVisible();
+  await expect(flow.getByText(/Already have ChatGPT Plus or Pro\? You're set.*Plus \(₹1,999 a month, paid to OpenAI\)/)).toBeVisible();
+  // "How it works" pop-up: why, how to get Plus, come back, connect, docs.
+  await flow.getByRole("button", { name: "How it works" }).click();
+  const guide = flow.getByRole("dialog", { name: "Using HireLens with ChatGPT" });
+  await expect(guide.getByText(/Get ChatGPT Plus at/)).toBeVisible();
+  await expect(guide.getByRole("link", { name: /Full guide in the docs/ })).toHaveAttribute("href", "/docs/#8-the-hirelens-connector-mcp");
+  await page.screenshot({ path: "test-results/apply-ai-plus-guide.png" });
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
   await flow.getByRole("button", { name: "Have ChatGPT Plus or Pro? Connect ChatGPT" }).click();
   await flow.getByRole("button", { name: "Connect ChatGPT" }).click();
   await expect(flow.getByText(/chatgpt\.com\/plugins/)).toBeVisible();
@@ -135,4 +143,37 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   const account = page.getByRole("dialog", { name: "Account" });
   await expect(account.getByRole("region", { name: "ChatGPT connector" }).getByText("Connected")).toBeVisible();
   await expect(account.getByRole("region", { name: "Claude connector" }).getByRole("button", { name: "Connect Claude" })).toBeVisible();
+});
+
+test("Apply with AI: a failed step pauses with finished steps kept; Try again continues from there", async ({ page, context }) => {
+  await page.goto("/login/");
+  await page.getByLabel("Email").fill("test.applysteps@example.com");
+  await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
+  await page.waitForURL(/localhost:3000\/$/);
+  await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({ name: "Test Resume - Steps.pdf", mimeType: "application/pdf", buffer: makePdf(["Test Resume - Steps Candidate", "- Developed Node.js REST APIs with Express and PostgreSQL."]) });
+  await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("Message HireLens").fill("node developer jobs");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: /Job ID/ }).first().click();
+
+  // The second step (cover note) fails once, like a provider outage.
+  let calls = 0;
+  await context.route("http://localhost:8787/v1/apply-ai/kit", async (r) => {
+    calls++;
+    if (calls === 2) return r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "UPSTREAM", message: "Test: AI provider unavailable", requestId: "test" } }) });
+    return r.continue();
+  });
+  await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
+  const flow = page.getByRole("dialog", { name: "Apply with AI" });
+  await expect(flow.getByText("Paused")).toBeVisible({ timeout: 30_000 });
+  const steps = flow.getByRole("list", { name: "Steps" });
+  await expect(steps.getByRole("listitem").filter({ hasText: "Tailoring your resume" }).getByLabel("Done")).toBeVisible();
+  await expect(steps.getByRole("listitem").filter({ hasText: "Writing your cover note" }).getByLabel("Stopped here")).toBeVisible();
+  await expect(flow.getByText(/Finished steps are saved/)).toBeVisible();
+  await page.screenshot({ path: "test-results/apply-ai-paused.png" });
+
+  await flow.getByRole("button", { name: /retry/i }).click();
+  await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
+  // Resumed: one call for the note, one to finish. The resume step wasn't sent again.
+  expect(calls).toBe(4);
 });

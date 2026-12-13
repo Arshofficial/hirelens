@@ -17,14 +17,18 @@ test("docs and legal pages are public, and open inside the app", async ({ page, 
   // Sign-up links to them.
   await page.goto("/login/");
   await expect(page.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy/");
+  await expect(page.getByRole("link", { name: "A note from the founders" })).toHaveAttribute("href", "/docs/#a-note-from-the-founders");
 
   // In the app: Docs & legal, with tabs.
   await page.getByLabel("Email").fill("test.docs@example.com");
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.waitForURL(/localhost:3000\/$/);
+  // Home greets by name for the time of day (the typed lines are decoration; the heading reads as one sentence).
+  await expect(page.getByRole("heading", { name: /^(Good (morning|afternoon|evening)|Hello), Test\. Which job are we chasing today\?$/ })).toBeVisible();
   await page.getByRole("button", { name: "Docs & legal" }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "1. What HireLens is" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "A note from the founders" })).toBeVisible();
   await dialog.getByRole("tab", { name: "Privacy" }).click();
   await expect(dialog.getByRole("heading", { name: "Your rights and controls" })).toBeVisible();
 });

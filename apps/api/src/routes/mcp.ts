@@ -99,8 +99,14 @@ export function registerMcp(
             rows.map((r, i) => `${i + 1}. ${r.role} at ${r.company} — application_id: ${r.id}${r.url ? ` — ${r.url}` : ""}`).join("\n"),
         );
       }
-      const [row] = await q.query<{ id: string; role: string; company: string; kit: KitDto | null; url: string | null; location: string | null; description: string | null; job_code: string | null }>(
-        `select a.id, a.role, a.company, a.kit, po.url, po.location, left(po.description, 4000) as description, po.job_code
+      const [row] = await q.query<{
+        id: string; role: string; company: string; kit: KitDto | null; url: string | null; location: string | null; description: string | null; job_code: string | null;
+        base_score: number | null; t_score: number | null;
+      }>(
+        `select a.id, a.role, a.company, a.kit, po.url, po.location, left(po.description, 4000) as description, po.job_code,
+                coalesce(a.score, (select m.score from public.match_reports m join public.documents jd on jd.id = m.jd_id
+                   where m.user_id = a.user_id and m.resume_id = a.resume_id and jd.posting_id = a.posting_id order by m.created_at desc limit 1)) as base_score,
+                (select m.score from public.match_reports m where m.user_id = a.user_id and m.resume_id = a.tailored_doc_id order by m.created_at desc limit 1) as t_score
            from public.applications a left join public.postings po on po.id = a.posting_id where a.id = $1 and a.user_id = $2`,
         [id, userId],
       );
@@ -113,6 +119,12 @@ export function registerMcp(
             `JOB: ${row.role} at ${row.company}${row.location ? ` · ${row.location}` : ""}${row.job_code ? ` (HireLens ${row.job_code})` : ""}`,
             `APPLY LINK: ${row.url ?? "not available"}`,
             "",
+            ...(row.base_score !== null && row.t_score !== null && Number(row.t_score) < Number(row.base_score)
+              ? [
+                  `RESUME TO USE: the user's ORIGINAL resume fits this job better (HireLens score ${row.base_score} vs ${row.t_score} for the tailored one). Ask the user to attach their original resume file. Use the tailored text below only if they say so.`,
+                  "",
+                ]
+              : []),
             "TAILORED RESUME (written by HireLens from the user's real resume):",
             k.resume,
             "",

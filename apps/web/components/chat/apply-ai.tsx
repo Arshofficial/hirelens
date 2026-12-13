@@ -1,19 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardCopy, Download, ExternalLink, FileText, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
-import type { ApplicationDto, ConnectorClient, ConnectorStatusDto, KitDto } from "@hirelens/shared";
+import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, FileText, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+import { originalScoresHigher, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, type DeviceKind } from "@/lib/device";
 import { whenOnline } from "@/lib/network";
 import { chatGptPlusPrice } from "@/lib/plus-price";
 import { useSession } from "@/lib/session";
 import { cn, copyText } from "@/lib/utils";
 
-const STEPS = ["Reading the job…", "Tailoring your resume…", "Writing your cover note…", "Preparing answers…", "Checking your fit…"];
+/** The real steps the server runs; finished ones are saved, so a retry continues from the first unfinished one. */
+const STEPS: { id: KitStep; label: string }[] = [
+  { id: "job", label: "Reading the job" },
+  { id: "resume", label: "Tailoring your resume" },
+  { id: "note", label: "Writing your cover note and answers" },
+  { id: "fit", label: "Checking your fit" },
+];
 const CLAUDE_ASK = "Use the HireLens connector to open my application queue and help me apply to those jobs, one at a time.";
 const CHATGPT_ASK = "Use the HireLens app to open my application queue and help me apply to those jobs, one at a time.";
 
@@ -43,7 +49,7 @@ export function ApplyWithAi({
   const [app, setApp] = useState<ApplicationDto | null>(null);
   const [kit, setKit] = useState<KitDto | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [step, setStep] = useState(0);
+  const [progress, setProgress] = useState<KitProgressDto>({ done: [], next: "job" });
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -51,30 +57,46 @@ export function ApplyWithAi({
     let cancelled = false;
     setError(null);
     setKit(null);
-    setStep(0);
-    const tick = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 4500);
-    const req = applicationId
-      ? api<{ application: ApplicationDto; kit: KitDto }>(auth, `/v1/applications/${applicationId}/kit`)
-      : api<{ application: ApplicationDto; kit: KitDto }>(auth, "/v1/apply-ai/kit", { body: { postingId, resumeId } });
-    req
-      .then((r) => {
-        if (cancelled) return;
-        setApp(r.application);
-        setKit(r.kit);
-      })
-      .catch((e: ApiError) => !cancelled && setError(e))
-      .finally(() => clearInterval(tick));
+    void (async () => {
+      try {
+        if (applicationId) {
+          const r = await api<{ application: ApplicationDto; kit: KitDto }>(auth, `/v1/applications/${applicationId}/kit`);
+          if (!cancelled) {
+            setApp(r.application);
+            setKit(r.kit);
+          }
+          return;
+        }
+        // One step per request; the server saves each finished step, so after a failure "Try again"
+        // (or the connection coming back) continues from the step that didn't finish.
+        for (let i = 0; i < STEPS.length + 1 && !cancelled; i++) {
+          const r = await api<{ application: ApplicationDto; kit?: KitDto; progress: KitProgressDto }>(auth, "/v1/apply-ai/kit", {
+            body: { postingId, resumeId, step: true },
+          });
+          if (cancelled) return;
+          setApp(r.application);
+          setProgress(r.progress);
+          if (r.kit) return setKit(r.kit);
+        }
+      } catch (e) {
+        if (!cancelled) setError(e as ApiError);
+      }
+    })();
     return () => {
       cancelled = true;
-      clearInterval(tick);
     };
   }, [auth, postingId, resumeId, applicationId, nonce]);
 
   // Lost the connection while preparing: pick up again by itself once it's back (the kit is saved server-side).
+  // Only for a dropped connection (no response at all), a few times, with a pause; server errors wait for "Try again".
+  const autoRetries = useRef(0);
   useEffect(() => {
-    if (error?.code !== "NETWORK") return;
+    if (error?.code !== "NETWORK" || error.status !== 0 || autoRetries.current >= 5) return;
     let live = true;
-    void whenOnline(10 * 60_000).then((ok) => live && ok && setNonce((n) => n + 1));
+    void whenOnline(10 * 60_000).then((ok) => {
+      if (!ok || !live) return;
+      setTimeout(() => live && (autoRetries.current++, setNonce((n) => n + 1)), 3000);
+    });
     return () => {
       live = false;
     };
@@ -95,20 +117,45 @@ export function ApplyWithAi({
       </Section>
     );
   }
-  if (error) return <ErrorState error={error} onRetry={() => setNonce((n) => n + 1)} />;
   if (!kit || !app) {
+    const current = progress.next ?? "fit";
+    const doneCount = progress.done.length;
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-12 text-center" role="status" aria-live="polite">
-        <Loader2 className="size-8 animate-spin text-zinc-300" aria-hidden="true" />
-        <p className="text-lg font-medium">{STEPS[step]}</p>
-        <ol className="space-y-1 text-sm text-muted-foreground">
-          {STEPS.map((s, i) => (
-            <li key={s} className={cn("flex items-center justify-center gap-2", i < step && "text-emerald-300")}>
-              {i < step ? <Check className="size-3.5" aria-hidden="true" /> : <span className="size-3.5" />} {s.replace("…", "")}
-            </li>
-          ))}
+        {error ? (
+          <TriangleAlert className="size-8 text-amber-300" aria-hidden="true" />
+        ) : (
+          <Loader2 className="size-8 animate-spin text-zinc-300" aria-hidden="true" />
+        )}
+        <p className="text-lg font-medium">{error ? "Paused" : `${STEPS.find((s) => s.id === current)!.label}…`}</p>
+        <ol className="space-y-1 text-sm text-muted-foreground" aria-label="Steps">
+          {STEPS.map((s) => {
+            const done = progress.done.includes(s.id);
+            const now = s.id === current && !done;
+            return (
+              <li key={s.id} className={cn("flex items-center justify-center gap-2", done && "text-emerald-300", now && !error && "text-zinc-100")}>
+                {done ? (
+                  <Check className="size-3.5" aria-label="Done" />
+                ) : now && error ? (
+                  <TriangleAlert className="size-3.5 text-amber-300" aria-label="Stopped here" />
+                ) : now ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <span className="size-3.5" />
+                )}{" "}
+                {s.label}
+              </li>
+            );
+          })}
         </ol>
-        <p className="text-xs text-muted-foreground">HireLens uses only what&apos;s in your resume. This takes about half a minute.</p>
+        {error ? (
+          <div className="w-full space-y-3 text-left">
+            <ErrorState error={error} onRetry={() => setNonce((n) => n + 1)} />
+            {doneCount > 0 && <p className="text-center text-xs text-muted-foreground">Finished steps are saved. Trying again continues from where it stopped.</p>}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">HireLens uses only what&apos;s in your resume. This takes about half a minute.</p>
+        )}
       </div>
     );
   }
@@ -132,6 +179,16 @@ export function ApplyWithAi({
         <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(app.tailoredReportId!)}>
           See how the tailored resume matches
         </button>
+      )}
+
+      {originalScoresHigher(app) && (
+        <div className="flex gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-sm text-sky-100" role="note">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p>
+            Your own resume fits this job better ({app.score} vs {app.tailoredScore} for the tailored one). We suggest applying with your original resume.
+            The tailored version is still below if you want it.
+          </p>
+        </div>
       )}
 
       {kit.warnings.length > 0 && (
@@ -242,13 +299,14 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     }
   }
   async function applyWithChatGpt() {
+    const original = originalScoresHigher(app);
     const text = [
-      `Help me apply for this job using ONLY the facts in my tailored resume below. Don't invent anything.`,
+      original
+        ? `Help me apply for this job with my original resume (I'll attach it). Use only facts from it. Don't invent anything.`
+        : `Help me apply for this job using ONLY the facts in my tailored resume below. Don't invent anything.`,
       `Job: ${app.role} at ${app.company}`,
       `Apply link: ${app.jobUrl ?? ""}`,
-      "",
-      "My tailored resume:",
-      kit.resume,
+      ...(original ? [] : ["", "My tailored resume:", kit.resume]),
       "",
       "My cover note:",
       kit.coverNote,
@@ -324,9 +382,10 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       }
     >
       {!gptLinked && (
-        <p className="text-xs text-muted-foreground">
-          Applying to a lot of jobs? ChatGPT Plus ({chatGptPlusPrice()}) lets ChatGPT read your applications from HireLens and help fill in the forms. Worth it while you&apos;re job hunting; cancel anytime.
-        </p>
+        <div className="text-xs text-muted-foreground">
+          Already have ChatGPT Plus or Pro? You&apos;re set: just connect it. If not and you&apos;re applying to a lot of jobs, Plus ({chatGptPlusPrice()}, paid to OpenAI) lets ChatGPT read your applications from HireLens and help fill in the forms. Cancel anytime.{" "}
+          <PlusGuide />
+        </div>
       )}
       {!connector ? (
         <Loader2 className="size-4 animate-spin" aria-label="Checking" />
@@ -372,8 +431,18 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       )}
     </Choice>
   );
+  const useOriginal = originalScoresHigher(app) && Boolean(app.resumeId);
+  const openOriginal = () => app.resumeId && void openDocumentFile(auth, app.resumeId).catch((e: ApiError) => setError(e));
   const self = (
-    <Choice key="self" title="Apply myself" body="Open the employer's page and use your tailored resume, cover note and answers.">
+    <Choice
+      key="self"
+      title="Apply myself"
+      body={
+        useOriginal
+          ? "Open the employer's page and use your own resume (it fits this job better), with the cover note and answers."
+          : "Open the employer's page and use your tailored resume, cover note and answers."
+      }
+    >
       <div className="flex flex-wrap gap-2">
         {app.jobUrl && (
           <Button variant="outline" asChild>
@@ -382,9 +451,20 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
             </a>
           </Button>
         )}
-        <Button variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
-          <FileText aria-hidden="true" /> Resume PDF
-        </Button>
+        {useOriginal ? (
+          <>
+            <Button variant="outline" onClick={openOriginal}>
+              <FileText aria-hidden="true" /> Your resume
+            </Button>
+            <Button variant="ghost" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
+              <FileText aria-hidden="true" /> Tailored PDF
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
+            <FileText aria-hidden="true" /> Resume PDF
+          </Button>
+        )}
       </div>
     </Choice>
   );
@@ -406,6 +486,70 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       )}
       {error && <ErrorState error={error} />}
     </Section>
+  );
+}
+
+/** Small pop-up: why ChatGPT Plus helps, and how to get it, come back and connect. */
+function PlusGuide() {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const click = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    // Escape closes just this pop-up, not the Apply with AI window around it.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", click);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("mousedown", click);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  return (
+    <span ref={box} className="relative inline-block align-baseline">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="plus-guide"
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-0.5 text-zinc-300 underline-offset-2 hover:underline"
+      >
+        How it works <ChevronRight className="size-3" aria-hidden="true" />
+      </button>
+      {open && (
+        <span
+          id="plus-guide"
+          role="dialog"
+          aria-label="Using HireLens with ChatGPT"
+          className="absolute right-0 bottom-full z-20 mb-2 block w-[min(20rem,80vw)] space-y-2 rounded-xl border border-white/10 bg-zinc-900 p-3 text-left text-xs leading-relaxed text-zinc-300 shadow-xl"
+        >
+          <span className="block font-medium text-zinc-100">Why connect ChatGPT</span>
+          <span className="block">
+            HireLens writes your application. ChatGPT reads it from HireLens, helps fill in the employer&apos;s form, and marks it applied here. You approve every step.
+          </span>
+          <span className="block font-medium text-zinc-100">How</span>
+          <ol className="list-decimal space-y-1 pl-4">
+            <li>
+              Get ChatGPT Plus at{" "}
+              <a className="underline" href="https://chatgpt.com/#pricing" target="_blank" rel="noopener noreferrer">
+                chatgpt.com
+              </a>{" "}
+              ({chatGptPlusPrice()}, paid to OpenAI). Skip this if you already have Plus or Pro.
+            </li>
+            <li>Come back here. HireLens is free during early access.</li>
+            <li>Choose “Connect ChatGPT” on this card (or in Account) and follow the steps.</li>
+          </ol>
+          <a className="inline-flex items-center gap-1 text-zinc-100 underline" href="/docs/#8-the-hirelens-connector-mcp" target="_blank" rel="noopener">
+            Full guide in the docs <ExternalLink className="size-3" aria-hidden="true" />
+          </a>
+        </span>
+      )}
+    </span>
   );
 }
 
