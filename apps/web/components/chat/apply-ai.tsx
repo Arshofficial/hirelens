@@ -46,7 +46,6 @@ export function ApplyWithAi({
   const [provider, setProvider] = useState<AiProvider | null>(null);
   const [started, setStarted] = useState<StartApplyAiDto | null>(null);
   const [startError, setStartError] = useState<ApiError | null>(null);
-  const [opened, setOpened] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -79,11 +78,7 @@ export function ApplyWithAi({
   function pick(p: AiProvider) {
     if (!resumeId) return onNeedResume();
     setProvider(p);
-    // Open the AI inside this click so the browser allows the new tab. On phones the link opens the app if installed.
-    const url = p === "anthropic" ? "https://claude.ai/new" : "https://chatgpt.com/";
-    const tab = window.open(url, "_blank");
-    if (tab) tab.opener = null;
-    setOpened(tab !== null);
+    // Nothing opens by itself: the user starts the chat where they prefer (desktop app, website or phone app).
     start(p, device);
     setStep("open");
   }
@@ -151,9 +146,14 @@ export function ApplyWithAi({
         <section className="space-y-4">
           <h3 className="text-lg font-semibold">Start a new chat in {ai.name}</h3>
           <p className="text-sm text-muted-foreground">
-            {opened ? `${ai.name} opened in a new tab.` : `Your browser blocked the new tab.`} Prefer the {device === "computer" ? "desktop" : "phone"} app? Open it and start a new chat there instead.
+            {device === "computer"
+              ? `We recommend the ${ai.name} desktop app: start a new chat there, so its agent can fill in the application with you on this computer.`
+              : `Start a new chat in the ${ai.name} app, then come back here.`}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <Button onClick={() => setStep("copy")}>
+              I&apos;m in a new chat <ArrowRight aria-hidden="true" />
+            </Button>
             <Button variant="outline" asChild>
               <a href={started?.openUrl ?? (provider === "anthropic" ? "https://claude.ai/new" : "https://chatgpt.com/")} target="_blank" rel="noopener noreferrer">
                 Open {ai.name} <ExternalLink aria-hidden="true" />
@@ -167,9 +167,6 @@ export function ApplyWithAi({
               </Button>
             )}
           </div>
-          <Button className="w-full sm:w-auto" onClick={() => setStep("copy")}>
-            I&apos;m in a new chat <ArrowRight aria-hidden="true" />
-          </Button>
           {startError && <ErrorState error={startError} onRetry={() => provider && start(provider, device)} />}
         </section>
       )}

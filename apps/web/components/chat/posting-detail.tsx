@@ -89,8 +89,14 @@ export function PostingDetail({
       </header>
 
       <div className="flex flex-wrap gap-2">
+        {onApplyAi && (
+          <Button className="hl-rim rounded-md [--hl-r:6px] bg-white text-zinc-900 hover:bg-zinc-200" onClick={() => (resumeId ? onApplyAi() : onNeedResume())}>
+            <Wand2 aria-hidden="true" /> Apply with AI
+          </Button>
+        )}
         <Button
-          className={`hl-rim rounded-md [--hl-r:6px] bg-zinc-900 text-white hover:bg-zinc-800 ${running ? "is-busy" : ""}`}
+          variant="outline"
+          className={running ? "hl-rim is-busy rounded-md [--hl-r:6px]" : undefined}
           disabled={running}
           aria-busy={running}
           onClick={startMatch}
@@ -98,11 +104,6 @@ export function PostingDetail({
           {running ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
           {running ? phase : resumeId ? "Match with my resume" : "Attach a resume to match"}
         </Button>
-        {onApplyAi && (
-          <Button className="hl-rim rounded-md [--hl-r:6px] bg-white text-zinc-900 hover:bg-zinc-200" onClick={() => (resumeId ? onApplyAi() : onNeedResume())}>
-            <Wand2 aria-hidden="true" /> Apply with AI
-          </Button>
-        )}
         <Button variant="outline" asChild>
           <a href={p.url} target="_blank" rel="noopener noreferrer">
             Apply on employer site <ExternalLink aria-hidden="true" />

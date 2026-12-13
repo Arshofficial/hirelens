@@ -30,10 +30,16 @@ test("Apply with AI: pick Claude → copy hidden prompt → paste link code → 
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByRole("button", { name: /Use Claude/ })).toBeVisible();
   await page.screenshot({ path: "test-results/apply-ai-pick.png" });
-  const [aiTab] = await Promise.all([context.waitForEvent("page"), flow.getByRole("button", { name: /Use Claude/ }).click()]);
+  // Picking an AI opens nothing by itself.
+  const pages = context.pages().length;
+  await flow.getByRole("button", { name: /Use Claude/ }).click();
+  await expect(flow.getByText(/We recommend the Claude desktop app/)).toBeVisible();
+  expect(context.pages().length).toBe(pages);
+  await page.screenshot({ path: "test-results/apply-ai-open.png" });
+  // Only "Open Claude" opens a tab.
+  const [aiTab] = await Promise.all([context.waitForEvent("page"), flow.getByRole("link", { name: /Open Claude/ }).click()]);
   await expect(aiTab).toHaveURL(/claude\.ai\/new/);
   await aiTab.close();
-  await expect(flow.getByText("Claude opened in a new tab.")).toBeVisible();
   await flow.getByRole("button", { name: /I'm in a new chat/ }).click();
 
   // The prompt is never shown on screen; it goes straight to the clipboard.
