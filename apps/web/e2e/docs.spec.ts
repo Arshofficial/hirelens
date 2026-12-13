@@ -24,7 +24,8 @@ test("docs and legal pages are public, and open inside the app", async ({ page, 
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.waitForURL(/localhost:3000\/$/);
   // Home greets by name for the time of day (the typed lines are decoration; the heading reads as one sentence).
-  await expect(page.getByRole("heading", { name: /^(Good (morning|afternoon|evening)|Hello), Test\. Which job are we chasing today\?$/ })).toBeVisible();
+  // Greeting picked on the device (time of day, weekday), with the user's name.
+  await expect(page.getByRole("heading", { name: /Test.* Which job are we chasing today\?$/ })).toBeVisible();
   await page.getByRole("button", { name: "Docs & legal" }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "1. What HireLens is" })).toBeVisible();

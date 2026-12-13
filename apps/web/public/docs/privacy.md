@@ -31,7 +31,7 @@ We do not sell your data and do not use it for advertising.
 | Google Gemini API | AI replies, match reports, application kits | The text needed for each request: your message, relevant resume text, the job description |
 | Job boards (Greenhouse, Lever, Ashby, Himalayas, Remote OK, Adzuna, Jooble and others) | Source of public job postings | Nothing about you; we fetch postings from them |
 | Meta (WhatsApp), only if you message Vic | Delivers messages between you and Vic | Your number and the messages |
-| Claude or ChatGPT (only if you connect them) | Helps you apply | Only what your connector link exposes: your application queue and kits |
+| ChatGPT or Claude (only if you connect them) | Helps you apply | Only what your connector link exposes: your application queue and kits |
 
 **Important while HireLens is free:** we use Google's free Gemini tier. On that tier Google may use the text sent to it to improve its products. Avoid uploading anything you would not share that way. We will move to the paid tier (where Google does not use it) before charging anyone.
 
@@ -46,7 +46,7 @@ We do not sell your data and do not use it for advertising.
 - **See and export:** your documents, chats and tracker are all visible in the app.
 - **Correct:** edit or re-upload anything.
 - **Delete:** delete single chats or documents, or your whole account (Account → Delete account). Account deletion removes your data and your sign-in permanently.
-- **Withdraw consent:** delete your account, or disconnect Claude/ChatGPT in Account at any time.
+- **Withdraw consent:** delete your account, or disconnect ChatGPT or Claude in Account at any time.
 - **Complaints:** contact us first (below). In India you may also approach the Data Protection Board of India.
 
 ## Security

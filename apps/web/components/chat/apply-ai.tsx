@@ -25,7 +25,7 @@ const CHATGPT_ASK = "Use the HireLens app to open my application queue and help 
 
 /**
  * Apply with AI, inside HireLens: HireLens writes the application kit (tailored resume, cover note, answers)
- * from the user's real resume. Then the user applies with Claude (through the HireLens connector, which can
+ * from the user's real resume. Then the user applies with ChatGPT or Claude (through the HireLens connector, which can
  * fill the form and mark it applied), with ChatGPT, or themselves.
  */
 export function ApplyWithAi({
@@ -337,8 +337,8 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       title="Apply with Claude"
       body={
         device === "computer"
-          ? "Claude fills in the employer's form and marks it applied here. Form filling needs a paid Claude plan; on the free plan Claude guides you step by step."
-          : "Best on a computer: Claude can fill in the form there."
+          ? "Claude reads this job from HireLens, helps you through the employer's form, and marks it applied here. Form filling in your browser needs a paid Claude plan."
+          : "Claude reads this job from HireLens and helps you apply. Easiest on a computer."
       }
       action={
         !connector ? spin : claudeLinked && !setup ? (
@@ -377,7 +377,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       badge={gptLinked ? "Now recommended · Connected" : "Now recommended"}
       body={
         gptLinked
-          ? "ChatGPT reads this job from HireLens, helps you apply, and marks it applied here."
+          ? "ChatGPT reads this job from HireLens, helps you through the employer's form, and marks it applied here. It asks before every change."
           : "Copies the job, link and your resume, then opens ChatGPT: paste and ask for help. Plus or Pro? Connect ChatGPT to skip the copying."
       }
       action={

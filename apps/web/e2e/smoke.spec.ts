@@ -3,6 +3,8 @@ import { makePdf } from "./helpers";
 
 
 async function ask(page: Page, text: string) {
+  // Pop-ups fade out before they close; the chat behind is usable once they're gone.
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.getByLabel("Message HireLens").fill(text);
   await page.getByRole("button", { name: "Send" }).click();
 }
@@ -48,14 +50,14 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   await expect(page.getByRole("region", { name: "Closest to your resume" })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: /View all .*matches/ }).click();
   const matches = page.getByRole("dialog", { name: "Your matches" });
-  await matches.getByRole("button", { name: "Suggest resume bullets" }).first().click();
-  await expect(matches.getByText(/Grounded in your resume|no evidence/).first()).toBeVisible({ timeout: 30_000 });
-  await expect(matches.getByRole("link", { name: /Apply/ }).first()).toHaveAttribute("href", /^https?:\/\//);
-  // Back keeps earlier progress: open a job from the list, go back, the bullets are still there.
+  // A list to browse: no action buttons on the list; they're on the job's own page.
+  await expect(matches.getByRole("button", { name: "Suggest resume bullets" })).toHaveCount(0);
+  await expect(matches.getByRole("link", { name: /Apply/ })).toHaveCount(0);
   await matches.getByRole("button", { name: /: open details$/ }).first().click();
-  await expect(page.getByRole("dialog", { name: "Job posting" })).toBeVisible();
+  const detail = page.getByRole("dialog", { name: "Job posting" });
+  await expect(detail.getByRole("button", { name: "Apply with AI" })).toBeVisible();
   await page.getByRole("button", { name: "Back to Your matches" }).click();
-  await expect(page.getByRole("dialog", { name: "Your matches" }).getByText(/Grounded in your resume|no evidence/).first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Your matches" }).getByRole("button", { name: /: open details$/ }).first()).toBeVisible();
   await matches.getByRole("button", { name: "Close" }).click();
   await ask(page, "full-stack node developer jobs");
   await page.getByRole("button", { name: /Full-Stack Developer.*Job ID/ }).first().click();

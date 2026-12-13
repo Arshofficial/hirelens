@@ -190,3 +190,18 @@ dialog.hl-rim { overflow: visible; }
 @keyframes hl-fade { from { opacity: 0; } to { opacity: 1; } }
 .hl-fade { animation: hl-fade 220ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { .hl-fade { animation: none; } }
+
+/* Pop-ups: fade and settle in gently, fade out before closing; height changes ease. */
+@keyframes hl-modal-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes hl-modal-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(0.99); } }
+@keyframes hl-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hl-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+dialog.hl-modal[open] { animation: hl-modal-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+dialog.hl-modal[open]::backdrop { animation: hl-backdrop-in 380ms ease-out both; }
+dialog.hl-modal[data-closing] { animation: hl-modal-out 260ms ease-in both; }
+dialog.hl-modal[data-closing]::backdrop { animation: hl-backdrop-out 260ms ease-in both; }
+.hl-modal-frame { transition: height 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  dialog.hl-modal[open], dialog.hl-modal[open]::backdrop, dialog.hl-modal[data-closing], dialog.hl-modal[data-closing]::backdrop { animation: none; }
+  .hl-modal-frame { transition: none; }
+}

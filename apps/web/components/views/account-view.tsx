@@ -78,8 +78,8 @@ function ConnectorPanel({ client }: { client: ConnectorClient }) {
       <h4 className="font-medium">{name} connector</h4>
       <p className="text-sm text-muted-foreground">
         {client === "chatgpt"
-          ? "For ChatGPT Plus or Pro on the web (developer mode). ChatGPT reads the jobs you queue, helps you apply, and marks them applied here. It asks you before every change."
-          : "Lets your own Claude read the jobs you queue with Apply with AI, help you apply, and mark them applied here."}
+          ? "ChatGPT reads the jobs you queue with Apply with AI, helps you through the employer's form, and marks them applied here. It asks before every change. Needs ChatGPT Plus or Pro on the web."
+          : "Claude reads the jobs you queue with Apply with AI, helps you through the employer's form, and marks them applied here. Works on Claude's free plan; form filling in your browser needs a paid plan."}
       </p>
       {link?.connected && !editing ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">

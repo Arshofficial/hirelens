@@ -8,7 +8,7 @@ import { sha256 } from "../lib/text.js";
 
 /**
  * HireLens connector: a minimal MCP server (Streamable HTTP, JSON responses, stateless) that a user adds to
- * their own AI app (Claude custom connector, ChatGPT developer-mode app). The secret link identifies the user (one link
+ * their own AI app (ChatGPT developer-mode app, Claude custom connector). The secret link identifies the user (one link
  * per AI app); it's created and revoked on the Account page. The AI reads queued applications and kits, then marks them applied.
  */
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -93,7 +93,7 @@ export function registerMcp(
             where a.user_id = $1 and a.queued_at is not null order by a.queued_at desc limit 20`,
           [userId],
         );
-        if (!rows.length) return text("The HireLens queue is empty. In HireLens, open a job, choose Apply with AI, then \"Apply with Claude\".");
+        if (!rows.length) return text("The HireLens queue is empty. In HireLens, open a job, choose Apply with AI, then \"Apply with ChatGPT\" or \"Apply with Claude\".");
         return text(
           `${rows.length} queued application(s):\n` +
             rows.map((r, i) => `${i + 1}. ${r.role} at ${r.company} — application_id: ${r.id}${r.url ? ` — ${r.url}` : ""}`).join("\n"),

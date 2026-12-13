@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, Gift, UserRound, BookOpen, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
-import type { CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto } from "@hirelens/shared";
+import type { CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto, ReferralMeDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { NetworkBanner } from "@/components/network-banner";
 import { isOnline, useNetwork } from "@/lib/network";
@@ -78,6 +78,14 @@ export default function Home() {
   // Chat / Jobs tabs: a quiet switch inside the page (no pop-up, no history entry).
   const [tab, setTab] = useState<"chat" | "jobs">("chat");
   const [poolQuery, setPoolQuery] = useState("");
+  // Signed up without a referral code: the greeting mentions the free tries instead.
+  const [missedReferral, setMissedReferral] = useState(false);
+  useEffect(() => {
+    if (!signedIn) return;
+    api<ReferralMeDto>(auth, "/v1/referrals/me")
+      .then((r) => setMissedReferral(!r.referredBy))
+      .catch(() => undefined);
+  }, [auth, signedIn]);
   const showJobs = useCallback((q: string) => {
     setPoolQuery(q);
     setTab("jobs");
@@ -542,7 +550,7 @@ export default function Home() {
           {empty ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-none md:overflow-visible">
             <div className="hl-rise mx-auto my-auto w-full max-w-3xl px-4 py-6 text-center md:mb-6 md:py-0">
-              <Greeting email={email} liveCount={liveCount ?? pool?.total ?? null} />
+              <Greeting email={email} liveCount={liveCount ?? pool?.total ?? null} missedReferral={missedReferral} />
               <p className="mt-2 text-sm text-zinc-500">Search by role, skill, city or Job ID, or just ask.</p>
               <p className="mt-1 text-sm text-zinc-400">
                 {liveCount !== null ? (
