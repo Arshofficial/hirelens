@@ -9,7 +9,8 @@
     "start": "npx serve@14 out -l 3000",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "prebuild": "node scripts/gen-llms.mjs"
   },
   "dependencies": {
     "@hirelens/shared": "0.1.0",

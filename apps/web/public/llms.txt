@@ -1,0 +1,13 @@
+# HireLens
+
+> AI job-match copilot: searches live job postings, ranks them against the user's resume, writes truthful application kits, and tracks applications. Connects to Claude or ChatGPT through a personal MCP connector.
+
+## Docs
+
+- [How HireLens works](/docs/how-it-works.md): architecture, job pool, ranking, match reports, Apply with AI, MCP connector, offline behaviour, limits, API overview
+- [Privacy policy](/docs/privacy.md): data collected, processors, retention, rights
+- [Terms of use](/docs/terms.md): honest use, AI output, plans, liability
+
+## Optional
+
+- [Everything in one file](/llms-full.txt)

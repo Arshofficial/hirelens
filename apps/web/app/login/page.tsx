@@ -261,6 +261,12 @@ function LoginForm() {
 
           </div>
         </div>
+        <p className="mt-4 text-center text-xs text-zinc-500">
+          By continuing you agree to the{" "}
+          <a href="/terms/" className="underline underline-offset-2 hover:text-zinc-300">Terms</a> and{" "}
+          <a href="/privacy/" className="underline underline-offset-2 hover:text-zinc-300">Privacy policy</a>.{" "}
+          <a href="/docs/" className="underline underline-offset-2 hover:text-zinc-300">How HireLens works</a>
+        </p>
       </div>
     </main>
   );
