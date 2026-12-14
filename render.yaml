@@ -149,6 +149,35 @@ services:
       - key: CF_BROWSER_TOKEN
         sync: false
 
+  # Public landing site (apps/consumer). CTAs link into hirelens-web (login and app).
+  - type: web
+    name: hirelens-consumer
+    runtime: static
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build -w @hirelens/consumer
+    staticPublishPath: apps/consumer/out
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Cache-Control
+        value: no-cache
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_APP_URL
+        value: https://hirelens-web.onrender.com
+      - key: NEXT_PUBLIC_API_URL
+        value: https://hirelens-api-oop3.onrender.com
+
 envVarGroups:
   - name: hirelens-live-shared
     envVars:
