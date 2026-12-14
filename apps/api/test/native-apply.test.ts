@@ -50,8 +50,8 @@ describe("native Apply with AI + HireLens connector", () => {
     const { application: scored } = await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json();
     expect(scored.tailoredScore).toEqual(expect.any(Number));
     expect(scored.score).toEqual(expect.any(Number));
-    // Not in the tracker until queued or applied.
-    expect((await (await t.app.request("/v1/applications", { headers: auth(USER_A) })).json()).applications).toHaveLength(0);
+    // In the tracker as soon as the kit is ready ("Kit ready"), so the person can track or mark it.
+    expect((await (await t.app.request("/v1/applications", { headers: auth(USER_A) })).json()).applications).toEqual([expect.objectContaining({ status: "preparing", hasKit: true })]);
   });
 
   it("queued jobs show in the tracker as waiting for Claude", async () => {

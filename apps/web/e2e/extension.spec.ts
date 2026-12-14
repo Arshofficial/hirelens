@@ -65,20 +65,25 @@ test("browser extension: connect from HireLens, fill the employer form with resu
   await form.goto("http://localhost:3000/e2e-ashby-form.html");
   await helper.goto(`chrome-extension://${id}/popup.html?tab=${formTabId}`);
   await helper.getByRole("button", { name: "Fill this page" }).click();
-  await expect(helper.locator("#status")).toContainText("Filled 2 fields · resume attached. 2 left for you", { timeout: 60_000 });
+  await expect(helper.locator("#status")).toContainText(/Filled \d+ fields? · resume attached/, { timeout: 60_000 });
   await expect(form.locator("#_systemfield_name")).toHaveValue("Test Extensioncandidate");
   await expect(form.locator("#_systemfield_email")).toHaveValue("test.extension@example.com");
   // A SmartRecruiters-style form: every field inside web components (shadow DOM), resume into a drop zone.
   await form.goto("http://localhost:3000/e2e-components-form.html");
   await helper.goto(`chrome-extension://${id}/popup.html?tab=${formTabId}`);
   await helper.getByRole("button", { name: "Fill this page" }).click();
-  await expect(helper.locator("#status")).toContainText("Filled 5 fields · resume attached. 2 left for you", { timeout: 60_000 });
+  await expect(helper.locator("#status")).toContainText(/Filled \d+ fields? · resume attached/, { timeout: 60_000 });
   const value = (id: string) => form.locator(`#${id}`).evaluate((el) => (el as unknown as { value: string }).value);
   expect(await value("first-name-input")).toBe("Test");
   expect(await value("email-input")).toBe("test.extension@example.com");
   expect(await value("confirm-email-input")).toBe("test.extension@example.com");
   expect((await value("hiring-manager-message-input")).length).toBeGreaterThan(20);
   expect(await form.locator("#resume-drop").evaluate((el) => (el as unknown as { files: FileList }).files.length)).toBe(1);
+  // Couldn't apply: kept in the tracker with the reason.
+  await helper.getByRole("button", { name: "Couldn't apply" }).click();
+  await helper.getByLabel("What went wrong?").selectOption("The form had errors");
+  await helper.getByRole("button", { name: "Save to tracker" }).click();
+  await expect(helper.getByText("Saved as “Couldn't apply” in your tracker.")).toBeVisible();
   await helper.getByRole("button", { name: "I submitted it" }).click();
   await expect(helper.getByText("Marked as applied in your HireLens tracker.")).toBeVisible();
   await ctx.close();

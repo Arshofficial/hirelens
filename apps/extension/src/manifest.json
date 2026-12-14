@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "HireLens \u2013 fill job applications",
   "short_name": "HireLens",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Fills employer application forms with your HireLens kit: details, cover note, answers and your resume. You check and submit.",
   "icons": {
     "16": "icons/icon16.png",

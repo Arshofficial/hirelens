@@ -589,7 +589,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
             summary && intent.kind === "find_jobs" && (intent.personal || want)
               ? `${summary}${locationNote(ranked.found.postings)} Open a job and run “Match” for a scored, cited report.`
               : ranked.found.postings.length
-              ? `Found ${ranked.found.total} posting${ranked.found.total === 1 ? "" : "s"} in the pool${ranked.found.total > ranked.found.postings.length ? ` — showing the top ${ranked.found.postings.length}` : ""}${ranked.personal ? ", ordered by how well they fit your resume" : ""}.${locationNote(ranked.found.postings)} Open one to see details or run a match.`
+              ? `Found ${ranked.found.total} posting${ranked.found.total === 1 ? "" : "s"} in the pool${ranked.found.total > ranked.found.postings.length ? ` — showing the top ${ranked.found.postings.length}` : ""}${ranked.personal ? (intent.kind === "find_jobs" && intent.personal ? ", ordered by how well they fit your resume" : ", ordered by match to your search and fit to your resume") : ""}.${locationNote(ranked.found.postings)} Open one to see details or run a match.`
               : intent.kind === "job_code"
                 ? `No posting with ID ${intent.code} is in the pool (it may have expired).`
                 : "Nothing in the pool matches that yet. Try broader keywords — new jobs arrive every couple of minutes.",
@@ -851,7 +851,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   // ---------- tracker ----------
   app.get("/v1/applications", async (c) => {
     const rows = await asUser(c, (q) =>
-      q.query(`${APP_SELECT} where a.user_id = $1 and (a.status <> 'preparing' or a.queued_at is not null) order by coalesce(a.applied_at, a.queued_at, a.created_at) desc limit 200`, [p(c).userId]),
+      q.query(`${APP_SELECT} where a.user_id = $1 and (a.status <> 'preparing' or a.queued_at is not null or a.kit is not null) order by coalesce(a.applied_at, a.queued_at, a.created_at) desc limit 200`, [p(c).userId]),
     );
     return c.json({ applications: rows.map(toApp) });
   });
@@ -1298,6 +1298,25 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ application: toApp(await loadApp(c, id)) });
   });
 
+  // The person tried to apply but couldn't (form broke, job closed, site blocked it). Kept in the tracker as "Couldn't apply".
+  app.post("/v1/applications/:id/failed", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    const body = (await jsonBody(c.req).catch(() => ({}))) as { reason?: unknown };
+    const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 300) : "";
+    const [row] = await asUser(c, (q) =>
+      q.query(
+        `update public.applications set status = 'failed', queued_at = coalesce(queued_at, now()),
+                notes = case when $3 = '' then notes else trim(both from coalesce(notes || E'\n', '') || 'Couldn''t apply: ' || $3) end,
+                updated_at = now()
+          where id = $1 and user_id = $2 returning id`,
+        [id, p(c).userId, reason],
+      ),
+    );
+    if (!row) throw new AppError("NOT_FOUND", "Application not found");
+    return c.json({ application: toApp(await loadApp(c, id)) });
+  });
+
   // ---------- HireLens connector (MCP) for the user's own Claude ----------
   const clientOf = (v: unknown): ConnectorClient => (v === "chatgpt" ? "chatgpt" : "claude");
   app.get("/v1/connector", async (c) => {
@@ -1386,7 +1405,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         [p(c).userId],
       ),
     );
-    return c.json({ applications: rows.map((r) => ({ id: r.id, role: r.role, company: r.company, jobUrl: r.url, applied: r.status !== "preparing", updatedAt: new Date(r.updated_at).toISOString() })) });
+    return c.json({ applications: rows.map((r) => ({ id: r.id, role: r.role, company: r.company, jobUrl: r.url, applied: r.status !== "preparing" && r.status !== "failed", status: r.status, updatedAt: new Date(r.updated_at).toISOString() })) });
   });
 
   registerMcp(app, deps, { markApplied });

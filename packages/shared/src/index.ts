@@ -80,8 +80,20 @@ export const ApplicationStatus = z.enum([
   "offer",
   "rejected",
   "withdrawn",
+  "failed",
 ]);
 export type ApplicationStatus = z.infer<typeof ApplicationStatus>;
+/** How each status reads in the tracker. */
+export const STATUS_LABEL: Record<ApplicationStatus, string> = {
+  preparing: "Kit ready",
+  analysed: "Analysed",
+  applied: "Applied",
+  interviewing: "Interviewing",
+  offer: "Offer",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  failed: "Couldn't apply",
+};
 
 export const CreateApplicationInput = z.object({
   reportId: Uuid,
@@ -546,6 +558,8 @@ export const ApplyDetails = z.object({
   expectedPay: z.string().trim().max(60).optional(),
   experience: z.string().trim().max(40).optional(),
   workAuthorization: z.string().trim().max(120).optional(),
+  currentCompany: z.string().trim().max(80).optional(),
+  currentTitle: z.string().trim().max(80).optional(),
 });
 export type ApplyDetails = z.infer<typeof ApplyDetails>;
 
@@ -558,5 +572,7 @@ export function detailForQuestion(question: string): keyof ApplyDetails | null {
   if (/years? of experience|how many years|total experience/.test(q)) return "experience";
   if (/authori[sz]|visa|sponsor|right to work|work permit/.test(q)) return "workAuthorization";
   if (/where are you (based|located)|location|city|relocat/.test(q)) return "city";
+  if (/current (company|employer|organi[sz]ation)/.test(q)) return "currentCompany";
+  if (/current (job )?(title|role|designation|position)/.test(q)) return "currentTitle";
   return null;
 }

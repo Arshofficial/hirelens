@@ -29,6 +29,21 @@ describe("HireLens browser extension key", () => {
   });
   afterAll(() => t.db.close());
 
+  it("shows a prepared kit in the tracker, and records \"couldn't apply\" with the reason", async () => {
+    const before = await (await t.app.request("/v1/applications", { headers: auth(USER_A) })).json();
+    expect(before.applications).toEqual([expect.objectContaining({ id: appId, status: "preparing", hasKit: true })]);
+    const { token } = await (await t.app.request("/v1/extension/token", json("POST", auth(USER_A), {}))).json();
+    const ext = { authorization: `Bearer ${token}` };
+    const failed = await t.app.request(`/v1/applications/${appId}/failed`, json("POST", ext, { reason: "The form had errors" }));
+    expect(failed.status).toBe(200);
+    expect((await failed.json()).application).toEqual(expect.objectContaining({ status: "failed", notes: "Couldn't apply: The form had errors" }));
+    const list = await (await t.app.request("/v1/ext/applications", { headers: ext })).json();
+    expect(list.applications[0]).toEqual(expect.objectContaining({ status: "failed", applied: false }));
+    // The person can also set it from the tracker.
+    const patched = await t.app.request(`/v1/applications/${appId}`, json("PATCH", auth(USER_A), { status: "preparing" }));
+    expect(patched.status).toBe(200);
+  });
+
   it("lists prepared applications, reads one kit, marks it applied — and nothing else", async () => {
     const created = await t.app.request("/v1/extension/token", json("POST", auth(USER_A), {}));
     expect(created.status).toBe(201);

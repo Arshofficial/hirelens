@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Test SmartRecruiters-style form</title></head>
+<body>
+<h1>Test SmartRecruiters Role</h1>
+<script>
+// Modelled on jobs.smartrecruiters.com one-click apply (surveyed Dec 2026): spl-* web components, a confirm-email field
+// the framework wipes once after first input, a city search list inside a shadow root, and a message field rejecting ";".
+class SplInput extends HTMLElement {
+  connectedCallback() {
+    const r = this.attachShadow({ mode: "open" });
+    const tag = this.getAttribute("type") === "textarea" ? "textarea" : "input";
+    r.innerHTML = `<label for="f">${this.getAttribute("label") || ""}</label><${tag} id="f" type="${this.getAttribute("type") || "text"}" autocomplete="${this.getAttribute("autocomplete") || ""}"></${tag}><div id="opts"></div>`;
+    const el = r.querySelector(tag);
+    if (this.hasAttribute("wipe-once")) { let wiped = false; el.addEventListener("blur", () => { if (!wiped) { wiped = true; setTimeout(() => (el.value = ""), 50); } }); }
+    if (this.getAttribute("data-sr-id") === "location-autocomplete-search") el.addEventListener("input", () => {
+      const box = r.getElementById("opts"); box.innerHTML = "";
+      setTimeout(() => ["Noida, Uttar Pradesh, India", "Noida, India (all)"].forEach((o) => { const d = document.createElement("div"); d.setAttribute("role", "option"); d.textContent = o; d.onclick = () => { el.value = o; this.dataset.picked = o; box.innerHTML = ""; }; box.appendChild(d); }), 200);
+    });
+    if (this.hasAttribute("no-semicolon")) el.addEventListener("input", () => { this.dataset.invalid = el.value.includes(";") ? "1" : ""; });
+  }
+  get value() { return this.shadowRoot.querySelector("input,textarea").value; }
+}
+customElements.define("spl-input", SplInput);
+class SplDrop extends HTMLElement {
+  connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = `<label>Choose a file or drop it here</label><input type="file">`; }
+  get files() { return this.shadowRoot.querySelector("input").files; }
+}
+customElements.define("spl-dropzone", SplDrop);
+</script>
+<input type="file" aria-label="Upload profile image" accept=".png,.jpg">
+<spl-input id="first-name-input" label="First name" autocomplete="given-name" required></spl-input>
+<spl-input id="last-name-input" label="Last name" autocomplete="family-name" required></spl-input>
+<spl-input id="email-input" label="Email" type="email" autocomplete="email" required></spl-input>
+<spl-input id="confirm-email-input" label="Confirm your email" type="email" autocomplete="email" required wipe-once></spl-input>
+<spl-input id="city-input" label="City" data-sr-id="location-autocomplete-search" required></spl-input>
+<div class="phone"><span class="flag">+91</span><spl-input id="phone-input" label="Phone number" type="tel" required></spl-input></div>
+<spl-input id="linkedin-input" label="LinkedIn" wipe-once></spl-input>
+<spl-dropzone id="resume-drop"></spl-dropzone>
+<spl-input id="hiring-manager-message-input" label="Message to the Hiring Team" type="textarea" no-semicolon></spl-input>
+<button type="button" id="next" onclick="document.getElementById('step2').innerHTML = '<label for=np>What is your notice period?</label><input id=np required><label for=ex>Years of experience</label><input id=ex type=number required>'">Next</button>
+<div id="step2"></div>
+</body></html>

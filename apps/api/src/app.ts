@@ -153,7 +153,7 @@ const EXT_ALLOWED: [string, RegExp][] = [
   ["GET", /^\/v1\/ext\/applications$/],
   ["GET", /^\/v1\/apply-details$/],
   ["GET", /^\/v1\/applications\/[0-9a-f-]{36}\/(kit|resume-file)$/],
-  ["POST", /^\/v1\/applications\/[0-9a-f-]{36}\/applied$/],
+  ["POST", /^\/v1\/applications\/[0-9a-f-]{36}\/(applied|failed)$/],
 ];
 
 /** A browser extension key (hle_…): who it belongs to, and only the few routes the extension needs. */

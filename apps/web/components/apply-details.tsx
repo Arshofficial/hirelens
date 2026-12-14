@@ -7,14 +7,17 @@ import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
-const FIELDS: { key: keyof ApplyDetails; label: string; placeholder: string }[] = [
+const FIELDS: { key: keyof ApplyDetails; label: string; placeholder: string; optional?: boolean }[] = [
   { key: "city", label: "City you live in", placeholder: "e.g. Noida, India" },
   { key: "noticePeriod", label: "Notice period", placeholder: "e.g. 30 days" },
   { key: "currentPay", label: "Current pay", placeholder: "e.g. 9.9 LPA" },
   { key: "expectedPay", label: "Expected pay", placeholder: "e.g. 18 LPA" },
   { key: "experience", label: "Total experience", placeholder: "e.g. 4 years 9 months" },
-  { key: "workAuthorization", label: "Work authorization", placeholder: "e.g. Indian citizen, no sponsorship needed" },
+  { key: "workAuthorization", label: "Work authorization", placeholder: "e.g. Indian citizen, needs UK sponsorship, open to relocate" },
+  { key: "currentCompany", label: "Current company (optional)", placeholder: "e.g. Varite India", optional: true },
+  { key: "currentTitle", label: "Current job title (optional)", placeholder: "e.g. Software Developer", optional: true },
 ];
+const NEEDED = FIELDS.filter((f) => !f.optional);
 
 /** The user's details for application forms: loaded once, editable in place. */
 export function useApplyDetails() {
@@ -38,12 +41,12 @@ export function useApplyDetails() {
  */
 export function ApplyDetailsCard({ details, onSaved, compact }: { details: ApplyDetails | null; onSaved: (d: ApplyDetails) => void; compact?: boolean }) {
   const { auth } = useSession();
-  const missing = FIELDS.filter((f) => !details?.[f.key]).length;
+  const missing = NEEDED.filter((f) => !details?.[f.key]).length;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ApplyDetails>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const open = editing || (!compact && details !== null && missing === FIELDS.length);
+  const open = editing || (!compact && details !== null && missing === NEEDED.length);
   useEffect(() => setDraft(details ?? {}), [details]);
 
   async function save() {
@@ -67,7 +70,7 @@ export function ApplyDetailsCard({ details, onSaved, compact }: { details: Apply
         <div>
           <p className="text-sm font-medium">Your details for application forms</p>
           <p className="text-xs text-zinc-500">
-            {missing ? `${missing} of ${FIELDS.length} missing. Forms ask for these; add them once and HireLens uses them every time.` : "Used to answer form questions. Never added to your resume."}
+            {missing ? `${missing} of ${NEEDED.length} missing. Forms ask for these; add them once and HireLens uses them every time.` : "Used to answer form questions. Never added to your resume."}
           </p>
         </div>
         {!open && (
@@ -76,7 +79,7 @@ export function ApplyDetailsCard({ details, onSaved, compact }: { details: Apply
           </Button>
         )}
       </div>
-      {!open && missing < FIELDS.length && (
+      {!open && FIELDS.some((f) => details[f.key]) && (
         <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
           {FIELDS.filter((f) => details[f.key]).map((f) => (
             <div key={f.key} className="flex gap-1.5">

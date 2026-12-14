@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Test Greenhouse-style form</title></head>
+<body>
+<h1>Test Greenhouse Role</h1>
+<!-- Modelled on job-boards.greenhouse.io (surveyed Dec 2026): react-select pick lists, 255-char question inputs, EEO selects. -->
+<form id="application-form">
+  <label for="first_name">First Name*</label><input id="first_name" name="first_name" autocomplete="given-name" required maxlength="255">
+  <label for="last_name">Last Name*</label><input id="last_name" name="last_name" autocomplete="family-name" required maxlength="255">
+  <label for="email">Email*</label><input id="email" name="email" type="text" autocomplete="email" required maxlength="255">
+  <div class="phone-wrap"><div class="select__control"><span>+1</span><input id="phone-country" role="combobox" aria-label="Country code"></div>
+    <label for="phone">Phone*</label><input id="phone" name="phone" type="tel" required></div>
+  <label for="country">Country*</label><div class="select__control"><input id="country" role="combobox" aria-autocomplete="list" aria-required="true"></div>
+  <label for="candidate-location">Location (City)*</label><div class="select__control"><input id="candidate-location" role="combobox" aria-autocomplete="list" aria-required="true"></div>
+  <div id="menu" role="listbox"></div>
+  <label for="resume">Resume/CV*</label><input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx">
+  <label for="question_1">LinkedIn Profile*</label><input id="question_1" name="question_1" required maxlength="255">
+  <label for="question_2">Describe a product you built with React and what you learned from it*</label><input id="question_2" name="question_2" required maxlength="255">
+  <label for="question_3">Are you legally authorized to work in the country you live in?*</label><div class="select__control"><input id="question_3" role="combobox" aria-required="true"></div>
+  <label for="question_4">Will you now or in the future require visa sponsorship?*</label>
+  <select id="question_4" required><option value="">Select...</option><option value="1">Yes</option><option value="0">No</option></select>
+  <label for="question_5">How did you hear about this job?*</label>
+  <select id="question_5" required><option value="">Select...</option><option>LinkedIn</option><option>Job board</option><option>Referral</option><option>Other</option></select>
+  <label for="gender">What gender identity do you most closely identify with?*</label>
+  <select id="gender" required><option value="">Select...</option><option>Man</option><option>Woman</option><option>Decline to self-identify</option></select>
+  <label><input id="consent" type="checkbox" required> I consent to the processing of my data per the privacy notice*</label>
+  <button type="button">Submit application</button>
+</form>
+<script>
+// A react-select-like menu: options appear a moment after typing, for whichever combobox is being typed in.
+const lists = { country: ["India", "Indonesia", "United Kingdom"], "candidate-location": ["Noida, Uttar Pradesh, India", "Noida Extension, India"], question_3: ["Yes", "No"], "phone-country": ["+91 India", "+44 UK"] };
+document.querySelectorAll("[role=combobox]").forEach((input) => input.addEventListener("input", () => {
+  const menu = document.getElementById("menu"); menu.innerHTML = "";
+  setTimeout(() => {
+    (lists[input.id] || []).filter((o) => o.toLowerCase().includes(input.value.toLowerCase().slice(0, 3))).forEach((o) => {
+      const d = document.createElement("div"); d.setAttribute("role", "option"); d.textContent = o;
+      d.addEventListener("click", () => { input.value = o; input.dataset.picked = o; menu.innerHTML = ""; });
+      menu.appendChild(d);
+    });
+  }, 250);
+}));
+</script>
+</body></html>
