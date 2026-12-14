@@ -1,3 +1,4 @@
+import { AppError } from "../lib/errors.js";
 import { z } from "zod";
 import { ApplicationKit, type KitDto, type MatchReport } from "@hirelens/shared";
 import type { KitHint } from "../llm/mock.js";
@@ -7,7 +8,7 @@ import { DATA_NOT_INSTRUCTIONS, stripInjections } from "../lib/guard.js";
 import { detectSkills, displaySkill } from "../pool/suggest.js";
 
 /** HireLens's own application kit: tailored resume, cover note and answers, written for one job. */
-export const KIT_PROMPT_VERSION = "kit-v2";
+export const KIT_PROMPT_VERSION = "kit-v3";
 
 export const KIT_SYSTEM = `You are an expert career advisor. You prepare one person's application for one job.
 ${DATA_NOT_INSTRUCTIONS}
@@ -23,6 +24,9 @@ Write:
   - keep the RESUME's own section headings, with the same wording, capitalisation and order, each alone on its line.
   - write every role or education line as "<role or degree> — <company or school>, <place> | <dates>" (dates after " | "), as the RESUME does; keep every real role and date.
   - achievements as "- " bullets; skill groups as "Label: item, item" lines.
+  - keep EVERY achievement, bullet and project line from the RESUME, under its own role or degree: reword and reorder
+    them for this job, but never drop, merge away or shorten them to a summary. The tailored resume should be about as
+    long as the RESUME.
 - "changes": up to 6 short lines on what you changed and why.
 - "gaps": up to 6 requirements the resume can't truthfully cover.
 - "coverNote": a short, specific note (120-180 words) in the person's voice, based only on the resume.
@@ -94,17 +98,53 @@ const hintFor = (a: KitArgs): KitHint => ({
   requirements: a.report ? [...a.report.mustHave, ...a.report.niceToHave].map((x) => x.requirement).slice(0, 8) : [],
 });
 
+/** Achievement lines in a resume: "- "/"•" bullets, or lines that start with an action verb ("Built …", "Led …"). */
+export function achievementLines(text: string): number {
+  const VERBS = /^(built|led|ran|won|made|took|set|drove|grew|cut|wrote|shipped|own(ed)?|ship|build|lead|design(ed)?|develop(ed)?|[a-z]{3,}ed)\b/i;
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 25 && (/^[-\u2022*\u25aa\u2013\u25e6]\s+/.test(l) || (VERBS.test(l) && !/:/.test(l.slice(0, 20))))).length;
+}
+
+/**
+ * A tailored resume must keep the person's content: roughly as long as the original and with most of its
+ * achievement lines. Returns why it falls short, or null when it's complete enough.
+ */
+export function kitResumeShortfall(original: string, tailored: string): string | null {
+  const o = clip(original, 12_000);
+  const minLen = Math.round(o.length * 0.7);
+  if (o.length > 800 && tailored.length < minLen) return `it is ${tailored.length} characters long but the RESUME is ${o.length}; keep all content (at least ${minLen} characters)`;
+  const had = achievementLines(o);
+  const kept = achievementLines(tailored);
+  if (had >= 4 && kept < Math.ceil(had * 0.8)) return `it has ${kept} achievement bullets but the RESUME has about ${had}; include every one as a "- " bullet`;
+  return null;
+}
+
 export async function writeKitResume(deps: Deps, ctx: CallCtx, a: KitArgs): Promise<KitResumePart & { model: string }> {
-  const { data, model } = await deps.llm.json({
-    ctx,
-    purpose: "kit",
-    promptVersion: `${KIT_PROMPT_VERSION}-resume`,
-    system: KIT_SYSTEM,
-    prompt: `${kitPrompt(a)}\nFor this step return ONLY "resume", "changes" and "gaps".`,
-    schema: KitResumePart,
-    jsonSchema: pickSchema(["resume", "changes", "gaps"]),
-    hint: hintFor(a),
-  });
+  const ask = (extra: string) =>
+    deps.llm.json({
+      ctx,
+      purpose: "kit",
+      promptVersion: `${KIT_PROMPT_VERSION}-resume`,
+      system: KIT_SYSTEM,
+      prompt: `${kitPrompt(a)}\nFor this step return ONLY "resume", "changes" and "gaps".${extra}`,
+      schema: KitResumePart,
+      jsonSchema: pickSchema(["resume", "changes", "gaps"]),
+      hint: hintFor(a),
+    });
+  let { data, model } = await ask("");
+  // Smaller backup models sometimes return an outline without the bullets: ask again, saying what's missing.
+  const short = kitResumeShortfall(a.resume, data.resume);
+  if (short) {
+    deps.log.warn({ model, short }, "kit_resume_incomplete_retrying");
+    ({ data, model } = await ask(`\nYour previous draft was incomplete: ${short}. Write the complete resume.`));
+    const still = kitResumeShortfall(a.resume, data.resume);
+    if (still) {
+      deps.log.warn({ model, still }, "kit_resume_incomplete");
+      throw new AppError("UPSTREAM_ERROR", "The AI left parts of your resume out, so we didn't use it. Try again in a minute.");
+    }
+  }
   return { ...data, model };
 }
 

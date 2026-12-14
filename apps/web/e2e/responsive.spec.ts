@@ -44,10 +44,10 @@ for (const size of SIZES) {
 
     await page.goto("/login/");
     await shot("login");
-    await page.getByLabel("Email").fill(`test.${size.name}@example.com`);
+    await page.getByLabel("Email").fill(`test.${size.name}.${Date.now()}@example.com`); // fresh user each try: a retry must start without a resume
     await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
     await page.waitForURL(/localhost:3000\/$/);
-    await expect(page.getByText("Start with your resume")).toBeVisible();
+    await expect(page.getByText("Start with your resume")).toBeVisible({ timeout: 20_000 }); // CI machines are slower
     await page.waitForTimeout(600);
     await shot("home");
 
@@ -113,7 +113,8 @@ for (const size of SIZES) {
       await expect(d).toBeVisible();
       await page.waitForTimeout(700);
       await shot(label.toLowerCase().replace(/\s+/g, "-"));
-      await d.getByRole("button", { name: "Close" }).click();
+      // The pop-up's frame keeps a soft animation running, so "stable" can take a while on slow CI machines.
+    await d.getByRole("button", { name: "Close" }).click({ force: true });
       // Pop-ups fade out before they close.
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     }

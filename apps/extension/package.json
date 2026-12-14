@@ -1,0 +1,9 @@
+{
+  "name": "@hirelens/extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HireLens browser extension (Chrome, Edge): fills employer application forms from the user's HireLens kit.",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

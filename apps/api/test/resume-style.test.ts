@@ -138,3 +138,19 @@ describe("resume style", () => {
     expect(html).toContain("font-family:'Times New Roman', serif;font-size:10pt;line-height:1.2");
   });
 });
+
+describe("tailored resume completeness", () => {
+  it("flags a tailored resume that dropped the bullets or most of the text, and accepts a complete one", async () => {
+    const { kitResumeShortfall, achievementLines } = await import("../src/services/kit.js");
+    const roles = Array.from({ length: 3 }, (_, r) => [
+      `Test Engineer ${r} — Test Co ${r}, Noida | Jan 202${r} – Dec 202${r}`,
+      ...Array.from({ length: 4 }, (_, i) => `Built test feature ${r}.${i} for the test team, cutting test time by ${i + 1}0 percent.`),
+    ]).flat();
+    const original = ["TEST PERSON", "test@example.com", "", "SUMMARY", "Test developer who builds and ships test things.", "", "EXPERIENCE", ...roles].join("\n");
+    expect(achievementLines(original)).toBe(12);
+    const outline = original.split("\n").filter((l) => !l.startsWith("Built")).join("\n");
+    expect(kitResumeShortfall(original, outline)).toMatch(/characters|bullets/);
+    const reworded = original.replace(/^Built/gm, "- Delivered");
+    expect(kitResumeShortfall(original, reworded)).toBeNull();
+  });
+});

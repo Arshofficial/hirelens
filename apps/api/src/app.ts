@@ -11,6 +11,7 @@ import type { CallCtx } from "./llm/service.js";
 import { hitRateLimit } from "./services/limits.js";
 import { registerRoutes } from "./routes/v1.js";
 import { registerWhatsApp } from "./routes/whatsapp.js";
+import { sha256 } from "./lib/text.js";
 
 export type AppVars = { requestId: string; log: Logger; principal: Principal };
 export type AppEnv = { Variables: AppVars };
@@ -134,7 +135,9 @@ export function createApp(deps: Deps) {
   app.use("/v1/*", bodyLimit({ maxSize: deps.env.MAX_UPLOAD_BYTES + 64 * 1024, onError: () => { throw new AppError("PAYLOAD_TOO_LARGE", "Request body too large"); } }));
   app.use("/v1/*", async (c, next) => {
     const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-    const principal = await authenticate(c.req.raw.headers, ip);
+    const bearer = c.req.header("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+    // The HireLens browser extension signs in with its own key, limited to reading prepared applications and marking them applied.
+    const principal = bearer.startsWith("hle_") ? await extensionPrincipal(deps, bearer, c.req.method, new URL(c.req.url).pathname) : await authenticate(c.req.raw.headers, ip);
     c.set("principal", principal);
     await hitRateLimit(deps.db, principal.subject, "api", deps.env.RATE_LIMIT_PER_MINUTE);
     await next();
@@ -144,4 +147,22 @@ export function createApp(deps: Deps) {
   const web = (deps.env.WEB_ORIGINS.split(",")[0] ?? "").trim().replace(/\/$/, "");
   registerWhatsApp(app, deps, { signupUrl: `${web}/login/?mode=signup&src=vic`, docsUrl: `${web}/docs/` });
   return app;
+}
+
+const EXT_ALLOWED: [string, RegExp][] = [
+  ["GET", /^\/v1\/ext\/applications$/],
+  ["GET", /^\/v1\/applications\/[0-9a-f-]{36}\/(kit|resume-file)$/],
+  ["POST", /^\/v1\/applications\/[0-9a-f-]{36}\/applied$/],
+];
+
+/** A browser extension key (hle_…): who it belongs to, and only the few routes the extension needs. */
+async function extensionPrincipal(deps: Deps, token: string, method: string, path: string): Promise<Principal> {
+  if (!/^hle_[\w-]{20,64}$/.test(token)) throw new AppError("UNAUTHORIZED", "Connect the extension again from HireLens");
+  const [row] = await deps.db.query<{ user_id: string }>(
+    "update public.connector_keys set last_used_at = now() where token_hash = $1 and client = 'extension' returning user_id",
+    [sha256(token)],
+  );
+  if (!row) throw new AppError("UNAUTHORIZED", "Connect the extension again from HireLens");
+  if (!EXT_ALLOWED.some(([m, re]) => m === method && re.test(path))) throw new AppError("FORBIDDEN", "Not available to the extension");
+  return { userId: row.user_id, email: null, demo: false, isAdmin: false, subject: row.user_id, budget: deps.env.DAILY_TOKEN_BUDGET };
 }

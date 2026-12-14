@@ -1332,6 +1332,40 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.body(null, 204);
   });
 
+  // ---------- HireLens browser extension ----------
+  /** A key for this user's browser extension (replaces any old one). Shown once, handed to the extension directly. */
+  app.post("/v1/extension/token", async (c) => {
+    writable(c);
+    const token = `hle_${newShareToken()}`;
+    await deps.db.query(
+      `insert into public.connector_keys (user_id, client, token_hash) values ($1, 'extension', $2)
+       on conflict (user_id, client) do update set token_hash = excluded.token_hash, created_at = now(), last_used_at = null`,
+      [p(c).userId, sha256(token)],
+    );
+    return c.json({ token }, 201);
+  });
+  app.get("/v1/extension/token", async (c) => {
+    const [r] = await deps.db.query<{ created_at: Date; last_used_at: Date | null }>("select created_at, last_used_at from public.connector_keys where user_id = $1 and client = 'extension'", [p(c).userId]);
+    return c.json({ connected: Boolean(r), createdAt: r ? new Date(r.created_at).toISOString() : null, lastUsedAt: r?.last_used_at ? new Date(r.last_used_at).toISOString() : null });
+  });
+  app.delete("/v1/extension/token", async (c) => {
+    writable(c);
+    await deps.db.query("delete from public.connector_keys where user_id = $1 and client = 'extension'", [p(c).userId]);
+    return c.body(null, 204);
+  });
+  /** Prepared applications for the extension's list (newest first), with the job link to match the open tab. */
+  app.get("/v1/ext/applications", async (c) => {
+    const rows = await asUser(c, (q) =>
+      q.query<{ id: string; role: string; company: string; url: string | null; status: string; updated_at: Date }>(
+        `select a.id, a.role, a.company, po.url as url, a.status, a.updated_at from public.applications a
+           left join public.postings po on po.id = a.posting_id
+          where a.user_id = $1 and a.kit is not null order by a.updated_at desc limit 25`,
+        [p(c).userId],
+      ),
+    );
+    return c.json({ applications: rows.map((r) => ({ id: r.id, role: r.role, company: r.company, jobUrl: r.url, applied: r.status !== "preparing", updatedAt: new Date(r.updated_at).toISOString() })) });
+  });
+
   registerMcp(app, deps, { markApplied });
 
   // Private, expiring resume link for the user's own AI (Apply with AI). The token is the only key.

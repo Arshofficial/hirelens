@@ -11,6 +11,7 @@ import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
 import { fillPayload } from "@/lib/fill-payload";
 import { nativeApplyBrowser } from "@/lib/native";
+import { useExtensionPresent } from "@/lib/extension";
 import { whenOnline } from "@/lib/network";
 import { chatGptPlusPrice } from "@/lib/plus-price";
 import { useSession } from "@/lib/session";
@@ -289,6 +290,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   const [live, setLive] = useState(false);
   const [copied, setCopied] = useState(false);
   const [inApp, setInApp] = useState<"idle" | "busy">("idle");
+  const extension = useExtensionPresent();
   const [platform, setPlatform] = useState<Platform>(device === "computer" ? "computer" : "android");
   useEffect(() => setPlatform(detectPlatform()), []);
   const isLinked = (id: AiId) =>
@@ -544,6 +546,31 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
           {aiChoice("anthropic", true)}
           {aiChoice("openai", false)}
           {self}
+          <Choice
+            key="extension"
+            title="HireLens extension (Chrome, Edge)"
+            badge={extension ? "Installed" : undefined}
+            body={
+              extension
+                ? "Open the job, then click the HireLens button in your toolbar: it fills the form and attaches your resume in your own browser. You check it and submit."
+                : "Fills the employer's form in your own browser, with your resume attached, in one click. You check it and submit."
+            }
+            action={
+              extension && app.jobUrl ? (
+                <Button size="sm" variant="outline" asChild>
+                  <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
+                    Open the job <ExternalLink aria-hidden="true" />
+                  </a>
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" asChild>
+                  <a href="/extension/" target="_blank" rel="noopener noreferrer">
+                    Get the extension
+                  </a>
+                </Button>
+              )
+            }
+          />
         </div>
       ) : platform === "ios" ? (
         <div className="space-y-2">{yourself}</div>

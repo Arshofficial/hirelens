@@ -21,7 +21,7 @@ test("no session: home sends you to account creation", async ({ page }) => {
 
 test("signed in: attach resume → jobs for my resume → match posting → report → tailor → track", async ({ page }) => {
   await page.goto("/login/");
-  await page.getByLabel("Email").fill("test.user@example.com");
+  await page.getByLabel("Email").fill(`test.user.${Date.now()}@example.com`); // fresh user each try
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.goto("/");
   await ask(page, "remote react");
@@ -46,7 +46,9 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   // The resume line is a menu: view (new tab), replace, manage in Documents.
   await page.getByRole("button", { name: /Resume: .*ready/ }).click();
   const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("menuitem", { name: /View resume/ }).click()]);
-  await tab.waitForURL(/^blob:/);
+  // The PDF opens from a blob: URL. Headless Chrome may hand a PDF to its downloader, which aborts the
+  // navigation, so check where the tab was sent rather than waiting for the page to load.
+  await expect.poll(() => tab.url(), { timeout: 15_000 }).toMatch(/^blob:/);
   await tab.close();
   // Location: the user's country decides which jobs come first.
   await expect(page.getByRole("button", { name: /Jobs for / })).toBeVisible();

@@ -4,7 +4,7 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "HireLens for Android" };
 
 // The APK is published as a GitHub release asset; this page links to the latest one.
-const APK_URL = process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "";
+const APK_URL = process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://github.com/Arshofficial/hirelens/releases/download/android-latest/HireLens.apk";
 
 export default function Page() {
   return (
