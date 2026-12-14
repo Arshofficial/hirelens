@@ -13,7 +13,8 @@
     "migrate": "tsx src/db/migrate.ts",
     "seed": "tsx scripts/seed.ts",
     "evals": "tsx scripts/run-evals.ts",
-    "push-local-uploads": "tsx scripts/push-local-uploads.ts"
+    "push-local-uploads": "tsx scripts/push-local-uploads.ts",
+    "transfer-postings": "tsx scripts/transfer-postings.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",

@@ -50,7 +50,7 @@ if (env.POOL_ENABLED) {
     embedBatch: env.POOL_EMBED_BATCH,
     embedDailyLimit: env.POOL_EMBED_DAILY_LIMIT,
     maxAgeDays: env.POOL_MAX_AGE_DAYS,
-    maxRows: env.POOL_MAX_ROWS,
+    pauseAtDbMb: env.POOL_PAUSE_AT_DB_MB,
     budget: env.POOL_DAILY_TOKEN_BUDGET,
     sourcesPerTick: env.POOL_SOURCES_PER_TICK,
     callCaps: {

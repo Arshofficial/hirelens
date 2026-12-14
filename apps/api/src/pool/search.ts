@@ -133,7 +133,7 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
   const byFts = skills.length
     ? await q.query<Cand>(
         `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-         select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e) as distance
+         select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e::halfvec) as distance
            from public.postings p, c
           where p.search @@ websearch_to_tsquery('english', $2)
           order by ts_rank(p.search, websearch_to_tsquery('english', $2)) desc
@@ -143,10 +143,10 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
     : [];
   const byVec = await q.query<Cand>(
     `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e) as distance
+     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e::halfvec) as distance
        from public.postings p, c
       where p.embedding is not null
-      order by p.embedding <=> c.e
+      order by p.embedding <=> c.e::halfvec
       limit 100`,
     [resumeId],
   );
@@ -208,7 +208,7 @@ export async function searchForResume(
   const ids = found.postings.map((p) => p.id);
   const rows = await q.query<Cand>(
     `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e) as distance
+     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e::halfvec) as distance
        from public.postings p, c where p.id = any($2::uuid[])`,
     [resumeId, ids],
   );

@@ -67,7 +67,7 @@ const EnvSchema = z.object({
 
   // Job pool (public vacancies). Sources: sample,arbeitnow,remotive,greenhouse,lever,ashby,adzuna
   POOL_ENABLED: bool.default(true),
-  POOL_TICK_MS: z.coerce.number().int().min(10_000).default(600_000),
+  POOL_TICK_MS: z.coerce.number().int().min(10_000).default(300_000),
   POOL_SOURCES_PER_TICK: z.coerce.number().int().min(1).max(10).default(4),
   JOB_SOURCES: z.string().default("arbeitnow,remotive"),
   GREENHOUSE_BOARDS: z.string().default(""),
@@ -101,7 +101,9 @@ const EnvSchema = z.object({
   // the rest is kept for users' resumes and job descriptions.
   POOL_EMBED_DAILY_LIMIT: z.coerce.number().int().min(0).default(400),
   POOL_MAX_AGE_DAYS: z.coerce.number().int().min(1).default(45),
-  POOL_MAX_ROWS: z.coerce.number().int().min(100).default(20_000),
+  POOL_MAX_ROWS: z.coerce.number().int().min(100).default(20_000), // ignored: no row cap, age-only pruning
+  // Free Supabase disk is 2 GB; WAL and indexes need room. Fetching pauses (nothing is deleted) above this.
+  POOL_PAUSE_AT_DB_MB: z.coerce.number().int().min(0).default(1300),
   POOL_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(1_500_000),
   // Shared secret for POST /internal/pool/tick (called by Supabase pg_cron + pg_net every 2 min).
   CRON_SECRET: z.string().min(16).optional(),

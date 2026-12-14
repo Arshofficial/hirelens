@@ -60,7 +60,7 @@ More detail (schema, routes, job flow): [`docs/PLAN.md`](docs/PLAN.md).
   - **Keywords:** Postgres full-text search, weighted title > company/tags/location > body, all-terms matches first, decayed by age, with city aliases (Bangalore → Bengaluru).
   - **"Jobs that match my resume":** pgvector cosine search between the resume and posting embeddings. A few postings are embedded per tick to stay within the free quota.
 - **Chat router.** A deterministic intent router (`pool/assistant.ts`) decides between job search, Job ID, resume ranking and questions about your documents. Routing is free and instant; the LLM runs only for document Q&A and match reports.
-- **Hygiene.** Postings are upserted on `(source, external_id)`. Postings older than 45 days are pruned, as are rows beyond 20k, except postings you've matched against.
+- **Hygiene.** Postings are upserted on `(source, external_id)`. Postings older than 45 days are pruned (no row cap), except postings you've matched against. Vectors are half-precision and descriptions lz4-compressed; fetching pauses (nothing is deleted) if the database nears the free 2 GB disk (POOL_PAUSE_AT_DB_MB).
 
 ## LLM in production
 

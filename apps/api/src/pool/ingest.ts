@@ -24,14 +24,17 @@ export function jobCode(source: string, externalId: string): string {
 type Cursor = { source: string; last_run_at: Date | null; backfill_page: number; backfill_done: boolean };
 
 export type RunResult = { source: string; mode: "new" | "backfill"; page: number; fetched: number; inserted: number; embedded: number; error?: string; skipped?: "quota" };
-export type TickResult = { status: "locked" | "idle" | "ran"; runs: RunResult[]; embedded: number };
+export type TickResult = { status: "locked" | "idle" | "ran" | "paused"; runs: RunResult[]; embedded: number };
 
 /** Hard limits on calls to keyed free APIs (per source-key prefix): rolling day / 7 days / 30 days / ever. */
 export type CallCap = { day?: number; week?: number; month?: number; total?: number };
 export type PoolOptions = {
   embedBatch: number;
   maxAgeDays: number;
-  maxRows: number;
+  /** Ignored: no row cap. Postings are removed only when older than maxAgeDays. */
+  maxRows?: number;
+  /** Pause fetching (never delete) while the database is larger than this, so the disk can't fill. */
+  pauseAtDbMb?: number;
   budget: number;
   sourcesPerTick?: number;
   embedDailyLimit?: number;
@@ -74,10 +77,33 @@ export class PoolIngestor {
     return new Map(rows.map((r) => [r.source, r]));
   }
 
+  /** Database size in MB (0 where the size can't be read). */
+  async dbSizeMb(): Promise<number> {
+    try {
+      const [r] = await this.deps.db.query<{ mb: number }>("select (pg_database_size(current_database()) / 1048576)::int as mb");
+      return Number(r?.mb ?? 0);
+    } catch {
+      return 0;
+    }
+  }
+
   async tick(now = new Date()): Promise<TickResult> {
     if (!this.sources.length) return { status: "idle", runs: [], embedded: 0 };
     if (!(await this.acquire())) return { status: "locked", runs: [], embedded: 0 };
     try {
+      // Disk guard: stop adding while the database is near the free disk, keep serving and pruning.
+      const limit = this.opts.pauseAtDbMb ?? 0;
+      if (limit > 0) {
+        const mb = await this.dbSizeMb();
+        if (mb >= limit) {
+          this.deps.log.warn({ mb, limit }, "pool_paused_disk_guard");
+          if (now.getTime() - this.lastPrune > 3600_000) {
+            await this.prune();
+            this.lastPrune = now.getTime();
+          }
+          return { status: "paused", runs: [], embedded: 0 };
+        }
+      }
       const cur = await this.cursors();
       const lastRun = (s: JobSource) => cur.get(s.key)?.last_run_at?.getTime() ?? 0;
       const due = this.sources.filter((s) => now.getTime() - lastRun(s) >= s.minIntervalMs).sort((a, b) => lastRun(a) - lastRun(b));
@@ -279,7 +305,7 @@ export class PoolIngestor {
       );
       await addUsage(this.deps.db, subject, rows.length);
       for (let i = 0; i < rows.length; i++) {
-        await this.deps.db.query("update public.postings set embedding = $2::vector, embedding_model = $3 where id = $1", [rows[i]!.id, toVector(vectors[i]!), model]);
+        await this.deps.db.query("update public.postings set embedding = $2::halfvec, embedding_model = $3 where id = $1", [rows[i]!.id, toVector(vectors[i]!), model]);
       }
       this.embedFailures = 0;
       return rows.length;
@@ -316,16 +342,20 @@ export class PoolIngestor {
   }
 
   async prune(): Promise<void> {
-    await this.deps.db.query(
-      "delete from public.postings where coalesce(posted_at, fetched_at) < now() - make_interval(days => $1) and id not in (select posting_id from public.documents where posting_id is not null)",
-      [this.opts.maxAgeDays],
-    );
-    await this.deps.db.query(
-      `delete from public.postings where id in (
-         select id from public.postings order by posted_at desc nulls last offset $1)
-       and id not in (select posting_id from public.documents where posting_id is not null)`,
-      [this.opts.maxRows],
-    );
+    // Only age removes a posting: older than maxAgeDays (by posted date, else first-seen date), never a row cap.
+    // Deleted in small batches so a big clean-up doesn't flood the write-ahead log.
+    for (let i = 0; i < 50; i++) {
+      const gone = await this.deps.db.query(
+        `delete from public.postings where id in (
+           select id from public.postings
+            where coalesce(posted_at, fetched_at) < now() - make_interval(days => $1)
+              and id not in (select posting_id from public.documents where posting_id is not null)
+            limit 1000)
+         returning id`,
+        [this.opts.maxAgeDays],
+      );
+      if (gone.length < 1000) break;
+    }
     await this.deps.db.query("delete from public.ingest_runs where created_at < now() - interval '14 days'");
     const [row] = await this.deps.db.query<{ n: number }>("select count(*)::int as n from public.postings");
     poolEvents.emit("change", { total: Number(row?.n ?? 0), inserted: 0, at: new Date().toISOString() } satisfies PoolChange);

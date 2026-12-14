@@ -183,6 +183,27 @@ describe("pool ingestion: new batch, otherwise backfill", () => {
     expect(rows.map((r) => r.external_id)).toEqual(["test-fresh", "test-undated"]);
   });
 
+  it("keeps every posting younger than 45 days (no row cap) and removes only older ones", async () => {
+    const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, budget: 1e7 });
+    const day = 86_400_000;
+    const mk = (id: string, ageDays: number) => ({ externalId: id, title: `Test Role ${id}`, company: "Test Co", location: "Remote", remote: true, url: `https://example.com/${id}`, description: "Test posting", tags: [], postedAt: new Date(Date.now() - ageDays * day) });
+    const fresh = Array.from({ length: 1500 }, (_, i) => mk(`test-keep-${i}`, i % 44));
+    expect(await pool.upsert("test-nocap", fresh as never)).toBe(1500);
+    await t.db.query("insert into public.postings (job_code, source, external_id, title, company, url, posted_at) values ('HL-TESTOLD46', 'test-nocap', 'test-46', 'Test Old', 'Test Co', 'https://example.com/46', now() - interval '46 days')");
+    await pool.prune();
+    const [{ n }] = (await t.db.query<{ n: number }>("select count(*)::int as n from public.postings where source = 'test-nocap'")) as [{ n: number }];
+    expect(n).toBe(1500); // all 1,500 fresh kept, the 46-day-old one removed
+  });
+
+  it("pauses fetching (deletes nothing) when the database reaches the disk guard", async () => {
+    const pool = new PoolIngestor(t.deps, [sample()], { embedBatch: 0, maxAgeDays: 365, budget: 1e7, pauseAtDbMb: 1 });
+    const before = (await t.db.query<{ n: number }>("select count(*)::int as n from public.postings"))[0]!.n;
+    const r = await pool.tick();
+    expect(r.status).toBe("paused");
+    const after = (await t.db.query<{ n: number }>("select count(*)::int as n from public.postings"))[0]!.n;
+    expect(after).toBe(before);
+  });
+
   it("leaves unchanged postings untouched on refresh, and rewrites only changed ones", async () => {
     const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, maxRows: 10_000, budget: 1e7 });
     const p = { externalId: "test-same", title: "Test Same Role", company: "Test Co", location: "Remote", remote: true, url: "https://example.com/same", description: "Test posting", tags: [], postedAt: new Date() };
@@ -454,5 +475,28 @@ describe("free API call caps", () => {
     const perDay = s.reduce((n, x) => n + (24 * 3600_000) / x.minIntervalMs, 0);
     expect(perDay).toBeLessThanOrEqual(76);
     expect(perDay * 31).toBeLessThan(2500);
+  });
+});
+
+describe("moving postings to a new database", () => {
+  it("copies postings from the last 45 days with their Job IDs and vectors, and is safe to re-run", async () => {
+    const { transferPostings } = await import("../src/pool/transfer.js");
+    const a = await setup();
+    const b = await setup();
+    const day = 86_400_000;
+    const pool = new PoolIngestor(a.deps, [], { embedBatch: 0, maxAgeDays: 365, budget: 1e7 });
+    const mk = (id: string, ageDays: number) => ({ externalId: id, title: `Test Role ${id}`, company: "Test Co", location: "Remote", remote: true, url: `https://example.com/${id}`, description: "Test posting", tags: ["test"], postedAt: new Date(Date.now() - ageDays * day) });
+    await pool.upsert("test-move", [mk("test-m1", 1), mk("test-m2", 30), mk("test-m3", 60)] as never);
+    const vec = `[${Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0)).join(",")}]`;
+    await a.db.query("update public.postings set embedding = $1::halfvec, embedding_model = 'test-model' where external_id = 'test-m1'", [vec]);
+    const r = await transferPostings(a.db, b.db, { maxAgeDays: 45, batch: 1 });
+    expect(r.copied).toBe(2);
+    const src = await a.db.query<{ job_code: string }>("select job_code from public.postings where source = 'test-move' and external_id in ('test-m1','test-m2') order by 1");
+    const dst = await b.db.query<{ job_code: string; has_vec: boolean }>("select job_code, embedding is not null as has_vec from public.postings where source = 'test-move' order by 1");
+    expect(dst.map((d) => d.job_code)).toEqual(src.map((s) => s.job_code));
+    expect(dst.filter((d) => d.has_vec)).toHaveLength(1);
+    expect((await transferPostings(a.db, b.db, { maxAgeDays: 45 })).copied).toBe(0);
+    await a.db.close();
+    await b.db.close();
   });
 });
