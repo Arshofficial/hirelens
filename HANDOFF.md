@@ -259,3 +259,12 @@ display API that needs each end user's IP, not meant for storing postings).
 - Sign-up link `…/login/?mode=signup&src=vic`; the web app records `signup_sources.source = 'vic'`. At VIC_SIGNUP_CAP (100) Vic stops sharing the link.
 - Admin stats: `GET /v1/admin/vic` (counts only).
 - Migration `0012_vic.sql`. Contacts deleted after 90 days without messages.
+
+
+## 2026-12-14: moved to Supabase project `hirelens-v2` (Singapore)
+
+The old project (`tdpveitaltxtooneupzy`, Tokyo) filled its 2 GB disk with write-ahead log and can't start on the free plan.
+- New project ref `kjohmvueytofpxbrkbac` (ap-southeast-1). Auth Site URL and redirect `https://hirelens-web.onrender.com/**` are set.
+- Migrations run in the Render build. The API schedules its own keep-awake ping (`hirelens-keepawake`, pg_cron + pg_net); no manual SQL.
+- Job pool: no row cap, 45-day age prune only; full job texts are gzip chunk files (Terabox when `TERABOX_*` are set, else the `jobs` Storage bucket). Admins see in-app alerts when the Terabox session expires or the database nears `POOL_PAUSE_AT_DB_MB`.
+- To bring back the old jobs once Supabase support recovers the old project: `npm run transfer-postings -w @hirelens/api` with `OLD_DATABASE_URL`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` set in the shell.
