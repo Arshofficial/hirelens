@@ -12,7 +12,8 @@ test("browser extension: connect from HireLens, fill the employer form with resu
   const id = readFileSync(join(ext, "id.txt"), "utf8").trim();
   const ctx = await chromium.launchPersistentContext("", {
     headless: true,
-    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
+    // Extensions need a full browser: the default headless shell can't load them.
+    channel: process.env.PW_CHANNEL || "chromium",
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
     viewport: { width: 1280, height: 800 },
   });

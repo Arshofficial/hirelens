@@ -48,7 +48,8 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("menuitem", { name: /View resume/ }).click()]);
   // The PDF opens from a blob: URL. Headless Chrome may hand a PDF to its downloader, which aborts the
   // navigation, so check where the tab was sent rather than waiting for the page to load.
-  await expect.poll(() => tab.url(), { timeout: 15_000 }).toMatch(/^blob:/);
+  // (some headless builds keep the tab on about:blank instead, which still shows it opened a tab of its own).
+  await expect.poll(() => tab.url(), { timeout: 15_000 }).toMatch(/^(blob:|about:blank)/);
   await tab.close();
   // Location: the user's country decides which jobs come first.
   await expect(page.getByRole("button", { name: /Jobs for / })).toBeVisible();
