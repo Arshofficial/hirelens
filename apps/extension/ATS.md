@@ -14,6 +14,7 @@ Forms studied live (read only, nothing typed): SmartRecruiters, Ashby, Greenhous
 | Ashby | `_systemfield_*` names; Location combobox → pick; salary / notice text; radio groups |
 | Greenhouse | `first_name`… with autocomplete; Country / Location react-select → pick; free-text questions capped at 255 chars → cut at a sentence; Yes/No as pick lists; EEO pick lists never answered |
 | Lever | `name`, `org` (current company), `urls[LinkedIn]`…; `cards[…]` questions; "(In days)", "(Yearly)", "Years of experience" → numbers only; gender radios never answered |
+| Comeet | form inside a comeet.co frame on comeet.com pages → popup asks access for the frame too (or opens the form on its own); "Personal note" takes the cover note |
 | Workday, Workable, Personio, Recruitee, Teamtailor, BambooHR, Breezy, JazzHR, iCIMS, SuccessFactors, Taleo, JOIN, Rippling, Dover, Pinpoint | detected by host; generic label / autocomplete / name rules; multi-step pages fill as they appear (watch mode) |
 
 Never done for the person: equal-opportunity / demographic answers, consent and declaration boxes, sign-ins, human checks, submitting.

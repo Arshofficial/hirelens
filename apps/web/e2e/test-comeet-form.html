@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Test Comeet-style form</title></head>
+<body>
+<h1>Test Comeet Role</h1>
+<!-- Modelled on www.comeet.co/jobs/<co>/<id>/apply (surveyed Dec 2026), the frame inside comeet.com careers pages. -->
+<form>
+  <label for="firstName">First name *</label><input id="firstName" name="firstName" autocomplete="given-name" required>
+  <label for="lastName">Last name *</label><input id="lastName" name="lastName" autocomplete="family-name" required>
+  <label for="email">Email *</label><input id="email" name="email" type="email" autocomplete="email" required>
+  <label for="phone">Phone *</label><input id="phone" name="phone" type="tel" autocomplete="tel" required>
+  <label for="cv">Resume *</label><input id="cv" name="cv" type="file" accept=".pdf,.doc,.docx" required>
+  <label for="comment">Personal note</label><textarea id="comment" name="comment"></textarea>
+  <button type="button">Submit</button>
+</form>
+</body></html>

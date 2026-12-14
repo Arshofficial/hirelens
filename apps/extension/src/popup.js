@@ -63,24 +63,32 @@ function closeness(jobUrl, tabUrl) {
   } catch { return 0; }
 }
 
-/** Which applicant system this page is, and how many fields it shows (top frame; embedded forms count as "form found"). */
+/** Which applicant system this page is, how many fields it shows, and forms embedded from other sites (frames). */
 async function detect(tab) {
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["fill.js"] });
     const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => window.__hirelensDetect && window.__hirelensDetect() });
     const v = JSON.parse(r?.result || "{}");
-    const embedded = /greenhouse|lever|ashby|workable|smartrecruiters|recruitee|personio/i.test((tab.url || "") + " " + (v.frames || ""));
-    return { ats: v.ats || "", fields: v.fields || 0, embedded };
+    return { ats: v.ats || "", fields: v.fields || 0, frames: Array.isArray(v.frames) ? v.frames : [] };
   } catch {
-    return { ats: "", fields: 0, blocked: true };
+    return { ats: "", fields: 0, frames: [], blocked: true };
   }
 }
 
-async function fill(token, id, tab, status, watch) {
+async function fill(token, id, tab, status, watch, site) {
   status.className = "status";
   status.textContent = "Getting your details and resume…";
-  // Forms are often embedded from another site (a careers page with a Greenhouse frame): ask once for this site.
-  await chrome.permissions.request({ origins: [new URL(tab.url).origin + "/*"] }).catch(() => false);
+  // Forms are often embedded from another site (a Comeet or Greenhouse frame on a careers page): ask once for this
+  // page's site and the form's. Asked first, while the click still counts as the person's own action.
+  const frames = site?.frames || [];
+  const origins = [new URL(tab.url).origin, ...frames.map((f) => f.origin)].filter((o, i, a) => a.indexOf(o) === i).map((o) => o + "/*");
+  const granted = await chrome.permissions.request({ origins }).catch(() => false);
+  if (!granted && frames.length) {
+    status.className = "status warn";
+    status.innerHTML = `This form sits inside a frame from <b>${esc(new URL(frames[0].origin).hostname)}</b>. Allow access when Chrome asks, or open the form on its own and press Fill there.<br><button id="solo">Open the form on its own</button>`;
+    document.getElementById("solo").onclick = () => chrome.tabs.create({ url: frames[0].url });
+    return;
+  }
   const [{ kit }, file, mine] = await Promise.all([
     api(`/v1/applications/${id}/kit`, token),
     api(`/v1/applications/${id}/resume-file`, token),
@@ -112,7 +120,10 @@ async function fill(token, id, tab, status, watch) {
   status.innerHTML = lines.join("<br>");
   if (!sum.filled && !sum.resume) {
     status.className = "status warn";
-    status.innerHTML = `No form fields filled here. If the form sits behind a sign-in or a "Apply" button, open it first, then press Fill again.`;
+    status.innerHTML = frames.length
+      ? `Couldn't reach the form inside this page. <button id="solo">Open the form on its own</button> and press Fill there.`
+      : `No form fields filled here. If the form sits behind a sign-in or an "Apply" button, open it first, then press Fill again.`;
+    if (frames.length) document.getElementById("solo").onclick = () => chrome.tabs.create({ url: frames[0].url });
   }
 }
 
@@ -156,15 +167,21 @@ async function main() {
        <button id="failedOk">Save to tracker</button>
      </div>`);
   const pick = $("pick"), status = $("status");
+  let site = null;
   detect(tab).then((d) => {
-    $("site").innerHTML = d.blocked ? "HireLens can't read this page (browser page or store)." : d.ats ? `<span class="dot"></span>${esc(d.ats)} form · ${d.fields} field${d.fields === 1 ? "" : "s"}` : d.fields ? `<span class="dot"></span>Application form · ${d.fields} fields` : "No form fields on this page yet.";
+    site = d;
+    const inFrame = d.frames.length ? ` · form from ${esc(new URL(d.frames[0].origin).hostname)}` : "";
+    $("site").innerHTML = d.blocked ? "HireLens can't read this page (browser page or store)."
+      : d.ats ? `<span class="dot"></span>${esc(d.ats)} form${d.fields ? ` · ${d.fields} field${d.fields === 1 ? "" : "s"}` : ""}${inFrame}`
+      : d.fields ? `<span class="dot"></span>Application form · ${d.fields} fields${inFrame}`
+      : d.frames.length ? `<span class="dot"></span>Form inside the page${inFrame}` : "No form fields on this page yet.";
   });
   const selected = () => list.find((a) => a.id === pick.value);
   $("watch").onchange = (e) => chrome.storage.local.set({ watch: e.target.checked });
   $("open").onclick = () => selected()?.jobUrl && chrome.tabs.create({ url: selected().jobUrl });
   $("fill").onclick = async (e) => {
     e.target.disabled = true;
-    try { await fill(token, pick.value, tab, status, $("watch").checked); } catch (err) { status.className = "status error"; status.textContent = err.message; }
+    try { await fill(token, pick.value, tab, status, $("watch").checked, site); } catch (err) { status.className = "status error"; status.textContent = err.message; }
     e.target.disabled = false;
     e.target.textContent = "Fill again";
   };

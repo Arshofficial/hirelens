@@ -44,7 +44,7 @@
     [/how did you (hear|find|learn|come across|get to know|come to know)|where did you (hear|find|see|learn)|source of (application|hire)|referral source|^source$/i, "howHeard"],
     [/^country|country of residence|country\b.{0,20}(live|reside|based)|which country/i, "country"],
     [/\bcity\b|current location|where are you (currently )?(based|located)|^location|\blocation\b|town|place of residence|address.{0,10}city/i, "city"],
-    [/cover.?letter|message to|note to|hiring (manager|team)|why (do you want|are you interested|this role|us)|motivation|about yourself|introduce yourself|additional information|anything else/i, "coverNote"],
+    [/cover.?letter|message to|note to|hiring (manager|team)|why (do you want|are you interested|this role|us)|motivation|about yourself|introduce yourself|additional information|anything else|personal note|^note$|^comments?$/i, "coverNote"],
   ];
 
   // Applicant-system field names and ids that say exactly what a field is (checked before labels).
@@ -68,8 +68,13 @@
   var DIAL = [["+91", "India"], ["+44", "United Kingdom"], ["+353", "Ireland"], ["+1", "United States"], ["+61", "Australia"], ["+65", "Singapore"],
     ["+49", "Germany"], ["+33", "France"], ["+31", "Netherlands"], ["+971", "United Arab Emirates"], ["+64", "New Zealand"], ["+27", "South Africa"], ["+34", "Spain"], ["+39", "Italy"], ["+48", "Poland"]];
 
+  function atsOfHost(h) {
+    return /greenhouse\.io$/.test(h) ? "Greenhouse" : /lever\.co$/.test(h) ? "Lever" : /ashbyhq\.com$/.test(h) ? "Ashby" : /smartrecruiters\.com$/.test(h) ? "SmartRecruiters" :
+      /comeet\.(co|com)$/.test(h) ? "Comeet" : /workable\.com$/.test(h) ? "Workable" : /myworkdayjobs\.com$/.test(h) ? "Workday" : /recruitee\.com$/.test(h) ? "Recruitee" : /personio\.(de|com)$/.test(h) ? "Personio" : "";
+  }
   function ats() {
     var h = location.hostname, d = document;
+    if (/comeet\.(co|com)$/.test(h)) return "Comeet";
     if (/greenhouse\.io$/.test(h) || d.querySelector("#application_form, form#application-form, #grnhse_app, iframe[src*='greenhouse.io'], form[action*='greenhouse']")) return "Greenhouse";
     if (/lever\.co$/.test(h)) return "Lever";
     if (/ashbyhq\.com$/.test(h)) return "Ashby";
@@ -448,7 +453,14 @@
   };
   window.__hirelensDetect = function () {
     var n = 0; docsOf({}).forEach(function (d) { n += controls(d).length + deep(d, 'input[type="file"]').length; });
-    var frames = Array.prototype.map.call(document.querySelectorAll("iframe"), function (f) { try { return new URL(f.src).hostname; } catch (e) { return ""; } }).join(" ");
-    return JSON.stringify({ ats: ats(), fields: n, frames: frames });
+    // Frames from other sites that look like a form (big enough to hold one): the extension asks for access to them.
+    var frames = [];
+    Array.prototype.forEach.call(document.querySelectorAll("iframe"), function (f) {
+      try {
+        var u = new URL(f.src, location.href), r = f.getBoundingClientRect();
+        if (/^https?:$/.test(u.protocol) && u.origin !== location.origin && r.width > 250 && r.height > 200 && !/recaptcha|hcaptcha|google|youtube|vimeo|doubleclick|facebook|twitter|linkedin\.com\/embed/.test(u.hostname)) frames.push({ origin: u.origin, url: u.href.split("#")[0] });
+      } catch (e) {}
+    });
+    return JSON.stringify({ ats: ats() || (frames[0] ? atsOfHost(new URL(frames[0].origin).hostname) : ""), fields: n, frames: frames });
   };
 })();

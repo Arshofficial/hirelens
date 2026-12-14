@@ -80,6 +80,23 @@ test("SmartRecruiters-style: shadow DOM, wiped fields set again, city pick, no '
   expect(r.left).toBe(0);
 });
 
+test("Comeet-style: plain form, phone with code, resume, cover note into the personal note", async ({ page }) => {
+  const r = await fill(page, "/e2e-comeet-form.html");
+  await expect(page.locator("#firstName")).toHaveValue("Test");
+  await expect(page.locator("#phone")).toHaveValue("+91 90000 11111");
+  await expect(page.locator("#comment")).toHaveValue(/I build React apps/);
+  expect(await page.locator("#cv").evaluate((el: HTMLInputElement) => el.files?.length)).toBe(1);
+  expect(r.left).toBe(0);
+});
+
+test("A form framed from another site is reported, so the extension can ask for access to it", async ({ page }) => {
+  await page.goto("/e2e-test-form.html");
+  await page.setContent(`<h1>Test Careers</h1><iframe src="http://127.0.0.1:3000/e2e-comeet-form.html" width="600" height="700"></iframe>`);
+  await page.addScriptTag({ content: FILLER });
+  const d = JSON.parse(await page.evaluate(() => (window as unknown as { __hirelensDetect: () => string }).__hirelensDetect()));
+  expect(d.frames).toEqual([{ origin: "http://127.0.0.1:3000", url: "http://127.0.0.1:3000/e2e-comeet-form.html" }]);
+});
+
 test("Multi-step forms: with watch on, the next step fills as it appears", async ({ page }) => {
   await page.goto("/e2e-smartrecruiters-form.html");
   await page.addScriptTag({ content: FILLER });
