@@ -5,7 +5,8 @@ import { pending as pendingOutbox } from "./outbox";
  * Conversation history: saved to the account on the server (so it follows the user across
  * devices), with this browser's localStorage as a per-identity cache for instant loads.
  */
-export type StoredChat<M> = { id: string; title: string; updatedAt: number; messages: M[] };
+/** `named`: the user renamed it, so the title no longer follows the first message. */
+export type StoredChat<M> = { id: string; title: string; updatedAt: number; messages: M[]; named?: boolean };
 
 const KEY = "hirelens.chats.v1";
 const MAX_CHATS = 50;

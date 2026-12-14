@@ -55,7 +55,9 @@ test("a chat deleted on the computer disappears from the phone and never comes b
   await expect(phone.getByRole("button", { name: /Job ID/ }).first()).toBeVisible();
 
   // Delete it on the computer.
-  await pc.getByRole("button", { name: `Delete chat: ${title}` }).first().click();
+  await pc.getByRole("button", { name: `Options for chat: ${title}` }).first().click();
+  await pc.getByRole("menuitem", { name: "Delete" }).click();
+  await pc.getByRole("menuitem", { name: "Delete" }).click();
   await expect(pc.getByRole("button", { name: title })).toHaveCount(0);
   await pc.waitForTimeout(800);
 

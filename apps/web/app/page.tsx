@@ -337,9 +337,10 @@ export default function Home() {
     if (!ready || busy || !messages.length || !dirty.current) return;
     dirty.current = false;
     const first = messages.find((m) => m.role === "user");
-    // The name is set once from the first message; after that it only changes when the user renames it.
+    // Named after the first message, unless the user renamed it.
     const existing = listChats<Msg>(chatKey).find((x) => x.id === chatId);
-    const chat = { id: chatId, title: existing?.title ?? titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) };
+    const named = existing?.named === true;
+    const chat = { id: chatId, title: named ? existing!.title : titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })), ...(named ? { named } : {}) };
     saveChat(chatKey, chat);
     setChats((all) => [{ id: chat.id, title: chat.title }, ...all.filter((c) => c.id !== chat.id)]);
     if (signedIn)
@@ -379,7 +380,7 @@ export default function Home() {
         return;
       }
     }
-    const renamed = { ...c, title };
+    const renamed = { ...c, title, named: true };
     saveChat(chatKey, renamed);
     if (signedIn) pushChat(auth, renamed).catch(() => undefined); // offline: sent when the connection is back
   };

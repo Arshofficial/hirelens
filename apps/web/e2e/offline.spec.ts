@@ -29,8 +29,10 @@ test("offline: banner, kept message, queued delete that syncs when back online",
   await expect(page.getByText(/Your message is kept here/)).toBeVisible();
 
   // Deleting a chat offline works on screen and waits to sync.
-  await page.getByRole("button", { name: `Delete chat: ${title}` }).first().click();
-  await expect(page.getByRole("button", { name: `Delete chat: ${title}` })).toHaveCount(0);
+  await page.getByRole("button", { name: `Options for chat: ${title}` }).first().click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByRole("button", { name: `Options for chat: ${title}` })).toHaveCount(0);
   await expect(page.getByText(/1 change waiting/)).toBeVisible();
 
   // Back online: the waiting change is sent, the message can go.
@@ -45,8 +47,8 @@ test("offline: banner, kept message, queued delete that syncs when back online",
   // Another device never sees the deleted chat.
   const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await signIn(other);
-  await expect(other.getByRole("button", { name: "Delete chat: Test offline: remote roles please" }).first()).toBeAttached();
-  await expect(other.getByRole("button", { name: `Delete chat: ${title}` })).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Options for chat: Test offline: remote roles please" }).first()).toBeAttached();
+  await expect(other.getByRole("button", { name: `Options for chat: ${title}` })).toHaveCount(0);
   await ctx.close();
 });
 
