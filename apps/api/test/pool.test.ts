@@ -626,3 +626,22 @@ describe("catch-up after a fresh start", () => {
     await t.db.close();
   });
 });
+
+describe("search: roles written several ways", () => {
+  it("'front end developer' puts Frontend / Front-End jobs ahead of other developer jobs", async () => {
+    const { searchPostings } = await import("../src/pool/search.js");
+    const t = await setup();
+    const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, budget: 1e7 });
+    const mk = (id: string, title: string) => ({ externalId: id, title, company: "Test Co", location: "Remote", remote: true, url: `https://example.com/${id}`, description: `Test ${title}`, tags: [], postedAt: new Date() });
+    await pool.upsert("test-fe", [mk("t1", "Backend Golang Developer"), mk("t2", "Senior Frontend Engineer"), mk("t3", "Front-End Developer"), mk("t4", "Guidewire Developer")] as never);
+    const r = await searchPostings(t.db, { q: "front end developer", limit: 10 });
+    expect(r.postings.map((p) => p.title).sort()).toEqual(["Front-End Developer", "Senior Frontend Engineer"]); // generic "developer" alone doesn't qualify
+    expect(r.postings[0]!.title).toBe("Front-End Developer"); // matches both terms
+    const r2 = await searchPostings(t.db, { q: "node.js c++ frontend", limit: 10 }); // punctuation doesn't break the query
+    expect(r2.postings.map((p) => p.title)).toContain("Senior Frontend Engineer");
+    await pool.upsert("test-fe", [mk("t5", "Full-Stack Developer (Node.js)")] as never);
+    expect((await searchPostings(t.db, { q: "node developer", limit: 10 })).postings.map((p) => p.title)).toContain("Full-Stack Developer (Node.js)");
+    expect((await searchPostings(t.db, { q: "full stack", limit: 10 })).postings[0]!.title).toBe("Full-Stack Developer (Node.js)");
+    await t.db.close();
+  });
+});

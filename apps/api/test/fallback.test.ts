@@ -25,6 +25,21 @@ const failing = (name: string, model: string, status: number, msg = "boom"): Llm
 });
 
 describe("LLM fallback chain", () => {
+  it("gives the backup model a turn when the first one hangs past its share of the deadline", async () => {
+    const hanging: LlmProvider = {
+      name: "gemini",
+      generationModel: "test-slow",
+      generateJson: (_req, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("timed out")))),
+      // eslint-disable-next-line require-yield
+      async *stream() {
+        throw new Error("unused");
+      },
+    };
+    const fp = new FallbackProvider([hanging, ok("gemini", "test-lite")], log, 50);
+    const res = await fp.generateJson({ system: "", prompt: "", jsonSchema: {} }, AbortSignal.timeout(2000));
+    expect(res.model).toBe("test-lite");
+  });
+
   it("moves to the next provider when one fails and reports who served", async () => {
     const fp = new FallbackProvider([failing("gemini", "gemini-2.5-flash", 404), ok("groq", "llama-3.3-70b")], log);
     const res = await fp.generateJson({ system: "", prompt: "", jsonSchema: {} }, AbortSignal.timeout(1000));

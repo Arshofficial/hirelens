@@ -59,7 +59,7 @@ export function createProviders(env: Env, log?: Logger): { provider: LlmProvider
       if (p && !chain.some((c) => c.name === p.name && c.generationModel === p.generationModel)) chain.push(p);
     }
     if (chain.length > 1) {
-      provider = new FallbackProvider(chain, log);
+      provider = new FallbackProvider(chain, log, env.LLM_ATTEMPT_MS);
       log.info({ chain: chain.map((c) => `${c.name}/${c.generationModel}`) }, "llm_fallback_chain");
     }
   }

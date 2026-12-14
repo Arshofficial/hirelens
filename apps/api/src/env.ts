@@ -43,7 +43,9 @@ const EnvSchema = z.object({
   // Groq has no embeddings endpoint: embeddings fall back to EMBEDDING_PROVIDER.
   EMBEDDING_PROVIDER: z.enum(["gemini", "openai", "mock"]).optional(),
   EMBEDDING_DIM: z.coerce.number().int().default(768),
-  LLM_TIMEOUT_MS: z.coerce.number().int().default(45_000),
+  // Whole call (all models together); each model but the last gets at most LLM_ATTEMPT_MS of it.
+  LLM_TIMEOUT_MS: z.coerce.number().int().default(90_000),
+  LLM_ATTEMPT_MS: z.coerce.number().int().default(40_000),
 
   // Ops guardrails
   CACHE_TTL_HOURS: z.coerce.number().int().min(0).default(168),

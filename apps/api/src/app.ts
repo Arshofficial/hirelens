@@ -57,7 +57,11 @@ export function createApp(deps: Deps) {
   app.onError((err, c) => {
     const requestId = c.get("requestId") ?? "unknown";
     const appErr =
-      err instanceof AppError ? err : new AppError(err.name === "TimeoutError" ? "UPSTREAM_ERROR" : "INTERNAL", "Something went wrong");
+      err instanceof AppError
+        ? err
+        : err.name === "TimeoutError" || err.name === "RetryableError" || err.name === "AllProvidersFailedError"
+          ? new AppError("UPSTREAM_ERROR", "The AI is busy right now. Your progress is saved; try again in a moment.")
+          : new AppError("INTERNAL", "Something went wrong");
     if (appErr.status >= 500) (c.get("log") ?? deps.log).error({ err }, "unhandled_error");
     return c.json(toErrorBody(appErr, requestId), appErr.status as 400);
   });

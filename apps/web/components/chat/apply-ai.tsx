@@ -69,6 +69,8 @@ export function ApplyWithAi({
         }
         // One step per request; the server saves each finished step, so after a failure "Try again"
         // (or the connection coming back) continues from the step that didn't finish.
+        // Reading the job is instant on the server; show the step that's actually running.
+        setProgress((p) => (p.done.includes("job") ? p : { done: ["job", ...p.done], next: p.next === "job" ? "resume" : p.next }));
         for (let i = 0; i < STEPS.length + 1 && !cancelled; i++) {
           const r = await api<{ application: ApplicationDto; kit?: KitDto; progress: KitProgressDto }>(auth, "/v1/apply-ai/kit", {
             body: { postingId, resumeId, step: true },

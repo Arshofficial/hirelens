@@ -40,6 +40,8 @@ export class FallbackProvider implements LlmProvider {
   constructor(
     private readonly chain: LlmProvider[],
     private readonly log: Logger,
+    /** Longest one provider may take before the next one gets a turn (the caller's own deadline still applies). */
+    private readonly attemptMs = 0,
   ) {
     if (!chain.length) throw new Error("FallbackProvider needs at least one provider");
     this.name = chain[0]!.name;
@@ -59,9 +61,12 @@ export class FallbackProvider implements LlmProvider {
 
   async generateJson(req: JsonRequest, signal: AbortSignal): Promise<{ text: string; usage: Usage; provider: string; model: string }> {
     const attempts: AllProvidersFailedError["attempts"] = [];
-    for (const p of this.chain) {
+    for (const [i, p] of this.chain.entries()) {
+      // A slow model shouldn't use up the whole deadline: cap each try so a backup model still gets one.
+      const last = i === this.chain.length - 1;
+      const attempt = this.attemptMs > 0 && !last ? AbortSignal.any([signal, AbortSignal.timeout(this.attemptMs)]) : signal;
       try {
-        const res = await p.generateJson(req, signal);
+        const res = await p.generateJson(req, attempt);
         this.lastServedBy = { provider: p.name, model: p.generationModel };
         return { ...res, provider: p.name, model: p.generationModel };
       } catch (e) {

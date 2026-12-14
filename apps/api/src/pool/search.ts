@@ -54,6 +54,10 @@ export function normalizeQuery(q: string): { text: string; remote: boolean | und
   const text = q
     .toLowerCase()
     .replace(/\bremote\b/g, " ")
+    // One word for the role, however it's written ("front end", "front-end" → frontend).
+    .replace(/\bfront[\s-]+end\b/g, "frontend")
+    .replace(/\bback[\s-]+end\b/g, "backend")
+    .replace(/\bfull[\s-]+stack\b/g, "fullstack")
     .replace(FILLER, " ")
     .replace(/[^\w+#.\s-]/g, " ")
     .split(/\s+/)
@@ -63,6 +67,30 @@ export function normalizeQuery(q: string): { text: string; remote: boolean | und
     .trim();
   return { text, remote };
 }
+
+// Roles written several ways in job titles: "Frontend", "Front-End", "Front End".
+const VARIANTS: Record<string, string> = {
+  frontend: "(frontend | front <-> end)",
+  backend: "(backend | back <-> end)",
+  fullstack: "(fullstack | full <-> stack)",
+};
+/** One query word as a safe to_tsquery fragment ("node.js" → node <-> js; punctuation dropped). */
+// "node" should find "Node.js" (one token in job text), and so on.
+const JS_NAMES = new Set(["node", "next", "react", "vue", "nuxt", "nest", "express", "angular", "three", "d3", "ember", "backbone"]);
+
+export function tsFragment(word: string): string {
+  if (VARIANTS[word]) return VARIANTS[word]!;
+  if (JS_NAMES.has(word)) return `(${word} | '${word}.js' | '${word}js')`;
+  const parts = word.split(/[^a-z0-9]+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? "";
+  // "next.js" is one token in a job's text; also accept it split up.
+  const whole = word.replace(/[^a-z0-9.+#-]/g, "");
+  return `('${whole}' | ${parts.join(" <-> ")})`;
+}
+
+// Generic role nouns: they decide the order (all terms first) but don't make a posting qualify on their own,
+// so "frontend developer" doesn't return every developer job.
+const GENERIC = new Set(["developer", "developers", "engineer", "engineers", "dev", "programmer", "software", "senior", "junior", "lead", "sr", "jr"]);
 
 /** Job ID → exact match; keywords → Postgres full-text search ranked by relevance then recency. */
 export async function searchPostings(
@@ -84,15 +112,18 @@ export async function searchPostings(
   const { text, remote: impliedRemote } = normalizeQuery(raw);
   const remote = args.remote ?? impliedRemote;
   // OR the terms so "react bengaluru" still finds React jobs elsewhere, ranked lower.
-  const tsq = text ? text.split(" ").filter((w) => w.length > 1).map((w) => w.replace(/'/g, "")).join(" or ") : "";
+  const words = text ? text.split(" ").filter((w) => w.length > 1) : [];
+  const frags = words.map(tsFragment).filter(Boolean);
+  const specific = words.filter((w) => !GENERIC.has(w)).map(tsFragment).filter(Boolean);
+  const tsq = (specific.length ? specific : frags).join(" | ");
   // Filter params first ($1 remote, $2 query) so the count query can reuse them.
-  const all = text ? text.split(" ").filter((w) => w.length > 1).join(" ") : "";
+  const all = frags.join(" & ");
   const filters: unknown[] = [remote ?? null, tsq || null];
-  const where = "($1::boolean is null or remote = $1) and ($2::text is null or search @@ websearch_to_tsquery('english', $2))";
+  const where = "($1::boolean is null or remote = $1) and ($2::text is null or search @@ to_tsquery('english', $2))";
   // Rank: postings matching ALL terms first, then relevance (title > company/tags/location > body), decayed by age.
   const order = tsq
-    ? `(case when search @@ plainto_tsquery('english', $5) then 1 else 0 end) desc,
-       (ts_rank(search, websearch_to_tsquery('english', $2)) + case when to_tsvector('english', title) @@ websearch_to_tsquery('english', $2) then 0.5 else 0 end)
+    ? `(case when search @@ to_tsquery('english', $5) then 1 else 0 end) desc,
+       (ts_rank(search, to_tsquery('english', $2)) + case when to_tsvector('english', title) @@ to_tsquery('english', $2) then 0.5 else 0 end)
          / (1 + extract(epoch from now() - coalesce(posted_at, fetched_at)) / 2592000.0) desc, id`
     : "posted_at desc nulls last, id";
   const rows = await q.query<Row>(
