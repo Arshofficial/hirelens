@@ -93,9 +93,14 @@ if (env.POOL_ENABLED) {
   });
   await deps.pool.reconcileEmbeddings().catch((e: Error) => log.warn({ err: e.message }, "reconcile_failed"));
   deps.kickWorker();
-  const tick = () => deps.pool!.tick().catch((e: Error) => log.error({ err: e.message }, "pool_tick_failed"));
+  // Refresh every POOL_TICK_MS; while catching up (new database, after downtime) every POOL_CATCHUP_MS,
+  // so every source runs and free feeds load their older pages within an hour or two, not a day.
+  const tick = async () => {
+    await deps.pool!.tick().catch((e: Error) => log.error({ err: e.message }, "pool_tick_failed"));
+    poolTimer = setTimeout(() => void tick(), deps.pool!.catchingUp ? env.POOL_CATCHUP_MS : env.POOL_TICK_MS);
+    poolTimer.unref?.();
+  };
   void tick();
-  poolTimer = setInterval(tick, env.POOL_TICK_MS);
   // Embed new postings in small batches between refreshes, so resume ranking covers the pool sooner.
   embedTimer = setInterval(() => void deps.pool!.embedBatch().catch(() => undefined), env.POOL_EMBED_MS);
   log.info({ sources: sources.map((s) => s.key), everyMs: env.POOL_TICK_MS }, "pool_enabled");

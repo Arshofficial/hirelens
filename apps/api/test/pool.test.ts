@@ -591,3 +591,31 @@ describe("Terabox store", () => {
     expect(saved.size).toBe(0);
   });
 });
+
+describe("catch-up after a fresh start", () => {
+  it("loads several older pages per refresh while feeds are filling, then settles", async () => {
+    const t = await setup();
+    const pages: Record<string, number[]> = {};
+    const feed = (key: string): JobSource => ({
+      key,
+      minIntervalMs: 0,
+      paginated: true,
+      fetchPage: async (page: number) => {
+        (pages[key] ??= []).push(page);
+        return {
+          postings: [{ externalId: `${key}-${page}`, title: `Test Role ${key} ${page}`, company: "Test Co", location: "Remote", remote: true, url: `https://example.com/${key}/${page}`, description: "Test", tags: [], postedAt: new Date() }],
+          hasMore: page < 3,
+        };
+      },
+    });
+    const pool = new PoolIngestor(t.deps, [feed("test-a"), feed("test-b"), feed("test-c")], { embedBatch: 0, maxAgeDays: 45, budget: 1e7, sourcesPerTick: 3 });
+    expect(pool.catchingUp).toBe(true);
+    await pool.tick();
+    // Newest page from all three, plus an older page from each of them in the same refresh.
+    expect(Object.values(pages).map((p) => p.length)).toEqual([2, 2, 2]);
+    expect(pool.catchingUp).toBe(true);
+    for (let i = 0; i < 4; i++) await pool.tick();
+    expect(pool.catchingUp).toBe(false); // every feed reached its last page
+    await t.db.close();
+  });
+});

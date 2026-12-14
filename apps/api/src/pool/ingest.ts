@@ -89,6 +89,9 @@ export class PoolIngestor {
     }
   }
 
+  /** True while some source has never run or a free feed is still loading older pages. */
+  catchingUp = true;
+
   async tick(now = new Date()): Promise<TickResult> {
     if (!this.sources.length) return { status: "idle", runs: [], embedded: 0 };
     if (!(await this.acquire())) return { status: "locked", runs: [], embedded: 0 };
@@ -125,10 +128,14 @@ export class PoolIngestor {
       // caps (Adzuna, Jooble) only fetch their newest page, so their quota isn't spent on old listings.
       void anyNew;
       const capped = (key: string) => Object.keys(this.opts.callCaps ?? {}).some((prefix) => key.startsWith(prefix));
-      const back = this.sources
-        .filter((s) => s.paginated && !cur.get(s.key)?.backfill_done && !capped(s.key))
-        .sort((a, b) => lastRun(a) - lastRun(b))[0];
-      if (back && batch.length) results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
+      const filling = this.sources.filter((s) => s.paginated && !cur.get(s.key)?.backfill_done && !capped(s.key)).sort((a, b) => lastRun(a) - lastRun(b));
+      // Catching up (a new database, or after downtime): several older pages per refresh instead of one.
+      const catchingUp = this.sources.some((s) => !cur.get(s.key)) || filling.length > 0;
+      for (const back of filling.slice(0, catchingUp ? 3 : 1)) {
+        if (!batch.length) break;
+        results.push(await this.run(back, "backfill", (cur.get(back.key)?.backfill_page ?? 1) + 1, now));
+      }
+      this.catchingUp = this.sources.some((s) => !cur.get(s.key) && !batch.includes(s)) || filling.length > 0;
 
       const inserted = results.reduce((n, r) => n + r.inserted, 0);
       if (inserted > 0) {
