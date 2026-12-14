@@ -397,3 +397,21 @@ export const DEMO_HEADER = "x-hirelens-demo";
 export function originalScoresHigher(a: Pick<ApplicationDto, "score" | "tailoredScore">): boolean {
   return a.score !== null && a.tailoredScore !== null && a.tailoredScore < a.score;
 }
+
+/** Print-ready HTML for a plain-text resume (headings, bullets). Used for the PDF download and Live Apply. */
+export function resumeHtml(resume: string, title: string): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const lines = resume.split("\n").map((l) => {
+    const t = l.trim();
+    if (!t) return "<br>";
+    if (/^[-•*]\s+/.test(t)) return `<li>${esc(t.replace(/^[-•*]\s+/, ""))}</li>`;
+    if (t.length < 40 && t === t.toUpperCase() && /[A-Z]/.test(t)) return `<h2>${esc(t)}</h2>`;
+    return `<p>${esc(t)}</p>`;
+  });
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>@page{margin:16mm}body{font:11pt/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:180mm;margin:0 auto}
+h2{font-size:11pt;letter-spacing:.06em;margin:14px 0 4px;border-bottom:1px solid #ccc}p{margin:2px 0}li{margin:2px 0 2px 18px}</style></head>
+<body>${lines.join("\n")}</body></html>`;
+}
+
+export type LiveSessionDto = { streamUrl: string; expiresAt: string; resume: "tailored" | "original" };

@@ -29,9 +29,26 @@ export default defineConfig({
         WEB_ORIGINS: "http://localhost:3000",
         JOB_SOURCES: "sample",
         POOL_TICK_MS: "15000",
+        LIVE_URL: "http://localhost:8790",
+        LIVE_SECRET: "test-live-secret-123456",
       },
       url: "http://localhost:8787/health",
       timeout: 120_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      // Live Apply's cloud browser; every session opens the local test form instead of a real employer site.
+      command: "npx tsx src/server.ts",
+      cwd: "../live",
+      env: {
+        PORT: "8790",
+        LIVE_SECRET: "test-live-secret-123456",
+        LIVE_PROVIDERS: "local",
+        LIVE_CHROME_CHANNEL: process.env.PW_CHANNEL ?? "",
+        LIVE_TEST_TARGET: "http://localhost:3000/e2e-test-form.html",
+      },
+      url: "http://localhost:8790/health",
+      timeout: 60_000,
       reuseExistingServer: !process.env.CI,
     },
     {

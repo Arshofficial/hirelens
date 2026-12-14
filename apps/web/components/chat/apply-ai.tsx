@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
-import { originalScoresHigher, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
+import { originalScoresHigher, resumeHtml, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
+import { LiveApply } from "@/components/chat/live-apply";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, openDocumentFile } from "@/lib/api";
@@ -272,6 +273,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   const [setupFor, setSetupFor] = useState<AiId | null>(null);
   const [queuedFor, setQueuedFor] = useState<AiId | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
   const [asked, setAsked] = useState<AiId | "self" | null>(queuedFor);
+  const [live, setLive] = useState(false);
   const isLinked = (id: AiId) =>
     connector ? (id === "openai" ? Boolean(connector.clients?.chatgpt.connected) : (connector.clients?.claude.connected ?? connector.connected)) : false;
   const [busy, setBusy] = useState<AiId | null>(null);
@@ -403,40 +405,66 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   };
   const useOriginal = originalScoresHigher(app) && Boolean(app.resumeId);
   const openOriginal = () => app.resumeId && void openDocumentFile(auth, app.resumeId).catch((e: ApiError) => setError(e));
+  const phone = device !== "computer";
+  const openJob = app.jobUrl ? (
+    <a className={dl} href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
+      Open the employer&apos;s site yourself
+    </a>
+  ) : null;
+  // Live Apply: the one way to apply on a phone, and the first one on a computer.
   const self = (
     <Choice
       key="self"
-      title="Apply myself"
+      title="Live Apply"
       body={
         useOriginal
-          ? "Open the employer's page and use your own resume (it fits this job better), with the cover note and answers."
-          : "Open the employer's page and use your tailored resume, cover note and answers."
+          ? "We open the employer's form here, fill it in and attach your own resume (it fits this job better). You check it and press Submit."
+          : "We open the employer's form here, fill it in and attach your tailored resume. You check it and press Submit."
       }
       action={
         app.jobUrl ? (
-          <Button size="sm" variant="outline" asChild>
-            <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
-              Open the job <ExternalLink aria-hidden="true" />
-            </a>
+          <Button size="sm" onClick={() => setLive(true)}>
+            <Sparkles aria-hidden="true" /> Live Apply <span className="rounded bg-black/20 px-1 text-[10px]">beta</span>
           </Button>
         ) : null
       }
       links={
-        useOriginal ? (
-          <>
-            <button className={dl} onClick={openOriginal}>Download your resume</button>
-            <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download tailored PDF</button>
-          </>
-        ) : (
-          <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download resume PDF</button>
-        )
+        <>
+          {useOriginal ? (
+            <>
+              <button className={dl} onClick={openOriginal}>Download your resume</button>
+              <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download tailored PDF</button>
+            </>
+          ) : (
+            <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download resume PDF</button>
+          )}
+          {openJob}
+        </>
       }
     />
   );
   return (
-    <Section title="How do you want to apply?">
-      <p className="-mt-2 text-[11px] leading-snug text-zinc-500">Applying through ChatGPT or Claude works best on their paid plans.</p>
-      <div className="space-y-2">{device === "computer" ? [aiChoice("openai", true), aiChoice("anthropic", false), self] : [self, aiChoice("openai", true), aiChoice("anthropic", false)]}</div>
+    <Section title={phone ? "Apply" : "How do you want to apply?"}>
+      {live && (
+        <LiveApply
+          applicationId={app.id}
+          company={app.company}
+          onClose={() => setLive(false)}
+          onApplied={() => {
+            setLive(false);
+            void markApplied();
+          }}
+        />
+      )}
+      <div className="space-y-2">{self}</div>
+      {!phone && (
+        <div className="space-y-2 pt-2">
+          <p className="text-xs font-medium text-zinc-300">More ways on a computer</p>
+          <p className="-mt-1 text-[11px] leading-snug text-zinc-500">Applying through ChatGPT or Claude works best on their paid plans.</p>
+          {aiChoice("openai", true)}
+          {aiChoice("anthropic", false)}
+        </div>
+      )}
       {asked && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background/40 p-3">
           <span className="text-sm">Did you apply?</span>
@@ -714,17 +742,7 @@ function Stat({ label, value, busy }: { label: string; value: number | null; bus
 function downloadPdf(resume: string, name: string) {
   const w = window.open("", "_blank");
   if (!w) return;
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const lines = resume.split("\n").map((l) => {
-    const t = l.trim();
-    if (!t) return "<br>";
-    if (/^[-•*]\s+/.test(t)) return `<li>${esc(t.replace(/^[-•*]\s+/, ""))}</li>`;
-    if (t.length < 40 && t === t.toUpperCase() && /[A-Z]/.test(t)) return `<h2>${esc(t)}</h2>`;
-    return `<p>${esc(t)}</p>`;
-  });
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)} – resume</title>
-<style>@page{margin:16mm}body{font:11pt/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:180mm;margin:0 auto}
-h2{font-size:11pt;letter-spacing:.06em;margin:14px 0 4px;border-bottom:1px solid #ccc}p{margin:2px 0}li{margin:2px 0 2px 18px}</style></head>
-<body>${lines.join("\n")}<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body></html>`);
+  const html = resumeHtml(resume, `${name} – resume`).replace("</body>", "<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body>");
+  w.document.write(html);
   w.document.close();
 }

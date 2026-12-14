@@ -1,3 +1,4 @@
+import { contactFromResume, openLiveSession, tailoredResumeFile, type LiveRequest } from "../services/live.js";
 import { adminAlerts } from "../services/ops-alerts.js";
 import { randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
@@ -40,6 +41,8 @@ import {
   type PostingDto,
   type SuggestionActionDto,
   type MeDto,
+  type LiveSessionDto,
+  originalScoresHigher,
 } from "@hirelens/shared";
 import { callCtx, type AppEnv } from "../app.js";
 import type { Deps } from "../deps.js";
@@ -1185,6 +1188,51 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     );
     if (!r) throw new AppError("NOT_FOUND", "Application not found");
   }
+  // Live Apply: open the employer's form in HireLens's cloud browser, filled in, streamed to the user's screen.
+  app.post("/v1/applications/:id/live", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    if (!deps.env.LIVE_URL || !deps.env.LIVE_SECRET) throw new AppError("UPSTREAM_ERROR", "Live Apply isn't available yet");
+    await hitRateLimit(deps.db, p(c).subject, "live", 4);
+    const body = (await jsonBody(c.req).catch(() => ({}))) as { viewport?: { width?: number; height?: number; mobile?: boolean }; resume?: string };
+    const row = await loadApp(c, id);
+    const kit = row.kit as KitDto | null;
+    const jobUrl = row.job_url as string | null;
+    if (!kit || !jobUrl) throw new AppError("CONFLICT", "Prepare the application first");
+    const [doc] = await asUser(c, (q) =>
+      q.query<{ title: string; raw_text: string | null; storage_path: string | null; mime_type: string | null }>(
+        "select title, raw_text, storage_path, mime_type from public.documents where id = $1 and user_id = $2",
+        [row.resume_id, p(c).userId],
+      ),
+    );
+    const original = doc?.raw_text ?? "";
+    // Same choice as "Apply myself": the original when HireLens scored it higher, else the tailored one.
+    const useOriginal = body.resume === "original" || (body.resume !== "tailored" && originalScoresHigher(toApp(row)));
+    let resume: LiveRequest["resume"];
+    if (useOriginal && doc?.storage_path) {
+      const bytes = await deps.storage.get(doc.storage_path).catch(() => null);
+      if (bytes) resume = { kind: "file", name: `${doc.title.replace(/[^\w .-]+/g, " ").trim().slice(0, 80) || "Resume"}.${doc.mime_type === "application/pdf" ? "pdf" : "docx"}`, mimeType: doc.mime_type ?? "application/pdf", base64: Buffer.from(bytes).toString("base64") };
+    }
+    resume ??= tailoredResumeFile(useOriginal ? original : kit.resume, `${(row.role as string) ?? "Resume"} ${(row.company as string) ?? ""}`);
+    const vw = Math.round(Math.min(1440, Math.max(320, Number(body.viewport?.width) || 390)));
+    const vh = Math.round(Math.min(1200, Math.max(480, Number(body.viewport?.height) || 780)));
+    try {
+      const s = await openLiveSession(deps.env.LIVE_URL, deps.env.LIVE_SECRET, {
+        url: jobUrl,
+        viewport: { width: vw, height: vh, mobile: body.viewport?.mobile ?? vw < 768 },
+        fill: { fields: contactFromResume(original, p(c).email) as Record<string, string>, coverNote: kit.coverNote, answers: kit.answers },
+        resume,
+      });
+      const ws = deps.env.LIVE_URL.replace(/^http/, "ws").replace(/\/$/, "");
+      const out: LiveSessionDto = { streamUrl: `${ws}/sessions/${s.id}/stream?token=${encodeURIComponent(s.token)}`, expiresAt: s.expiresAt, resume: useOriginal ? "original" : "tailored" };
+      return c.json(out, 201);
+    } catch (e) {
+      if ((e as { code?: string }).code === "busy") throw new AppError("RATE_LIMITED", "Live Apply is busy right now. Try again in a few minutes.");
+      c.get("log").warn({ err: (e as Error).message }, "live_session_failed");
+      throw new AppError("UPSTREAM_ERROR", "Couldn't open the employer's site right now. Try again, or apply yourself.");
+    }
+  });
+
   app.post("/v1/applications/:id/applied", async (c) => {
     writable(c);
     const { id } = parse(IdParam, c.req.param());

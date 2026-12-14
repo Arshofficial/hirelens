@@ -131,6 +131,9 @@ const EnvSchema = z.object({
   APPLY_AI_DAILY_LIMIT: z.coerce.number().int().min(1).default(20),
   /** Public base URL of this API, for links handed to the user's own AI (Apply with AI). Derived from the request when unset. */
   PUBLIC_API_URL: z.url().optional(),
+  // Live Apply: the cloud browser service and the secret shared with it (unset = feature off).
+  LIVE_URL: z.url().optional(),
+  LIVE_SECRET: z.string().min(16).optional(),
 
   DEMO_USER_ID: z.uuid().default("00000000-0000-4000-8000-00000000d3e0"),
   // Local file storage root when SUPABASE_URL is not set.

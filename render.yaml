@@ -78,6 +78,10 @@ services:
         sync: false
       - key: TERABOX_BDSTOKEN
         sync: false
+      # Live Apply: the cloud browser service (its public https URL) and the secret both services share.
+      - key: LIVE_URL
+        sync: false
+      - fromGroup: hirelens-live-shared
       - key: CRON_SECRET
         generateValue: true
 
@@ -112,3 +116,41 @@ services:
         sync: false
       - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
         sync: false
+
+  # Live Apply: a cloud browser that opens the employer's form, fills it and streams it to the phone.
+  # Free plan: sleeps when idle (first start takes about a minute). Backups: Browserless, Cloudflare.
+  - type: web
+    name: hirelens-live
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    dockerfilePath: ./apps/live/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: hirelens-live-shared
+      - key: LIVE_WEB_ORIGINS
+        value: https://hirelens-web.onrender.com
+      - key: LIVE_MAX_SESSIONS
+        value: "2"
+      - key: LIVE_PROVIDERS
+        value: local,browserless,cloudflare
+      # Test phase: 2 minutes per browser, a backup takes over, 5 minutes per session in all.
+      - key: LIVE_SEGMENT_MS
+        value: "120000"
+      - key: LIVE_MAX_MS
+        value: "300000"
+      - key: BROWSERLESS_TOKEN
+        sync: false
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: CF_BROWSER_TOKEN
+        sync: false
+
+envVarGroups:
+  - name: hirelens-live-shared
+    envVars:
+      - key: LIVE_SECRET
+        generateValue: true
