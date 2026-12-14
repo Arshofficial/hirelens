@@ -59,7 +59,7 @@ HireLens is for people 18 and over.
 
 ## Contact
 
-Contact email: to be added before public launch. We aim to reply within 30 days.
+Contact email: utkarsh4621@gmail.com. We aim to reply within 30 days.
 
 ## Changes
 

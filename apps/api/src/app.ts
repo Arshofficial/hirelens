@@ -11,6 +11,7 @@ import type { CallCtx } from "./llm/service.js";
 import { hitRateLimit } from "./services/limits.js";
 import { registerRoutes } from "./routes/v1.js";
 import { registerWhatsApp } from "./routes/whatsapp.js";
+import { registerBilling } from "./routes/billing.js";
 import { sha256 } from "./lib/text.js";
 
 export type AppVars = { requestId: string; log: Logger; principal: Principal };
@@ -144,6 +145,7 @@ export function createApp(deps: Deps) {
   });
 
   registerRoutes(app, deps);
+  registerBilling(app, deps);
   const web = (deps.env.WEB_ORIGINS.split(",")[0] ?? "").trim().replace(/\/$/, "");
   registerWhatsApp(app, deps, { signupUrl: `${web}/login/?mode=signup&src=vic`, docsUrl: `${web}/docs/` });
   return app;

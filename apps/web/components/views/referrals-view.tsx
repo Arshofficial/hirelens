@@ -47,7 +47,7 @@ export function ReferralsView() {
         <p className="text-xs text-muted-foreground">The link opens sign-up with your code already filled in.</p>
       </section>
 
-      <dl className="grid grid-cols-2 gap-3 text-center">
+      <dl className="grid grid-cols-3 gap-3 text-center">
         <div className="rounded-xl border bg-background/40 p-3">
           <dt className="text-xs text-muted-foreground">Signed up with your code</dt>
           <dd className="text-2xl font-bold">{data.referred}</dd>
@@ -56,13 +56,17 @@ export function ReferralsView() {
           <dt className="text-xs text-muted-foreground">Became paying users</dt>
           <dd className="text-2xl font-bold">{data.rules.paidPlansLive ? data.paidConversions : "—"}</dd>
         </div>
+        <div className="rounded-xl border bg-background/40 p-3">
+          <dt className="text-xs text-muted-foreground">Earned so far</dt>
+          <dd className="text-2xl font-bold">₹{((data.earnings.pending + data.earnings.paid) / 100).toFixed(2).replace(/\.00$/, "")}</dd>
+        </div>
       </dl>
 
       <section aria-label="How rewards work" className="space-y-1.5 text-sm text-zinc-300">
         <h4 className="font-medium text-white">How rewards work</h4>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-          <li>You earn {data.rules.sharePct}% of every payment made by people who joined with your code.</li>
-          <li>Cash out once you reach ${data.rules.minPayoutUsd}.</li>
+          <li>You earn {data.rules.sharePct}% of the first payment made by each person who joined with your code.</li>
+          <li>Paid out once you reach ₹{data.rules.minPayoutInr}.</li>
           <li>{data.rules.paidPlansLive ? "Paid plans are live." : "Paid plans aren't live yet, so nothing is earned yet. Sign-ups with your code are already counted."}</li>
         </ul>
       </section>

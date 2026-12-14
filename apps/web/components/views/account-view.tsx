@@ -5,6 +5,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
+import { PlansCard, useBilling } from "@/components/plans";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -46,6 +47,7 @@ export function AccountView({ hasResume = true, onNeedResume }: { hasResume?: bo
       </div>
 
       <AccountDetails />
+      <AccountPlan />
 
       {hasResume ? (
         <>
@@ -119,6 +121,13 @@ function ConnectorPanel({ client }: { client: ConnectorClient }) {
       )}
     </section>
   );
+}
+
+/** Plan and pass: shown once paid plans are live (or a pass exists). */
+function AccountPlan() {
+  const [billing, reload] = useBilling();
+  if (!billing || (!billing.paywall && !billing.pass)) return null;
+  return <PlansCard billing={billing} onPaid={reload} />;
 }
 
 function AccountDetails() {

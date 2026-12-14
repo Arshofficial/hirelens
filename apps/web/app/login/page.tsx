@@ -76,6 +76,20 @@ function LoginForm() {
     setNotice(null);
   }
 
+  const googleOn = process.env.NEXT_PUBLIC_GOOGLE_SIGNIN === "true";
+  /** Google sign-in (Supabase OAuth). A valid referral code is kept and claimed after the redirect back. */
+  async function google() {
+    if (!sb) return;
+    if (ref.trim() && refState === "valid") setPendingReferral(normalizeReferralCode(ref));
+    setBusy(true);
+    setError(null);
+    const { error: err } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin}/auth/callback/` } });
+    if (err) {
+      setError(friendly(err.message));
+      setBusy(false);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -250,11 +264,17 @@ function LoginForm() {
               <div className="flex items-center gap-3 text-xs text-zinc-500">
                 <span className="h-px flex-1 bg-white/10" /> or <span className="h-px flex-1 bg-white/10" />
               </div>
-              {/* Google sign-in isn't set up yet (needs a Google Cloud OAuth client in Supabase). Kept visible as "coming soon". */}
-              <Button variant="outline" className="w-full justify-center gap-2" disabled aria-disabled="true" title="Coming soon">
-                Continue with Google
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-zinc-300">Coming soon</span>
-              </Button>
+              {googleOn ? (
+                <Button variant="outline" className="w-full justify-center gap-2" disabled={busy} onClick={() => void google()}>
+                  Continue with Google
+                </Button>
+              ) : (
+                /* Shown as "coming soon" until the Google provider is switched on in Supabase (NEXT_PUBLIC_GOOGLE_SIGNIN=true). */
+                <Button variant="outline" className="w-full justify-center gap-2" disabled aria-disabled="true" title="Coming soon">
+                  Continue with Google
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-zinc-300">Coming soon</span>
+                </Button>
+              )}
             </>
           )}
 

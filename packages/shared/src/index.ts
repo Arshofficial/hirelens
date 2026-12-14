@@ -14,6 +14,7 @@ export const ErrorCode = z.enum([
   "UNSUPPORTED_MEDIA",
   "UPSTREAM_ERROR",
   "INTERNAL",
+  "PAYMENT_REQUIRED",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
@@ -354,7 +355,9 @@ export type ReferralMeDto = {
   paidConversions: number;
   /** The code this user signed up with, if any. */
   referredBy: string | null;
-  rules: { sharePct: number; minPayoutUsd: number; paidPlansLive: boolean };
+  /** Earned from referred people's first payments, in paise. */
+  earnings: { pending: number; paid: number; currency: "INR" };
+  rules: { sharePct: number; minPayoutInr: number; paidPlansLive: boolean; firstPaymentOnly: boolean };
 };
 
 export type ConnectorClient = "claude" | "chatgpt";
@@ -576,3 +579,35 @@ export function detailForQuestion(question: string): keyof ApplyDetails | null {
   if (/current (job )?(title|role|designation|position)/.test(q)) return "currentTitle";
   return null;
 }
+
+
+// ---------- plans and payments ----------
+/** Free Apply with AI kits per account before a pass is needed. */
+export const FREE_KITS = 3;
+export type PlanId = "month" | "year";
+export type PriceRegion = "india" | "intl";
+/** Prices in paise (INR). India and everywhere else; shown abroad in the local currency as an estimate. */
+export const PRICES: Record<PriceRegion, Record<PlanId, number>> = {
+  india: { month: 4900, year: 19900 },
+  intl: { month: 11100, year: 59900 },
+};
+export const PLAN_DAYS: Record<PlanId, number> = { month: 30, year: 365 };
+/** Share of a referred person's first payment that the referrer earns. */
+export const REFERRAL_SHARE = 0.1;
+export const regionFor = (country: string | null | undefined): PriceRegion => (String(country || "").toUpperCase() === "IN" ? "india" : "intl");
+export const BillingOrderInput = z.object({ plan: z.enum(["month", "year"]), country: z.string().trim().max(2).optional() });
+export const BillingVerifyInput = z.object({ orderId: z.string().min(5).max(64), paymentId: z.string().min(5).max(64), signature: z.string().min(16).max(256) });
+export type BillingDto = {
+  /** Whether the free limit is enforced on this deployment. */
+  paywall: boolean;
+  freeKits: number;
+  kitsUsed: number;
+  pass: { plan: PlanId; validUntil: string } | null;
+  region: PriceRegion;
+  prices: Record<PlanId, number>;
+  currency: "INR";
+  /** Payments can be taken for this region now (international needs the gateway's approval). */
+  payable: boolean;
+  configured: boolean;
+};
+export type BillingOrderDto = { orderId: string; amount: number; currency: "INR"; keyId: string; plan: PlanId; email: string | null };

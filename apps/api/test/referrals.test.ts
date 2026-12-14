@@ -26,7 +26,7 @@ describe("referrals API", () => {
   it("every user gets one stable code", async () => {
     const me = await (await t.app.request("/v1/referrals/me", { headers: auth(USER_A) })).json();
     expect(me.code).toMatch(/^HLR-[2-9A-HJKMNP-Z]{6}$/);
-    expect(me).toMatchObject({ referred: 0, paidConversions: 0, referredBy: null, rules: { sharePct: 10, minPayoutUsd: 20, paidPlansLive: false } });
+    expect(me).toMatchObject({ referred: 0, paidConversions: 0, referredBy: null, earnings: { pending: 0, paid: 0 }, rules: { sharePct: 10, minPayoutInr: 100, paidPlansLive: false, firstPaymentOnly: true } });
     codeA = me.code;
     expect((await (await t.app.request("/v1/referrals/me", { headers: auth(USER_A) })).json()).code).toBe(codeA);
   });

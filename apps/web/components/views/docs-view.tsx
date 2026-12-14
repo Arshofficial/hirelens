@@ -10,6 +10,7 @@ export const DOC_PAGES = [
   { id: "how-it-works", label: "How it works", path: "/docs/" },
   { id: "privacy", label: "Privacy", path: "/privacy/" },
   { id: "terms", label: "Terms", path: "/terms/" },
+  { id: "pricing", label: "Pricing & refunds", path: "/pricing/" },
 ] as const;
 export type DocId = (typeof DOC_PAGES)[number]["id"];
 

@@ -6,6 +6,7 @@ import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, 
 import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
 import { ErrorState } from "@/components/states";
+import { PlansCard, useBilling } from "@/components/plans";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
@@ -57,6 +58,7 @@ export function ApplyWithAi({
   const [error, setError] = useState<ApiError | null>(null);
   const [progress, setProgress] = useState<KitProgressDto>({ done: [], next: "job" });
   const [nonce, setNonce] = useState(0);
+  const [billing, reloadBilling] = useBilling();
 
   useEffect(() => {
     if (!applicationId && !resumeId) return;
@@ -176,7 +178,18 @@ export function ApplyWithAi({
             );
           })}
         </ol>
-        {error ? (
+        {error?.code === "PAYMENT_REQUIRED" ? (
+          <div className="w-full">
+            <PlansCard
+              billing={billing}
+              reason="You've used your free application kits"
+              onPaid={() => {
+                reloadBilling();
+                setNonce((n) => n + 1);
+              }}
+            />
+          </div>
+        ) : error ? (
           <div className="w-full space-y-3 text-left">
             <ErrorState error={error} onRetry={() => setNonce((n) => n + 1)} />
             {retryIn !== null && <p className="text-center text-xs text-muted-foreground">Free AI limits reset every minute. You can also press Retry now.</p>}

@@ -37,7 +37,7 @@ Postings come from public job boards and company career pages, credited with a l
 
 ## Plans and payments
 
-HireLens is free while in early access. Paid plans ($1/month or $12/year, with launch offers) will be announced in the app before any charge, with refund terms at that time. Referral rewards are paid only on paid conversions, as described on the Invite & earn page.
+Every account gets 3 free application kits. After that, a one-time pass (a month or a year) gives unlimited kits. Prices, what's included and refunds are on the Pricing and refunds page. Passes never renew on their own. Referral rewards are 10% of a referred person's first payment, as described on the Invite & earn page.
 
 ## Fair use
 

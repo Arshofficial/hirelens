@@ -1,0 +1,144 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Check, Loader2, Sparkles } from "lucide-react";
+import type { BillingDto, BillingOrderDto, PlanId } from "@hirelens/shared";
+import { Button } from "@/components/ui/button";
+import { ApiError, api } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { viewerCountry } from "@/lib/plus-price";
+import { cn } from "@/lib/utils";
+
+/** Rough rupee rates for showing a local-currency estimate abroad (charged in INR). Checked Dec 2026; update now and then. */
+const ABOUT: Record<string, [string, number]> = {
+  GB: ["GBP", 0.0094], US: ["USD", 0.0118], CA: ["CAD", 0.0163], AU: ["AUD", 0.018], NZ: ["NZD", 0.0198], SG: ["SGD", 0.0157],
+  AE: ["AED", 0.0433], IE: ["EUR", 0.0109], DE: ["EUR", 0.0109], FR: ["EUR", 0.0109], NL: ["EUR", 0.0109], ES: ["EUR", 0.0109],
+  IT: ["EUR", 0.0109], PT: ["EUR", 0.0109], CH: ["CHF", 0.0104], SE: ["SEK", 0.123], PL: ["PLN", 0.0465], JP: ["JPY", 1.78],
+};
+const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+function about(paise: number, country: string | null): string {
+  const r = country ? ABOUT[country] : undefined;
+  if (!r) return "";
+  return `about ${new Intl.NumberFormat(undefined, { style: "currency", currency: r[0], maximumFractionDigits: r[0] === "JPY" ? 0 : 2 }).format((paise / 100) * r[1])}`;
+}
+
+/** The person's plan: free kits left, pass, prices for where they are. */
+export function useBilling() {
+  const { auth } = useSession();
+  const [billing, setBilling] = useState<BillingDto | null>(null);
+  const reload = useCallback(() => {
+    const country = viewerCountry();
+    api<BillingDto>(auth, `/v1/billing${country ? `?country=${encodeURIComponent(country)}` : ""}`)
+      .then(setBilling)
+      .catch(() => setBilling(null));
+  }, [auth]);
+  useEffect(reload, [reload]);
+  return [billing, reload] as const;
+}
+
+type RazorpayCtor = new (o: Record<string, unknown>) => { open: () => void; on: (e: string, f: (r: unknown) => void) => void };
+function loadCheckout(): Promise<RazorpayCtor> {
+  const w = window as unknown as { Razorpay?: RazorpayCtor };
+  if (w.Razorpay) return Promise.resolve(w.Razorpay);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.onload = () => (w.Razorpay ? resolve(w.Razorpay) : reject(new Error("Payment window didn't load")));
+    s.onerror = () => reject(new Error("Couldn't load the payment window. Check your connection."));
+    document.head.appendChild(s);
+  });
+}
+
+/**
+ * Plans and paying: free kits left, the current pass, and the two passes (a month or a year) with Razorpay Checkout.
+ * One-time payments, no auto-renew. `onPaid` runs once the pass is active.
+ */
+export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | null; onPaid: () => void; reason?: string }) {
+  const { auth } = useSession();
+  const [busy, setBusy] = useState<PlanId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const country = viewerCountry();
+  if (!billing) return null;
+  const left = Math.max(0, billing.freeKits - billing.kitsUsed);
+
+  async function buy(plan: PlanId) {
+    setBusy(plan);
+    setError(null);
+    try {
+      const [Razorpay, order] = await Promise.all([
+        loadCheckout(),
+        api<BillingOrderDto>(auth, "/v1/billing/order", { method: "POST", body: { plan, country: country ?? undefined } }),
+      ]);
+      await new Promise<void>((resolve, reject) => {
+        const rz = new Razorpay({
+          key: order.keyId,
+          order_id: order.orderId,
+          amount: order.amount,
+          currency: order.currency,
+          name: "HireLens",
+          description: plan === "year" ? "HireLens pass · 1 year" : "HireLens pass · 1 month",
+          prefill: order.email ? { email: order.email } : {},
+          theme: { color: "#7c3aed" },
+          modal: { ondismiss: () => reject(new Error("dismissed")) },
+          handler: (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+            api(auth, "/v1/billing/verify", { method: "POST", body: { orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature } })
+              .then(() => resolve())
+              .catch(reject);
+          },
+        });
+        rz.on("payment.failed", () => reject(new Error("The payment didn't go through. No money was taken, or it will be refunded.")));
+        rz.open();
+      });
+      setDone(true);
+      onPaid();
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : (e as Error).message;
+      if (msg !== "dismissed") setError(msg);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section aria-label="HireLens plans" className="space-y-3 rounded-xl border border-violet-400/30 bg-violet-500/[0.06] p-4 text-left">
+      <div className="flex items-start gap-2">
+        <Sparkles className="mt-0.5 size-4 shrink-0 text-violet-300" aria-hidden="true" />
+        <div>
+          <p className="font-medium">{billing.pass ? "Your HireLens pass is active" : reason ?? "Keep applying with HireLens"}</p>
+          <p className="text-xs text-zinc-400">
+            {billing.pass
+              ? `${billing.pass.plan === "year" ? "Yearly" : "Monthly"} pass, valid until ${new Date(billing.pass.validUntil).toLocaleDateString()}.`
+              : `${left} of ${billing.freeKits} free application kits left. A pass gives unlimited kits: tailored resume, cover note and answers for every job.`}
+          </p>
+        </div>
+      </div>
+      {done && (
+        <p className="flex items-center gap-1.5 text-sm text-emerald-300">
+          <Check className="size-4" aria-hidden="true" /> Payment received. Your pass is active.
+        </p>
+      )}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(["month", "year"] as const).map((plan) => (
+          <div key={plan} className={cn("space-y-2 rounded-lg border p-3", plan === "year" ? "border-violet-400/40" : "border-white/10")}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-medium">{plan === "year" ? "1 year" : "1 month"}</span>
+              {plan === "year" && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[11px] text-violet-200">Best value</span>}
+            </div>
+            <p>
+              <span className="text-2xl font-semibold">{inr(billing.prices[plan])}</span>
+              <span className="text-xs text-zinc-400"> {plan === "year" ? "/ year" : "/ month"}</span>
+            </p>
+            {billing.region === "intl" && <p className="text-xs text-zinc-500">{about(billing.prices[plan], country)}, charged in rupees</p>}
+            <Button size="sm" className="w-full" variant={plan === "year" ? "default" : "outline"} disabled={!billing.payable || busy !== null} onClick={() => void buy(plan)}>
+              {busy === plan ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+              {billing.payable ? (billing.pass ? "Extend" : "Get pass") : billing.configured ? "Coming soon here" : "Coming soon"}
+            </Button>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-zinc-500">One-time payment, no auto-renew. Paid securely through Razorpay (UPI, cards, net banking).</p>
+      {error && <p className="text-xs text-red-300">{error}</p>}
+    </section>
+  );
+}

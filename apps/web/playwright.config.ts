@@ -30,6 +30,8 @@ export default defineConfig({
         JOB_SOURCES: "sample",
         POOL_TICK_MS: "15000",
         LIVE_URL: "http://localhost:8790",
+        PAYWALL: "true",
+        FREE_KITS: "3",
         LIVE_SECRET: "test-live-secret-123456",
       },
       url: "http://localhost:8787/health",

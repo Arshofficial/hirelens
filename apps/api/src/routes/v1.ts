@@ -54,6 +54,7 @@ import { AppError } from "../lib/errors.js";
 import { sniffMime } from "../lib/parse.js";
 import { sha256 } from "../lib/text.js";
 import { jsonBody, parse } from "../lib/validate.js";
+import { requireKitAllowance } from "./billing.js";
 import { streamChat } from "../services/chat.js";
 import { assembleKit, writeKitNote, writeKitResume, type KitNotePart, type KitResumePart } from "../services/kit.js";
 import { registerMcp } from "./mcp.js";
@@ -225,6 +226,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         "delete from public.llm_calls where user_id = $1",
         "delete from public.referrals where referred_user_id = $1 or referrer_user_id = $1",
         "delete from public.referral_codes where user_id = $1",
+        "delete from public.passes where user_id = $1",
+        "delete from public.referral_earnings where referred_user_id = $1 or referrer_user_id = $1",
         "delete from public.connector_keys where user_id = $1",
         "delete from public.signup_sources where user_id = $1",
         "delete from public.token_usage_daily where subject = $1::text",
@@ -890,7 +893,20 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const code = await referralCode(userId);
     const [{ n } = { n: 0 }] = await deps.db.query<{ n: number }>("select count(*)::int as n from public.referrals where referrer_user_id = $1", [userId]);
     const [by] = await deps.db.query<{ code: string }>("select code from public.referrals where referred_user_id = $1", [userId]);
-    const out: ReferralMeDto = { code, referred: Number(n), paidConversions: 0, referredBy: by?.code ?? null, rules: { sharePct: 10, minPayoutUsd: 20, paidPlansLive: false } };
+    const [earn = { conv: 0, pending: 0, paid: 0 }] = await deps.db.query<{ conv: number; pending: number; paid: number }>(
+      `select count(*)::int as conv, coalesce(sum(amount) filter (where status = 'pending'), 0)::int as pending,
+              coalesce(sum(amount) filter (where status = 'paid'), 0)::int as paid
+         from public.referral_earnings where referrer_user_id = $1`,
+      [userId],
+    );
+    const out: ReferralMeDto = {
+      code,
+      referred: Number(n),
+      paidConversions: earn.conv,
+      referredBy: by?.code ?? null,
+      earnings: { pending: earn.pending, paid: earn.paid, currency: "INR" },
+      rules: { sharePct: 10, minPayoutInr: deps.env.REFERRAL_MIN_PAYOUT_INR, paidPlansLive: deps.env.PAYWALL, firstPaymentOnly: true },
+    };
     return c.json(out);
   });
 
@@ -1121,6 +1137,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         [userId, posting.id, resume.id],
       );
       if (existing) return existing;
+      await requireKitAllowance(deps, q, userId, p(c).isAdmin); // free kits used up and no pass → PAYMENT_REQUIRED
       const [{ n } = { n: 0 }] = await q.query<{ n: number }>(
         "select count(*)::int as n from public.applications where user_id = $1 and via = 'ai' and created_at > now() - interval '24 hours'",
         [userId],

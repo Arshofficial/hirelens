@@ -13,6 +13,7 @@ const STATUS: Record<ErrorCode, number> = {
   BUDGET_EXCEEDED: 429,
   INTERNAL: 500,
   UPSTREAM_ERROR: 502,
+  PAYMENT_REQUIRED: 402,
 };
 
 export class AppError extends Error {

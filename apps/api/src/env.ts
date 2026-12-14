@@ -120,6 +120,17 @@ const EnvSchema = z.object({
   CRON_SECRET: z.string().min(16).optional(),
   /** New Apply-with-AI jobs a user can start per rolling 24 hours (server-enforced). */
   // Vic, the WhatsApp assistant (WhatsApp Cloud API). Off until the token and number are set.
+  // Payments (Razorpay). Keys come from the Razorpay dashboard; set them in Render, never in code.
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Enforce the free limit (FREE_KITS Apply with AI kits, then a pass). Off until payments are live. */
+  PAYWALL: bool.default(false),
+  FREE_KITS: z.coerce.number().int().min(0).default(3),
+  /** International cards approved on the Razorpay account: sell outside India too. */
+  INTL_PAYMENTS: bool.default(false),
+  /** Referral earnings are paid out once they reach this (rupees). */
+  REFERRAL_MIN_PAYOUT_INR: z.coerce.number().int().min(0).default(100),
   WHATSAPP_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
   WHATSAPP_APP_SECRET: z.string().optional(),
