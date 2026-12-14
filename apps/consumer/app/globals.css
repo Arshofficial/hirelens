@@ -1,0 +1,158 @@
+@import "tailwindcss";
+@import "@hirelens/ui/motion.css";
+/* Tailwind must also see the class names used inside the shared package. */
+@source "../../../packages/ui/src";
+
+/* ---------- Themes ----------
+   Midnight = the user app's own tokens. Daylight = light twin (AA contrast). Focus = high contrast,
+   motion held still. <html data-theme> is set before paint by the script in layout.tsx. */
+:root,
+[data-theme="midnight"] {
+  --background: #050507;
+  --foreground: #f4f4f6;
+  --card: #0f0f14;
+  --card-foreground: #f4f4f6;
+  --muted: #17171d;
+  --muted-foreground: #a1a1ad;
+  --accent: #23232c;
+  --border: #26262f;
+  --ring: #a78bfa;
+  --cta: #f4f4f6;
+  --cta-foreground: #0a0a0d;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --glass: rgba(15, 15, 20, 0.62);
+  --hl-frame-opacity: 0.9;
+  color-scheme: dark;
+}
+[data-theme="daylight"] {
+  --background: #f6f6f8;
+  --foreground: #0b0b10;
+  --card: #ffffff;
+  --card-foreground: #0b0b10;
+  --muted: #ececf1;
+  --muted-foreground: #52525e;
+  --accent: #e4e4ea;
+  --border: #dcdce4;
+  --ring: #6d28d9;
+  --cta: #0b0b10;
+  --cta-foreground: #ffffff;
+  --success: #15803d;
+  --warning: #a16207;
+  --glass: rgba(255, 255, 255, 0.7);
+  --hl-frame-opacity: 0.75;
+  color-scheme: light;
+}
+[data-theme="focus"] {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0a0a0a;
+  --card-foreground: #ffffff;
+  --muted: #141414;
+  --muted-foreground: #d4d4dc;
+  --accent: #262626;
+  --border: #4a4a55;
+  --ring: #c4b5fd;
+  --cta: #ffffff;
+  --cta-foreground: #000000;
+  --success: #86efac;
+  --warning: #fcd34d;
+  --glass: rgba(0, 0, 0, 0.8);
+  --hl-frame-opacity: 1;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); transition: background-color 400ms ease, color 400ms ease; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: color-mix(in oklab, var(--ring) 40%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.skip-link { position: absolute; left: -9999px; }
+.skip-link:focus { left: 1rem; top: 1rem; z-index: 70; background: var(--background); padding: 0.5rem 1rem; border-radius: 0.75rem; }
+
+/* ---------- Ring per theme ---------- */
+.hl-frame::before { opacity: var(--hl-frame-opacity); }
+[data-theme="daylight"] .hl-frame-glow { mix-blend-mode: multiply; }
+/* Focus: the ring stays, but holds still. */
+[data-motion="still"] .hl-frame::before,
+[data-motion="still"] .hl-frame-glow,
+[data-motion="still"] .hl-frame-glow::before,
+[data-motion="still"] .hl-rim::before,
+[data-motion="still"] .hl-rim::after { animation-play-state: paused !important; }
+
+/* ---------- Landing helpers ---------- */
+.eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-foreground); }
+.grid-lines {
+  background-image: linear-gradient(to right, color-mix(in oklab, var(--border) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--border) 55%, transparent) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 75%);
+          mask: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 75%);
+}
+.spectrum-text {
+  background: linear-gradient(90deg, #a78bfa, #60a5fa, #22d3ee, #34d399, #fbbf24, #f472b6, #a78bfa);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: hl-pan 12s linear infinite;
+}
+[data-theme="daylight"] .spectrum-text { background-image: linear-gradient(90deg, #6d28d9, #1d4ed8, #0e7490, #047857, #b45309, #be185d, #6d28d9); }
+@keyframes hl-pan { to { background-position: 200% 0; } }
+
+/* Scroll reveal: rises in once, never bounces. */
+.reveal { opacity: 0; transform: translateY(14px); transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1), transform 700ms cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--d, 0ms); }
+.reveal[data-in] { opacity: 1; transform: none; }
+
+/* Walkthrough markers */
+@keyframes hl-ping { 0% { transform: scale(1); opacity: 0.55; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
+.marker-ping { animation: hl-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+@keyframes hl-tap { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-3px, -4px); } }
+.marker-hand { animation: hl-tap 1.6s ease-in-out infinite; }
+@keyframes hl-shot-in { from { opacity: 0; transform: scale(0.985); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.shot-in { animation: hl-shot-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes hl-label-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.label-in { animation: hl-label-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--d, 0ms); }
+
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details[open] .faq-icon { transform: rotate(45deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .spectrum-text, .marker-ping, .marker-hand, .shot-in, .label-in { animation: none; }
+}
+[data-motion="still"] .reveal { opacity: 1; transform: none; transition: none; }
+[data-motion="still"] .spectrum-text, [data-motion="still"] .marker-ping, [data-motion="still"] .marker-hand { animation: none; }
+
+/* Hero lenses: same entrance as the app's splash. */
+.hl-lens { transform-box: fill-box; transform-origin: center; }
+.hl-lens-l { animation: hl-lens-l 900ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hl-lens-r { animation: hl-lens-r 900ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hl-lens-fit { animation: hl-fit-in 1100ms ease-out 450ms both; }
+@keyframes hl-lens-l { from { transform: translateX(-9px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hl-lens-r { from { transform: translateX(9px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hl-fit-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hl-lens-l, .hl-lens-r, .hl-lens-fit { animation: none; } }
+@keyframes wt-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }

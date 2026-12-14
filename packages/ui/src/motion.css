@@ -1,0 +1,127 @@
+/* Shared HireLens light and motion. Copied verbatim from apps/web/app/globals.css so both apps
+   look identical; the user app will switch to importing this file in a later, separate change.
+   Ring knobs (optional): --hl-frame-r (corner radius), --hl-frame-opacity, --hl-frame-glow-min/max. */
+:root { --hl-frame-r: 14px; }
+/* ---------- Lights ----------
+   1. Ambient halo at the screen edges: dim, slowly breathing, colours drifting.
+   2. "Snake" rims on focal components: a short bright arc that runs around the border,
+      changing colour as it goes. Respects prefers-reduced-motion. */
+@property --hl-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+.hl-ambient {
+  position: fixed;
+  inset: -20vmax;
+  pointer-events: none;
+  z-index: 0;
+  background: conic-gradient(from 0deg, #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  filter: blur(110px) saturate(130%);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 100%);
+          mask: radial-gradient(closest-side, transparent 66%, #000 100%);
+  animation: hl-breathe 7s ease-in-out infinite, hl-drift 24s ease-in-out infinite alternate;
+}
+.hl-ambient.is-busy { animation-duration: 2.6s, 24s; }
+
+@keyframes hl-breathe { 0%, 100% { opacity: 0.16; } 50% { opacity: 0.34; } }
+@keyframes hl-drift { from { filter: blur(110px) saturate(130%) hue-rotate(0deg); } to { filter: blur(110px) saturate(150%) hue-rotate(90deg); } }
+
+/* Rim light: the WHOLE border is lit with a colour spectrum that keeps travelling around the
+   box (full width and height), and a brighter glowing head runs ahead of it like a snake. */
+.hl-rim {
+  position: relative;
+  isolation: isolate;
+  --hl-spectrum: conic-gradient(from var(--hl-angle), #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  --hl-head: conic-gradient(from var(--hl-angle), transparent 0deg 200deg, rgba(124, 58, 237, 0.6) 260deg, #06b6d4 320deg, #fff 352deg, transparent 360deg);
+}
+.hl-rim::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--hl-spectrum);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  animation: hl-snake 5s linear infinite;
+  z-index: -1;
+  pointer-events: none;
+}
+.hl-rim::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  /* glow ring sits 7px outside, so its corners need a 7px larger radius to stay concentric */
+  border-radius: calc(var(--hl-r, 16px) + 7px);
+  padding: 7px;
+  background: var(--hl-head);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  opacity: 0.9;
+  animation: hl-snake 5s linear infinite, hl-hue-blur 9s linear infinite;
+  z-index: -2;
+  pointer-events: none;
+}
+/* Subtle variant: only lights up on hover / keyboard focus (job cards). */
+.hl-rim-hover::before, .hl-rim-hover::after { opacity: 0; transition: opacity 200ms; }
+.hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 1; }
+.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.45; }
+/* Faster while the app is working */
+.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 1.6s, 4s; }
+
+/* The same light framing the whole viewport: a thin spectrum border running around the screen
+   edges with a soft glow spilling inward. Sits above content but never blocks clicks. */
+.hl-frame, .hl-frame-glow { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.hl-frame::before, .hl-frame-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from var(--hl-angle) at 50% 50%, #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  animation: hl-snake 8s linear infinite;
+}
+.hl-frame::before { padding: 2px; opacity: 0.9; border-radius: var(--hl-frame-r); }
+.hl-frame-glow::before { border-radius: var(--hl-frame-r); }
+/* Blur on the element (not the pseudo) so the masked ring is softened AFTER masking: no hard inner edge. */
+.hl-frame-glow { filter: blur(30px); animation: hl-breathe-frame 6s ease-in-out infinite; }
+.hl-frame-glow::before { padding: 18px; }
+@keyframes hl-breathe-frame { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.42; } }
+
+@keyframes hl-snake { to { --hl-angle: 360deg; } }
+@keyframes hl-hue { to { filter: hue-rotate(360deg); } }
+@keyframes hl-hue-blur { from { filter: blur(8px) hue-rotate(0deg); } to { filter: blur(8px) hue-rotate(360deg); } }
+@keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.hl-rise { animation: hl-rise 260ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-ambient { animation: none !important; opacity: 0.22; }
+  .hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow, .hl-frame-glow::before, .hl-rise { animation: none !important; }
+}
+
+/* Quiet tab switch (Chat / Jobs): a short fade, no movement. */
+@keyframes hl-fade { from { opacity: 0; } to { opacity: 1; } }
+.hl-fade { animation: hl-fade 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .hl-fade { animation: none; } }
+
+/* Pop-ups: fade and settle in gently, fade out before closing; height changes ease. */
+@keyframes hl-modal-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes hl-modal-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(0.99); } }
+@keyframes hl-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hl-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+dialog.hl-modal[open] { animation: hl-modal-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+dialog.hl-modal[open]::backdrop { animation: hl-backdrop-in 380ms ease-out both; }
+dialog.hl-modal[data-closing] { animation: hl-modal-out 260ms ease-in both; }
+dialog.hl-modal[data-closing]::backdrop { animation: hl-backdrop-out 260ms ease-in both; }
+.hl-modal-frame { transition: height 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  dialog.hl-modal[open], dialog.hl-modal[open]::backdrop, dialog.hl-modal[data-closing], dialog.hl-modal[data-closing]::backdrop { animation: none; }
+  .hl-modal-frame { transition: none; }
+}
+
+/* "Add your resume first": the card rises in with a soft glow pulse. */
+@keyframes hl-nudge { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(165,180,252,0.45); } 100% { box-shadow: 0 0 0 14px rgba(165,180,252,0); } }
+.hl-nudge { animation: hl-nudge 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .hl-nudge { animation: none; } }
+

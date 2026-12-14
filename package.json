@@ -20,7 +20,9 @@
     "evals": "npm run evals -w @hirelens/api",
     "migrate": "npm run migrate -w @hirelens/api",
     "seed": "npm run seed -w @hirelens/api",
-    "e2e": "npm run e2e -w @hirelens/web"
+    "e2e": "npm run e2e -w @hirelens/web",
+    "dev:consumer": "npm run dev -w @hirelens/consumer",
+    "build:consumer": "npm run build -w @hirelens/consumer"
   },
   "overrides": {
     "@tailwindcss/node": {
