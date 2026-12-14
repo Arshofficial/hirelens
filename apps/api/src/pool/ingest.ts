@@ -1,4 +1,4 @@
-import { bodyHash, putJobTexts, releaseJobTexts, summarize } from "./jobtext.js";
+import { SUMMARY_CHARS, bodyHash, putJobTexts, releaseJobTexts, summarize } from "./jobtext.js";
 import { detectSkills } from "./suggest.js";
 import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
@@ -237,12 +237,14 @@ export class PoolIngestor {
       const full = p.description ?? "";
       return { p, code: jobCode(source, p.externalId), full, hash: bodyHash(full), had: known.get(p.externalId) };
     });
-    const keys = await putJobTexts(prepared.filter((x) => x.had?.body_hash !== x.hash).map((x) => ({ code: x.code, text: x.full })));
+    // Upload when the text is new or changed, or when an earlier upload failed (row kept only its summary).
+    const needsUpload = (x: (typeof prepared)[number]) => x.had?.body_hash !== x.hash || (!x.had?.body_key && x.full.length > SUMMARY_CHARS);
+    const keys = await putJobTexts(prepared.filter(needsUpload).map((x) => ({ code: x.code, text: x.full })));
     const replaced: string[] = [];
     for (const { p, code, full, hash, had } of prepared) {
       try {
         // Unchanged text keeps its file; changed text gets the new one (or none: the summary until the next try).
-        const key = had?.body_hash === hash ? had.body_key : (keys.get(code) ?? null);
+        const key = keys.get(code) ?? (had?.body_hash === hash ? had.body_key : null);
         const skills = detectSkills(`${p.title}\n${p.tags.join(" ")}\n${full}`).slice(0, 40);
         const [row] = await q.query<{ inserted: boolean }>(
           `insert into public.postings (job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at, skills, body_key, body_hash)

@@ -528,11 +528,17 @@ describe("full job text in file storage", () => {
       expect((await getPosting(t.db, rows[1]!.job_code)).description).toBe(long(2));
       const hits = await t.db.query("select 1 from public.postings where search @@ websearch_to_tsquery('english', 'terraform') and source = 'test-text'");
       expect(hits).toHaveLength(3);
+      // A row that kept only its summary (store was down) gets its full text on the next refresh.
+      await t.db.query("update public.postings set body_key = null where external_id = 'test-long-3'");
+      await pool.upsert("test-text", [mk(3)] as never);
+      const [healed] = await t.db.query<{ body_key: string | null; job_code: string }>("select body_key, job_code from public.postings where external_id = 'test-long-3'");
+      expect(healed!.body_key).toMatch(/^sb:pool\//);
+      expect((await getPosting(t.db, healed!.job_code)).description).toBe(long(3));
       // Same texts again: nothing uploaded, no row rewritten.
       expect(await pool.upsert("test-text", [mk(1), mk(2), mk(3)] as never)).toBe(0);
       // The chunk file stays while any posting still uses it, and goes when none does.
       const chunkPath = jt.chunkOf(rows[0]!.body_key)!.slice(3);
-      await t.db.query("update public.postings set posted_at = now() - interval '50 days' where external_id in ('test-long-1','test-long-2')");
+      await t.db.query("update public.postings set posted_at = now() - interval '50 days' where external_id = 'test-long-1'");
       await pool.prune();
       await expect(files.get(chunkPath)).resolves.toBeTruthy();
       await t.db.query("update public.postings set posted_at = now() - interval '50 days' where source = 'test-text'");
