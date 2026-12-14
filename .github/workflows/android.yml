@@ -1,0 +1,48 @@
+# Builds the HireLens Android app (APK) for testing. Free on GitHub-hosted runners.
+# Run it from the Actions tab ("Android APK" › Run workflow), or it runs when apps/mobile changes on main.
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", ".github/workflows/android.yml"]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx cap sync android
+        working-directory: apps/mobile
+      # A fixed signing key keeps updates installable over the previous version. Without the secrets the build is
+      # debug-signed (fine for testing; uninstall before installing a build signed with a different key).
+      - name: Signing key
+        if: env.HAS_KEY == 'true'
+        env: { KEYSTORE_B64: "${{ secrets.ANDROID_KEYSTORE_B64 }}" }
+        run: echo "$KEYSTORE_B64" | base64 -d > apps/mobile/android/app/release.jks
+      - name: Build
+        working-directory: apps/mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          if [ -f app/release.jks ]; then ./gradlew assembleRelease; cp app/build/outputs/apk/release/app-release.apk ../HireLens.apk
+          else ./gradlew assembleDebug; cp app/build/outputs/apk/debug/app-debug.apk ../HireLens.apk; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: HireLens-apk, path: apps/mobile/HireLens.apk }
+      - name: Publish as the "android-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: HireLens for Android (latest test build)
+          prerelease: true
+          files: apps/mobile/HireLens.apk

@@ -1,4 +1,4 @@
-import { resumeHtml } from "@hirelens/shared";
+import { resumeHtml, type ResumeStyle } from "@hirelens/shared";
 
 /** Contact details read from the resume text, for filling the employer's form. */
 export type ContactFields = { firstName?: string; lastName?: string; fullName?: string; email?: string; phone?: string; linkedin?: string; github?: string; website?: string };
@@ -38,10 +38,10 @@ export type LiveRequest = {
   resume?: { kind: "file"; name: string; mimeType: string; base64: string } | { kind: "html"; name: string; html: string };
 };
 
-export const tailoredResumeFile = (resume: string, name: string): NonNullable<LiveRequest["resume"]> => ({
+export const tailoredResumeFile = (resume: string, name: string, style?: ResumeStyle | null): NonNullable<LiveRequest["resume"]> => ({
   kind: "html",
   name: `${name.replace(/[^\w .-]+/g, " ").trim().slice(0, 80) || "Resume"}.pdf`,
-  html: resumeHtml(resume, name),
+  html: resumeHtml(resume, name, style),
 });
 
 /** Ask the Live Apply service for a session. */
@@ -55,4 +55,16 @@ export async function openLiveSession(liveUrl: string, secret: string, req: Live
   if (res.status === 429) throw Object.assign(new Error("busy"), { code: "busy" });
   if (!res.ok) throw new Error(`Live service ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return (await res.json()) as { id: string; token: string; expiresAt: string };
+}
+
+/** Render print-ready resume HTML to a PDF on the live service. */
+export async function renderPdf(liveUrl: string, secret: string, html: string, fetchImpl: typeof fetch = fetch): Promise<Uint8Array> {
+  const res = await fetchImpl(`${liveUrl.replace(/\/$/, "")}/pdf`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+    body: JSON.stringify({ html }),
+    signal: AbortSignal.timeout(90_000),
+  });
+  if (!res.ok) throw new Error(`pdf ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
 }

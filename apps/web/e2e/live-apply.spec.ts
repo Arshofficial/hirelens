@@ -4,7 +4,12 @@ import { makePdf } from "./helpers";
 // Live Apply on a phone: HireLens's cloud browser opens the (test) employer form, fills it, streams it here.
 test("Live Apply: the filled form streams to the phone, the user types a field and confirms they submitted", async ({ browser }) => {
   test.setTimeout(120_000);
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36",
+  });
   const page = await ctx.newPage();
   await page.goto("/login/");
   await page.getByLabel("Email").fill(`test.live.${Date.now()}@example.com`);
@@ -23,6 +28,8 @@ test("Live Apply: the filled form streams to the phone, the user types a field a
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 45_000 });
 
+  // Android in a browser: Live Apply, plus the offer of the Android app.
+  await expect(flow.getByRole("link", { name: /Download for Android/ })).toHaveAttribute("href", "/android/");
   await flow.getByRole("button", { name: /Live Apply/ }).click();
   const live = page.getByRole("dialog", { name: "Live Apply" });
   const shot = live.getByRole("img", { name: "The employer's application page" });

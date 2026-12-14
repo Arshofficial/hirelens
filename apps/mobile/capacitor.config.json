@@ -1,0 +1,13 @@
+{
+  "appId": "com.hirelens.app",
+  "appName": "HireLens",
+  "webDir": "www",
+  "server": {
+    "url": "https://hirelens-web.onrender.com",
+    "androidScheme": "https",
+    "allowNavigation": ["hirelens-web.onrender.com", "hirelens-api-oop3.onrender.com"]
+  },
+  "android": {
+    "appendUserAgent": "HireLensApp/0.1"
+  }
+}

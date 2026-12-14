@@ -51,7 +51,7 @@ type Msg = {
 };
 
 type ModalState =
-  | { type: "posting"; id: string }
+  | { type: "posting"; id: string; score?: { value: number; reportId: string } }
   | { type: "report"; id: string }
   | { type: "matches"; resumeId: string }
   | { type: "documents" | "tracker" | "metrics" | "referrals" | "account" | "docs" }
@@ -501,7 +501,7 @@ export default function Home() {
     { icon: BookOpen, label: "Docs & legal", onClick: () => pushModal({ type: "docs" }) },
   ];
 
-  const openPosting = (id: string) => pushModal({ type: "posting", id });
+  const openPosting = (id: string, score?: { value: number; reportId: string }) => pushModal({ type: "posting", id, score });
   const openReport = (id: string) => pushModal({ type: "report", id });
   const empty = messages.length === 0;
 
@@ -754,6 +754,7 @@ export default function Home() {
             {m.type === "posting" && (
               <PostingDetail
                 id={m.id}
+                score={m.score}
                 resumeId={resume?.status === "ready" ? resume.id : null}
                 onReport={openReport}
                 onApplyAi={() => pushModal({ type: "applyAi", postingId: m.id })}
@@ -772,7 +773,7 @@ export default function Home() {
             )}
             {m.type === "matches" && <MatchesView resumeId={m.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
             {m.type === "report" && <ReportView id={m.id} onOpenTracker={() => pushModal({ type: "tracker" })} />}
-            {m.type === "documents" && <DocumentsView onOpenReport={openReport} onChange={reloadResume} />}
+            {m.type === "documents" && <DocumentsView onOpenReport={openReport} onOpenPosting={openPosting} onChange={reloadResume} />}
             {m.type === "tracker" && <TrackerView
                 onOpenReport={openReport}
                 onFindJobs={() => {

@@ -7,7 +7,7 @@ import { DATA_NOT_INSTRUCTIONS, stripInjections } from "../lib/guard.js";
 import { detectSkills, displaySkill } from "../pool/suggest.js";
 
 /** HireLens's own application kit: tailored resume, cover note and answers, written for one job. */
-export const KIT_PROMPT_VERSION = "kit-v1";
+export const KIT_PROMPT_VERSION = "kit-v2";
 
 export const KIT_SYSTEM = `You are an expert career advisor. You prepare one person's application for one job.
 ${DATA_NOT_INSTRUCTIONS}
@@ -18,7 +18,11 @@ Truthfulness rules (never break them):
 - A job keyword the resume doesn't support goes in "gaps", never into the resume.
 
 Write:
-- "resume": the complete tailored resume as plain text (name and contact line, summary, experience with "- " bullets, skills, education). Keep every real role and date.
+- "resume": the complete tailored resume as plain text, laid out like the RESUME so it can be printed in the person's own format:
+  - first line: the name exactly as in the RESUME; next line: the contact details.
+  - keep the RESUME's own section headings, with the same wording, capitalisation and order, each alone on its line.
+  - write every role or education line as "<role or degree> — <company or school>, <place> | <dates>" (dates after " | "), as the RESUME does; keep every real role and date.
+  - achievements as "- " bullets; skill groups as "Label: item, item" lines.
 - "changes": up to 6 short lines on what you changed and why.
 - "gaps": up to 6 requirements the resume can't truthfully cover.
 - "coverNote": a short, specific note (120-180 words) in the person's voice, based only on the resume.
@@ -39,7 +43,7 @@ export const KIT_JSON_SCHEMA = {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n[…]` : s);
 
-export function kitPrompt(a: { resume: string; title: string; company: string; description: string; report: MatchReport | null }): string {
+export function kitPrompt(a: { resume: string; title: string; company: string; description: string; report: MatchReport | null; headings?: string[] }): string {
   const r = a.report;
   const match = r
     ? `HIRELENS MATCH (before): ${r.score}/100
@@ -54,7 +58,7 @@ ${clip(stripInjections(a.description).text, 8_000)}
 
 ${match}
 
-RESUME:
+${a.headings?.length ? `SECTION HEADINGS OF THE RESUME (use exactly these, in this order): ${a.headings.join(" / ")}\n\n` : ""}RESUME:
 <document>
 ${clip(stripInjections(a.resume).text, 12_000)}
 </document>
@@ -81,7 +85,7 @@ const pickSchema = (keys: string[]) => ({
   required: keys,
 });
 
-type KitArgs = { resume: string; title: string; company: string; description: string; report: MatchReport | null };
+type KitArgs = { resume: string; title: string; company: string; description: string; report: MatchReport | null; headings?: string[] };
 const hintFor = (a: KitArgs): KitHint => ({
   task: "kit",
   resume: a.resume,

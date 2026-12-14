@@ -6,6 +6,7 @@ import { AppError } from "../lib/errors.js";
 import { fetchJobDescription } from "../lib/fetchUrl.js";
 import { stripInjections } from "../lib/guard.js";
 import { extractText } from "../lib/parse.js";
+import { extractResumeStyle } from "../lib/resume-style.js";
 import type { CallCtx } from "../llm/service.js";
 
 type DocRow = {
@@ -26,9 +27,11 @@ export async function runIngest(deps: Deps, job: { user_id: string; payload: Rec
   if (!doc) throw new AppError("NOT_FOUND", "Document was deleted before ingestion");
 
   let text: string;
+  let style: unknown = null;
   if (doc.source === "upload") {
     const bytes = await deps.storage.get(doc.storage_path!);
     text = await extractText(bytes, doc.mime_type!);
+    if (doc.kind === "resume") style = await extractResumeStyle(bytes, doc.mime_type!);
   } else if (doc.source === "url") {
     text = await fetchJobDescription(doc.source_url!);
   } else {
@@ -60,8 +63,8 @@ export async function runIngest(deps: Deps, job: { user_id: string; payload: Rec
       );
     }
     await q.query(
-      "update public.documents set raw_text = $2, status = 'ready', error = null, injection_flags = $3, updated_at = now() where id = $1",
-      [doc.id, guarded.text, guarded.flagged.length],
+      "update public.documents set raw_text = $2, status = 'ready', error = null, injection_flags = $3, style = coalesce($4::jsonb, style), updated_at = now() where id = $1",
+      [doc.id, guarded.text, guarded.flagged.length, style ? JSON.stringify(style) : null],
     );
   });
   if (guarded.flagged.length) deps.log.warn({ documentId: doc.id, flagged: guarded.flagged.length }, "prompt_injection_stripped");

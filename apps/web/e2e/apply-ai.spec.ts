@@ -27,11 +27,17 @@ test("Apply with AI: HireLens writes the kit; Claude (via the connector) or the 
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
   expect(context.pages().length).toBe(pages);
   await expect(flow.getByText("How do you want to apply?")).toBeVisible();
-  // On a computer, Live Apply comes first and ChatGPT/Claude sit below it.
+  // On a computer: Claude first, then ChatGPT, then Live Apply.
   const order = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
-  expect(order.findIndex((t) => t.startsWith("Live Apply"))).toBeLessThan(order.findIndex((t) => t.startsWith("Apply with ChatGPT")));
-  await flow.locator("summary", { hasText: "Tailored resume" }).click();
-  await expect(flow.getByText("Test Resume - Apply AI Candidate").first()).toBeVisible();
+  const at = (name: string) => order.findIndex((t) => t.startsWith(name));
+  expect(at("Apply with Claude")).toBeGreaterThanOrEqual(0);
+  expect(at("Apply with Claude")).toBeLessThan(at("Apply with ChatGPT"));
+  expect(at("Apply with ChatGPT")).toBeLessThan(at("Live Apply"));
+  // The kit is open on white paper: the resume drawn as it prints, the cover note and the answers.
+  const preview = flow.frameLocator('iframe[title="Tailored resume preview"]');
+  await expect(preview.locator("h1")).toBeVisible();
+  await expect(preview.getByText("Test Resume - Apply AI Candidate").first()).toBeVisible();
+  await expect(flow.getByRole("heading", { name: "Cover note" })).toBeVisible();
   await page.screenshot({ path: "test-results/apply-ai-kit.png", fullPage: true });
 
   // One-time connector setup, then hand the job to Claude.
@@ -60,7 +66,7 @@ test("Apply with AI: HireLens writes the kit; Claude (via the connector) or the 
   await page.screenshot({ path: "test-results/apply-ai-tracker.png" });
 });
 
-test("Apply with AI on a phone: Live Apply is the only way offered → 'Did you apply?' → tracker", async ({ browser }) => {
+test("Apply with AI on an iPhone: apply yourself with copied details → 'Did you apply?' → tracker", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148" });
   const page = await ctx.newPage();
   await ctx.route(/https:\/\/example\.com\/.*|https:\/\/.*\.example\.com\/.*/, (r) => r.fulfill({ contentType: "text/html", body: "Test employer page" }));
@@ -76,12 +82,13 @@ test("Apply with AI on a phone: Live Apply is the only way offered → 'Did you 
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
-  // On a phone, Live Apply is the only way offered: no ChatGPT/Claude connect options.
+  // On an iPhone: "Apply yourself" with copied details for the Fill with HireLens bookmark; no Live Apply, no ChatGPT/Claude.
   const titles = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
-  expect(titles.some((t) => t.startsWith("Live Apply"))).toBe(true);
-  expect(titles.some((t) => /Apply with (ChatGPT|Claude)/.test(t))).toBe(false);
+  expect(titles.some((t) => t.startsWith("Apply yourself"))).toBe(true);
+  expect(titles.some((t) => /Live Apply|Apply with (ChatGPT|Claude)/.test(t))).toBe(false);
+  await expect(flow.getByRole("link", { name: /Set up the “Fill with HireLens” bookmark/ })).toHaveAttribute("href", "/fill/");
   await page.screenshot({ path: "test-results/apply-ai-phone.png", fullPage: true });
-  const [tab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the employer's site yourself/ }).click()]);
+  const [tab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
   await tab.close();
   await flow.getByRole("button", { name: "Yes, add to tracker" }).click();
   await expect(flow.getByText(/In your tracker as applied/)).toBeVisible();

@@ -1,5 +1,6 @@
-import { contactFromResume, openLiveSession, tailoredResumeFile, type LiveRequest } from "../services/live.js";
+import { contactFromResume, openLiveSession, renderPdf, tailoredResumeFile, type LiveRequest } from "../services/live.js";
 import { adminAlerts } from "../services/ops-alerts.js";
+import { extractResumeStyle } from "../lib/resume-style.js";
 import { randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -42,6 +43,7 @@ import {
   type SuggestionActionDto,
   type MeDto,
   type LiveSessionDto,
+  type ResumeStyle,
   originalScoresHigher,
 } from "@hirelens/shared";
 import { callCtx, type AppEnv } from "../app.js";
@@ -102,6 +104,7 @@ const toDoc = (r: Record<string, unknown>): DocumentDto => ({
   injectionFlags: Number(r.injection_flags ?? 0),
   isDemo: Boolean(r.is_demo),
   createdAt: new Date(r.created_at as string).toISOString(),
+  postingId: (r.posting_id as string | null) ?? null,
 });
 
 const toJob = (r: JobRow): JobDto => ({
@@ -1078,6 +1081,24 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ application: toApp(await loadApp(c, id)) }, 202);
   });
 
+  /** How the user's uploaded resume looks; read once from the file (resumes uploaded before this existed get it here). */
+  const resumeStyleFor = async (c: C, resumeId: string | null | undefined): Promise<ResumeStyle | null> => {
+    if (!resumeId) return null;
+    const [doc] = await asUser(c, (q) =>
+      q.query<{ style: ResumeStyle | null; storage_path: string | null; mime_type: string | null; source: string }>(
+        "select style, storage_path, mime_type, source from public.documents where id = $1 and user_id = $2",
+        [resumeId, p(c).userId],
+      ),
+    );
+    if (!doc) return null;
+    if (doc.style) return doc.style;
+    if (doc.source !== "upload" || !doc.storage_path || !doc.mime_type) return null;
+    const bytes = await deps.storage.get(doc.storage_path).catch(() => null);
+    const style = bytes ? await extractResumeStyle(bytes, doc.mime_type) : null;
+    if (style) await asUser(c, (q) => q.query("update public.documents set style = $2 where id = $1", [resumeId, JSON.stringify(style)]));
+    return style;
+  };
+
   // ---------- native Apply with AI: HireLens writes the kit; the user's Claude can apply via the connector ----------
   app.post("/v1/apply-ai/kit", async (c) => {
     writable(c);
@@ -1114,7 +1135,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     });
     const id = String(row.id);
     const ALL: KitProgressDto = { done: [...KIT_STEPS], next: null };
-    if (row.kit && !body.refresh) return c.json({ application: toApp(await loadApp(c, id)), kit: row.kit as KitDto, progress: ALL });
+    const style = await resumeStyleFor(c, resume.id).catch(() => null);
+    if (row.kit && !body.refresh) return c.json({ application: toApp(await loadApp(c, id)), kit: { ...(row.kit as KitDto), style }, progress: ALL });
 
     // Prepared in steps; each finished step is saved, so a failure or a lost connection resumes where it stopped.
     type Parts = { resume?: KitResumePart & { model: string }; note?: KitNotePart & { model: string } };
@@ -1129,7 +1151,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const [rep] = await asUser(c, (q) =>
       q.query<{ report: MatchReport }>("select report from public.match_reports where user_id = $1 and resume_id = $2 and jd_id = $3 order by created_at desc limit 1", [userId, resume.id, jdId]),
     );
-    const args = { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null };
+    const headings = (style?.headings ?? []).map((h) => h.replace(/[^\p{L}\p{N} &/,.+-]/gu, "").slice(0, 45)).filter(Boolean);
+    const args = { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null, headings };
     const ctx = callCtx(p(c), c.get("requestId"));
 
     if (!parts.resume) {
@@ -1146,14 +1169,15 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const kit = assembleKit(resume.raw_text, parts.resume!, parts.note!);
     await asUser(c, (q) => q.query("update public.applications set kit = $2, kit_model = $3, updated_at = now() where id = $1", [id, JSON.stringify(kit), kit.model]));
     await rescoreTailored(c, id, kit.resume).catch((e: Error) => c.get("log").warn({ err: e.message }, "kit_rescore_failed"));
-    return c.json({ application: toApp(await loadApp(c, id)), kit, progress: ALL }, 201);
+    return c.json({ application: toApp(await loadApp(c, id)), kit: { ...kit, style }, progress: ALL }, 201);
   });
 
   app.get("/v1/applications/:id/kit", async (c) => {
     const { id } = parse(IdParam, c.req.param());
     const row = await loadApp(c, id);
     if (!row.kit) throw new AppError("NOT_FOUND", "No application kit yet");
-    return c.json({ application: toApp(row), kit: row.kit as KitDto });
+    const style = await resumeStyleFor(c, row.resume_id as string | null).catch(() => null);
+    return c.json({ application: toApp(row), kit: { ...(row.kit as KitDto), style } });
   });
 
   // Hand a prepared application to the user's own Claude (it reads the queue through the HireLens connector).
@@ -1188,6 +1212,36 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     );
     if (!r) throw new AppError("NOT_FOUND", "Application not found");
   }
+  // The resume to attach for an application, as a file: the original upload, or the tailored one as a PDF in the
+  // user's own resume layout. Used by the Android app's apply browser and for PDF downloads.
+  app.get("/v1/applications/:id/resume-file", async (c) => {
+    const { id } = parse(IdParam, c.req.param());
+    const row = await loadApp(c, id);
+    const kit = row.kit as KitDto | null;
+    if (!kit) throw new AppError("CONFLICT", "Prepare the application first");
+    const which = c.req.query("which");
+    const useOriginal = which === "original" || (which !== "tailored" && originalScoresHigher(toApp(row)));
+    const [doc] = await asUser(c, (q) =>
+      q.query<{ title: string; storage_path: string | null; mime_type: string | null }>("select title, storage_path, mime_type from public.documents where id = $1 and user_id = $2", [
+        row.resume_id,
+        p(c).userId,
+      ]),
+    );
+    const base = (s: string) => s.replace(/[^\w .-]+/g, " ").trim().slice(0, 80) || "Resume";
+    if (useOriginal && doc?.storage_path) {
+      const bytes = await deps.storage.get(doc.storage_path);
+      const pdf = doc.mime_type === "application/pdf";
+      return c.json({ which: "original", name: `${base(doc.title)}.${pdf ? "pdf" : "docx"}`, mimeType: doc.mime_type ?? "application/pdf", base64: Buffer.from(bytes).toString("base64") });
+    }
+    if (!deps.env.LIVE_URL || !deps.env.LIVE_SECRET) throw new AppError("UPSTREAM_ERROR", "PDF making isn't available right now");
+    const title = `${(row.role as string) ?? "Resume"} ${(row.company as string) ?? ""}`;
+    const file = tailoredResumeFile(kit.resume, title, await resumeStyleFor(c, row.resume_id as string).catch(() => null));
+    const pdf = await renderPdf(deps.env.LIVE_URL, deps.env.LIVE_SECRET, file.kind === "html" ? file.html : "").catch(() => {
+      throw new AppError("UPSTREAM_ERROR", "Couldn't make the PDF right now. Try again in a minute.");
+    });
+    return c.json({ which: "tailored", name: file.name, mimeType: "application/pdf", base64: Buffer.from(pdf).toString("base64") });
+  });
+
   // Live Apply: open the employer's form in HireLens's cloud browser, filled in, streamed to the user's screen.
   app.post("/v1/applications/:id/live", async (c) => {
     writable(c);
@@ -1213,7 +1267,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       const bytes = await deps.storage.get(doc.storage_path).catch(() => null);
       if (bytes) resume = { kind: "file", name: `${doc.title.replace(/[^\w .-]+/g, " ").trim().slice(0, 80) || "Resume"}.${doc.mime_type === "application/pdf" ? "pdf" : "docx"}`, mimeType: doc.mime_type ?? "application/pdf", base64: Buffer.from(bytes).toString("base64") };
     }
-    resume ??= tailoredResumeFile(useOriginal ? original : kit.resume, `${(row.role as string) ?? "Resume"} ${(row.company as string) ?? ""}`);
+    resume ??= tailoredResumeFile(useOriginal ? original : kit.resume, `${(row.role as string) ?? "Resume"} ${(row.company as string) ?? ""}`, await resumeStyleFor(c, row.resume_id as string).catch(() => null));
     const vw = Math.round(Math.min(1440, Math.max(320, Number(body.viewport?.width) || 390)));
     const vh = Math.round(Math.min(1200, Math.max(480, Number(body.viewport?.height) || 780)));
     try {

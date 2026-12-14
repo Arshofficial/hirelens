@@ -49,7 +49,8 @@ async function htmlToPdf(html: string): Promise<Buffer> {
     const page = await ctx.newPage();
     await page.route("**/*", (r) => (r.request().url().startsWith("data:") || r.request().url() === "about:blank" ? r.continue() : r.abort()));
     await page.setContent(html, { waitUntil: "domcontentloaded" });
-    return await page.pdf({ format: "A4", margin: { top: "16mm", bottom: "16mm", left: "16mm", right: "16mm" }, printBackground: true });
+    // The resume's own @page size and margins (matched to the user's uploaded resume) decide the layout.
+    return await page.pdf({ preferCSSPageSize: true, printBackground: true });
   } finally {
     await ctx.close();
     if (!isShared(provider)) await b.close().catch(() => undefined);
@@ -104,6 +105,15 @@ const server = createServer(async (req, res) => {
       // Start loading in the background; the user sees it as soon as they connect.
       void s.start(providers).catch(() => void s.close("failed to open the page"));
       return json(res, 201, { id: s.id, token: s.token, expiresAt: new Date(s.createdAt + MAX_MS).toISOString() });
+    }
+    // A resume (print-ready HTML) as a PDF, for downloads and the Android app's apply browser.
+    if (req.method === "POST" && req.url === "/pdf") {
+      if (!authorized(req)) return json(res, 401, { error: "unauthorized" });
+      const body = JSON.parse((await readBody(req)) || "{}") as { html?: unknown };
+      if (typeof body.html !== "string" || body.html.length > 200_000) return json(res, 400, { error: "bad_request" });
+      const pdf = await htmlToPdf(body.html);
+      res.writeHead(200, { "content-type": "application/pdf", "content-length": pdf.length });
+      return res.end(pdf);
     }
     if (req.method === "DELETE" && req.url?.startsWith("/sessions/")) {
       if (!authorized(req)) return json(res, 401, { error: "unauthorized" });

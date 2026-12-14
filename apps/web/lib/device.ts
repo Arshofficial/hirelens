@@ -11,3 +11,15 @@ export function detectDevice(): DeviceKind {
   if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return "phone";
   return "computer";
 }
+
+/** Which apply flow fits: desktop browser, the HireLens Android app, Android in a browser, or iPhone/iPad. */
+export type Platform = "computer" | "android-app" | "android" | "ios";
+
+export function detectPlatform(): Platform {
+  if (typeof navigator === "undefined") return "computer";
+  const ua = navigator.userAgent;
+  if (/HireLensApp\//.test(ua)) return "android-app"; // the Android app adds this to its user agent
+  if (/Android/i.test(ua)) return "android";
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+  return detectDevice() === "phone" ? "android" : "computer";
+}

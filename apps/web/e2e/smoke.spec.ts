@@ -83,8 +83,16 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   await page.getByRole("button", { name: "Documents" }).first().click();
   const docs = page.getByRole("dialog", { name: "Your documents" });
   await expect(docs.getByRole("region", { name: "Saved jobs" }).getByText(/Full-Stack Developer/).first()).toBeVisible();
+  await page.waitForTimeout(500);
   await page.screenshot({ path: "test-results/documents.png" });
+  // A saved job opens the job itself, with the resume score it already has.
+  await docs.getByRole("region", { name: "Saved jobs" }).getByRole("button", { name: /Open .*Full-Stack Developer/ }).first().click();
+  const saved = page.getByRole("dialog", { name: "Job posting" });
+  await expect(saved.getByRole("button", { name: /Your resume scores \d+ for this job/ })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Your documents" }).click();
+  // Removing asks first.
   await docs.getByRole("button", { name: "Remove Test Resume - E2E" }).first().click();
+  await docs.getByRole("alert").getByRole("button", { name: "Remove" }).click();
   await expect(docs.getByText(/Drop your resume here/)).toBeVisible();
   await docs.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText(/Resume: .* ready/)).toHaveCount(0);

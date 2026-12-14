@@ -133,6 +133,8 @@ export type KitDto = ApplicationKit & {
   /** Skills that appear in the tailored resume but not in the original: shown to the user to check. */
   warnings: string[];
   model: string;
+  /** How the user's uploaded resume looks; the tailored resume is drawn the same way. */
+  style?: ResumeStyle | null;
 };
 
 export const DeleteAccountInput = z.object({ confirm: z.string().trim().min(3).max(320) });
@@ -264,6 +266,8 @@ export type DocumentDto = {
   injectionFlags: number;
   isDemo: boolean;
   createdAt: string;
+  /** Saved jobs: the pool posting it came from. */
+  postingId?: string | null;
 };
 
 export type JobDto = {
@@ -399,19 +403,137 @@ export function originalScoresHigher(a: Pick<ApplicationDto, "score" | "tailored
 }
 
 /** Print-ready HTML for a plain-text resume (headings, bullets). Used for the PDF download and Live Apply. */
-export function resumeHtml(resume: string, title: string): string {
+/**
+ * How the user's uploaded resume looks, read from the file at upload: fonts, sizes, alignment, section headings,
+ * bullets and dates. The tailored resume is drawn with it, so it looks like the user's own resume.
+ */
+export type ResumeStyle = {
+  /** CSS font stack, e.g. "Arial, Helvetica, 'Liberation Sans', sans-serif". */
+  font: string;
+  bodyPt: number;
+  /** Line spacing as a multiple of the body size. */
+  lineHeight?: number;
+  namePt: number;
+  nameAlign: "left" | "center";
+  contactAlign: "left" | "center";
+  headingPt: number;
+  headingBold: boolean;
+  headingCaps: boolean;
+  /** A line under each section heading. */
+  headingRule: boolean;
+  /** Role / education lines in bold. */
+  entryBold: boolean;
+  /** Dates pushed to the right edge of the line. */
+  rightDates: boolean;
+  /** "Label:" at the start of a line (e.g. "Frontend:") in bold. */
+  labelBold: boolean;
+  bullet: string;
+  marginMm: number;
+  page: "A4" | "Letter";
+  /** Section headings of the original, in order. */
+  headings: string[];
+};
+
+const DATE_TAIL =
+  /((?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}(?:\s*(?:[-\u2013\u2014]|to)\s*(?:Present|Current|Now|Till date|(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+)?(?:19|20)\d{2}))?(?:\s*[\u00b7|,]\s*[^|]{0,30})?)\s*$/i;
+
+/** Split "Role — Company | Aug 2025 – Present" into the text and its dates (dates after the last " | "). */
+export function splitDates(line: string): [string, string | null] {
+  const i = line.lastIndexOf(" | ");
+  if (i > 0) {
+    const tail = line.slice(i + 3).trim();
+    if (/(19|20)\d{2}|present|current/i.test(tail) && tail.length <= 45) return [line.slice(0, i).trim(), tail];
+  }
+  const m = line.match(DATE_TAIL);
+  if (m && m.index && m.index > 8 && /[-\u2013\u2014,|]\s*$/.test(line.slice(0, m.index))) {
+    return [line.slice(0, m.index).replace(/\s*[-\u2013\u2014,|]\s*$/, "").trim(), m[1]!.trim()];
+  }
+  return [line, null];
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z]/g, "");
+
+/** Print-ready HTML for a resume written as plain text, drawn in the style of the user's own resume when known. */
+export function resumeHtml(resume: string, title: string, style?: ResumeStyle | null): string {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const lines = resume.split("\n").map((l) => {
-    const t = l.trim();
-    if (!t) return "<br>";
-    if (/^[-•*]\s+/.test(t)) return `<li>${esc(t.replace(/^[-•*]\s+/, ""))}</li>`;
-    if (t.length < 40 && t === t.toUpperCase() && /[A-Z]/.test(t)) return `<h2>${esc(t)}</h2>`;
-    return `<p>${esc(t)}</p>`;
-  });
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>@page{margin:16mm}body{font:11pt/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:180mm;margin:0 auto}
-h2{font-size:11pt;letter-spacing:.06em;margin:14px 0 4px;border-bottom:1px solid #ccc}p{margin:2px 0}li{margin:2px 0 2px 18px}</style></head>
-<body>${lines.join("\n")}</body></html>`;
+  const st: ResumeStyle = style ?? {
+    font: "-apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
+    bodyPt: 10.5,
+    namePt: 18,
+    nameAlign: "left",
+    contactAlign: "left",
+    headingPt: 11,
+    headingBold: true,
+    headingCaps: true,
+    headingRule: true,
+    entryBold: true,
+    rightDates: true,
+    labelBold: true,
+    bullet: "\u2022",
+    marginMm: 16,
+    page: "A4",
+    headings: [],
+  };
+  const known = new Set(st.headings.map(norm));
+  const isHeading = (t: string) =>
+    (known.size > 0 && known.has(norm(t)) && t.length <= 60) || (t.length < 45 && t === t.toUpperCase() && /[A-Z]{3}/.test(t) && !/[.@]/.test(t));
+  const rows = resume.replace(/\r/g, "").split("\n");
+  const out: string[] = [];
+  let i = 0;
+  while (i < rows.length && !rows[i]!.trim()) i++;
+  if (i < rows.length) out.push(`<h1>${esc(rows[i]!.trim())}</h1>`), i++;
+  // Contact lines: up to the first heading, bullet or blank line.
+  while (i < rows.length) {
+    const t = rows[i]!.trim();
+    if (!t || isHeading(t) || /^[-\u2022*\u25aa\u2013]\s+/.test(t)) break;
+    out.push(`<p class="contact">${esc(t)}</p>`);
+    i++;
+  }
+  let list = false;
+  const close = () => list && (out.push("</ul>"), (list = false));
+  for (; i < rows.length; i++) {
+    const t = rows[i]!.trim();
+    if (!t) {
+      close();
+      continue;
+    }
+    if (/^[-\u2022*\u25aa\u2013\u25e6]\s+/.test(t)) {
+      if (!list) out.push("<ul>"), (list = true);
+      out.push(`<li>${esc(t.replace(/^[-\u2022*\u25aa\u2013\u25e6]\s+/, ""))}</li>`);
+      continue;
+    }
+    close();
+    if (isHeading(t)) {
+      out.push(`<h2>${esc(t.replace(/:$/, ""))}</h2>`);
+      continue;
+    }
+    const [text, dates] = splitDates(t);
+    if (dates) {
+      out.push(`<div class="entry"><span class="what">${esc(text)}</span><span class="when">${esc(dates)}</span></div>`);
+      continue;
+    }
+    const label = t.match(/^([A-Za-z][A-Za-z &/+.-]{1,30}):\s+(.+)$/);
+    if (label && st.labelBold) {
+      out.push(`<p><b>${esc(label[1]!)}:</b> ${esc(label[2]!)}</p>`);
+      continue;
+    }
+    out.push(`<p>${esc(t)}</p>`);
+  }
+  close();
+  // CSS escape of the bullet character, e.g. \2022 for "•".
+  const bullet = "\\" + (st.bullet === "-" ? "2013" : (st.bullet || "\u2022").codePointAt(0)!.toString(16));
+  const css = `@page{size:${st.page};margin:${st.marginMm}mm}
+html{background:#fff}body{font-family:${st.font};font-size:${st.bodyPt}pt;line-height:${st.lineHeight ?? 1.3};color:#111;margin:0 auto;max-width:${st.page === "A4" ? 210 - 2 * st.marginMm : 216 - 2 * st.marginMm}mm}
+h1{font-size:${st.namePt}pt;margin:0 0 4px;text-align:${st.nameAlign};${st.headingCaps ? "letter-spacing:.02em;" : ""}}
+.contact{text-align:${st.contactAlign};margin:0 0 2px;font-size:${Math.max(8, st.bodyPt - 0.5)}pt}
+h2{font-size:${st.headingPt}pt;font-weight:${st.headingBold ? 700 : 600};${st.headingCaps ? "text-transform:uppercase;letter-spacing:.04em;" : ""}margin:12px 0 5px;padding-bottom:2px;${st.headingRule ? "border-bottom:1px solid #222;" : ""}}
+p{margin:2px 0}ul{margin:2px 0 4px;padding-left:16px;list-style:none}li{margin:1px 0;position:relative}
+li::before{content:"${bullet}";position:absolute;left:-12px}
+.entry{display:flex;${st.rightDates ? "justify-content:space-between;" : ""}gap:12px;margin:6px 0 1px;${st.entryBold ? "font-weight:700;" : ""}}
+.entry .when{${st.rightDates ? "white-space:nowrap;font-weight:400;" : "font-weight:400;"}}${st.rightDates ? "" : ".entry .when::before{content:'| '}"}
+@media screen{body{max-width:none;padding:${st.marginMm}mm;box-sizing:border-box}}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head>
+<body>${out.join("\n")}</body></html>`;
 }
 
 export type LiveSessionDto = { streamUrl: string; expiresAt: string; resume: "tailored" | "original" };

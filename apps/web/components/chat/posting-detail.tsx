@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { copyText } from "@/lib/utils";
+import { cn, copyText } from "@/lib/utils";
+import { scoreTone } from "@/components/score";
 import { useApi } from "@/lib/use-api";
 import { ago } from "./job-card";
 
@@ -25,12 +26,15 @@ function showExtraActions(): boolean {
 
 export function PostingDetail({
   id,
+  score,
   resumeId,
   onReport,
   onNeedResume,
   onApplyAi,
 }: {
   id: string;
+  /** Opened from a saved job: the score it already has against the user's resume. */
+  score?: { value: number; reportId: string };
   resumeId: string | null;
   onReport: (reportId: string) => void;
   onNeedResume: () => void;
@@ -97,6 +101,19 @@ export function PostingDetail({
           ))}
           <SourceCredit source={p.source} url={p.url} />
         </div>
+        {score && (
+          <button
+            onClick={() => onReport(score.reportId)}
+            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-left hover:bg-white/[0.06] sm:w-auto"
+            aria-label={`Your resume scores ${score.value} for this job. Open the match report`}
+          >
+            <span className={cn("text-2xl font-bold tabular-nums", scoreTone(score.value))}>{score.value}</span>
+            <span className="text-sm">
+              <span className="block font-medium">Your resume score</span>
+              <span className="block text-xs text-zinc-400">See what matches and what&apos;s missing</span>
+            </span>
+          </button>
+        )}
       </header>
 
       <div className="flex flex-wrap gap-2">

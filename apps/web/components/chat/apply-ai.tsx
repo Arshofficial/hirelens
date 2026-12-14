@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
-import { originalScoresHigher, resumeHtml, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
+import { originalScoresHigher, resumeHtml, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, openDocumentFile } from "@/lib/api";
-import { detectDevice, type DeviceKind } from "@/lib/device";
+import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
+import { fillPayload } from "@/lib/fill-payload";
+import { nativeApplyBrowser } from "@/lib/native";
 import { whenOnline } from "@/lib/network";
 import { chatGptPlusPrice } from "@/lib/plus-price";
 import { useSession } from "@/lib/session";
@@ -205,42 +207,53 @@ export function ApplyWithAi({
         </div>
       )}
 
-      <ApplyChoices app={app} kit={kit} device={device} onChange={setApp} onOpenTracker={onOpenTracker} />
-
-      <h4 className="pt-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">Your application kit</h4>
-      <KitPart title="Tailored resume">
-        <pre className="max-h-72 overflow-y-auto rounded-lg bg-zinc-950 p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap">{kit.resume}</pre>
-        <div className="flex flex-wrap gap-2">
-          <CopyBtn text={kit.resume} label="Copy resume" />
-          <Button size="sm" variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>
-            <Download aria-hidden="true" /> Download PDF
-          </Button>
-        </div>
+      <section aria-label="Your application kit" className="space-y-4">
+        <Paper title="Tailored resume" actions={
+          <>
+            <CopyBtn text={kit.resume} label="Copy" />
+            <Button size="sm" variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>
+              <Download aria-hidden="true" /> PDF
+            </Button>
+          </>
+        }>
+          <ResumePaper resume={kit.resume} style={kit.style} title={`${app.role} ${app.company}`} />
+        </Paper>
         {(kit.changes.length > 0 || kit.gaps.length > 0) && (
           <div className="grid gap-3 text-sm sm:grid-cols-2">
             {kit.changes.length > 0 && <List title="What changed" items={kit.changes} />}
             {kit.gaps.length > 0 && <List title="Not in your resume (left out)" items={kit.gaps} />}
           </div>
         )}
-      </KitPart>
-      <KitPart title="Cover note">
-        <p className="text-sm leading-relaxed whitespace-pre-wrap">{kit.coverNote}</p>
-        <CopyBtn text={kit.coverNote} label="Copy note" />
-      </KitPart>
-      {kit.answers.length > 0 && (
-        <KitPart title={`Answers to likely questions (${kit.answers.length})`}>
-          <ul className="space-y-3">
-            {kit.answers.map((a) => (
-              <li key={a.question} className="space-y-1 text-sm">
-                <p className="font-medium">{a.question}</p>
-                <p className="text-zinc-300">{a.answer}</p>
-                <CopyBtn text={a.answer} label="Copy" />
-              </li>
-            ))}
-          </ul>
-        </KitPart>
-      )}
+        <Paper title="Cover note" actions={<CopyBtn text={kit.coverNote} label="Copy" />}>
+          <div className="p-5 text-[15px] leading-relaxed whitespace-pre-wrap text-zinc-900 sm:p-7" style={{ fontFamily: kit.style?.font }}>
+            {kit.coverNote}
+          </div>
+        </Paper>
+        {kit.answers.length > 0 && (
+          <Paper title={`Answers to likely questions (${kit.answers.length})`}>
+            <ol className="divide-y divide-zinc-200 text-zinc-900">
+              {kit.answers.map((a) => (
+                <li key={a.question} className="space-y-1.5 p-4 sm:px-6">
+                  <p className="text-sm font-semibold">{a.question}</p>
+                  <p className="text-[15px] leading-relaxed text-zinc-700">{a.answer}</p>
+                  <CopyBtn text={a.answer} label="Copy" tone="light" />
+                </li>
+              ))}
+            </ol>
+          </Paper>
+        )}
+      </section>
 
+      <div id="apply-choices" className="scroll-mt-4">
+        <ApplyChoices app={app} kit={kit} device={device} onChange={setApp} onOpenTracker={onOpenTracker} />
+      </div>
+      {device !== "computer" && (
+        <div className="sticky bottom-2 z-10 flex justify-center pt-2">
+          <Button className="shadow-lg" onClick={() => document.getElementById("apply-choices")?.scrollIntoView({ behavior: "smooth" })}>
+            Apply now <ChevronDown aria-hidden="true" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -274,6 +287,10 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
   const [queuedFor, setQueuedFor] = useState<AiId | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
   const [asked, setAsked] = useState<AiId | "self" | null>(queuedFor);
   const [live, setLive] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [inApp, setInApp] = useState<"idle" | "busy">("idle");
+  const [platform, setPlatform] = useState<Platform>(device === "computer" ? "computer" : "android");
+  useEffect(() => setPlatform(detectPlatform()), []);
   const isLinked = (id: AiId) =>
     connector ? (id === "openai" ? Boolean(connector.clients?.chatgpt.connected) : (connector.clients?.claude.connected ?? connector.connected)) : false;
   const [busy, setBusy] = useState<AiId | null>(null);
@@ -433,14 +450,79 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
           {useOriginal ? (
             <>
               <button className={dl} onClick={openOriginal}>Download your resume</button>
-              <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download tailored PDF</button>
+              <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download tailored PDF</button>
             </>
           ) : (
-            <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`)}>Download resume PDF</button>
+            <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>
           )}
           {openJob}
         </>
       }
+    />
+  );
+  // Android app: the employer's form opens inside HireLens, filled, with the resume attached; the user submits.
+  async function applyInApp() {
+    const browser = nativeApplyBrowser();
+    if (!browser || !app.jobUrl) return setLive(true);
+    setInApp("busy");
+    setError(null);
+    try {
+      const file = await api<{ name: string; mimeType: string; base64: string }>(auth, `/v1/applications/${app.id}/resume-file`);
+      const data = { ...JSON.parse(fillPayload(app, kit)), resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
+      const r = await browser.open({ url: app.jobUrl, title: app.company, fill: JSON.stringify(data) });
+      if (r.applied) await markApplied();
+      else setAsked("self");
+    } catch (e) {
+      setError(e instanceof ApiError ? e : new ApiError("UPSTREAM_ERROR", "Couldn't open the application page.", 0));
+    } finally {
+      setInApp("idle");
+    }
+  }
+  const appApply = (
+    <Choice
+      key="in-app"
+      title="Apply with AI"
+      featured
+      body="We open the employer's form right here, fill it in and attach your resume. You check it, complete any step the site asks for, and submit."
+      action={
+        app.jobUrl ? (
+          <Button size="sm" onClick={() => void applyInApp()} disabled={inApp === "busy"} aria-busy={inApp === "busy"}>
+            {inApp === "busy" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />} Open and fill the form
+          </Button>
+        ) : null
+      }
+      links={<button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>}
+    />
+  );
+
+  // iPhone: the employer's site opens in Safari; the HireLens fill button (bookmarklet) fills it from the copied kit.
+  const yourself = (
+    <Choice
+      key="yourself"
+      title="Apply yourself"
+      featured
+      body="Open the employer's site in Safari. Copy your details here, then tap the “Fill with HireLens” bookmark on the form. Attach the resume PDF from Files, check everything and submit."
+      action={
+        app.jobUrl ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void copyText(fillPayload(app, kit)).then(() => setCopied(true))}>
+              <ClipboardCopy aria-hidden="true" /> {copied ? "Details copied" : "Copy my details"}
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
+                Open the job <ExternalLink aria-hidden="true" />
+              </a>
+            </Button>
+          </div>
+        ) : null
+      }
+      links={
+        <>
+          <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>
+          <a className={dl} href="/fill/" target="_blank" rel="noopener noreferrer">Set up the “Fill with HireLens” bookmark</a>
+        </>
+      }
+      note="For one-tap filling with your resume attached, use HireLens on a computer with Chrome."
     />
   );
   return (
@@ -456,13 +538,21 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
           }}
         />
       )}
-      <div className="space-y-2">{self}</div>
-      {!phone && (
-        <div className="space-y-2 pt-2">
-          <p className="text-xs font-medium text-zinc-300">More ways on a computer</p>
-          <p className="-mt-1 text-[11px] leading-snug text-zinc-500">Applying through ChatGPT or Claude works best on their paid plans.</p>
-          {aiChoice("openai", true)}
-          {aiChoice("anthropic", false)}
+      {platform === "computer" ? (
+        <div className="space-y-2">
+          <p className="-mt-1 text-[11px] leading-snug text-zinc-500">Applying through Claude or ChatGPT works best on their paid plans.</p>
+          {aiChoice("anthropic", true)}
+          {aiChoice("openai", false)}
+          {self}
+        </div>
+      ) : platform === "ios" ? (
+        <div className="space-y-2">{yourself}</div>
+      ) : platform === "android-app" ? (
+        <div className="space-y-2">{appApply}</div>
+      ) : (
+        <div className="space-y-2">
+          {self}
+          {platform === "android" && <GetAndroidApp />}
         </div>
       )}
       {asked && (
@@ -637,9 +727,11 @@ function Choice({
   body,
   action,
   links,
+  note,
   children,
 }: {
   title: string;
+  note?: string;
   badge?: string;
   /** The option we recommend: lifted card, accent hairline, brighter text. */
   featured?: boolean;
@@ -676,6 +768,7 @@ function Choice({
           </p>
           <p className={cn("text-[13px] leading-5", featured ? "text-zinc-300" : "text-zinc-500")}>{body}</p>
           {links && <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">{links}</div>}
+          {note && <p className="pt-1 text-[11px] leading-snug text-zinc-500">{note}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
@@ -684,15 +777,69 @@ function Choice({
   );
 }
 
-function KitPart({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLDetailsElement>(null);
+/** Android in a browser: the app does the whole application in one place. */
+function GetAndroidApp() {
   return (
-    <details ref={ref} open={open} className="group rounded-xl border bg-background/40 p-4 [&_summary::-webkit-details-marker]:hidden">
-      <summary className="flex cursor-pointer list-none items-center justify-between font-medium">
-        {title} <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div className="mt-3 space-y-3">{children}</div>
-    </details>
+    <Choice
+      title="Get the HireLens Android app"
+      body="The app opens the employer's form inside HireLens, fills it in and attaches your resume. You check it, clear any “I'm human” step and submit, all without leaving the app."
+      action={
+        <Button size="sm" variant="outline" asChild>
+          <a href="/android/">
+            <Download aria-hidden="true" /> Download for Android
+          </a>
+        </Button>
+      }
+    />
+  );
+}
+
+/** A white "paper" card so the resume, note and answers stand out from the dark app. */
+function Paper({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-sm font-medium text-zinc-200">{title}</h4>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      </div>
+      <div className="overflow-hidden rounded-lg bg-white shadow-[0_1px_0_rgba(255,255,255,.08),0_8px_30px_rgba(0,0,0,.35)]">{children}</div>
+    </div>
+  );
+}
+
+/** The tailored resume drawn exactly as it prints (the user's own resume layout), scaled to fit the screen. */
+function ResumePaper({ resume, style, title }: { resume: string; style?: ResumeStyle | null; title: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const pageW = style?.page === "Letter" ? 816 : 794; // CSS px at 96 dpi
+  const [scale, setScale] = useState(1);
+  const [height, setHeight] = useState(600);
+  const html = resumeHtml(resume, title, style);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setScale(Math.min(1, el.clientWidth / pageW));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pageW]);
+  const measure = () => {
+    const doc = frame.current?.contentDocument;
+    if (doc) setHeight(Math.max(320, doc.body.scrollHeight));
+  };
+  return (
+    <div ref={box} className="w-full overflow-hidden" style={{ height: height * scale }}>
+      <iframe
+        ref={frame}
+        title="Tailored resume preview"
+        srcDoc={html}
+        onLoad={measure}
+        sandbox="allow-same-origin"
+        className="block origin-top-left border-0 bg-white"
+        style={{ width: pageW, height, transform: `scale(${scale})` }}
+      />
+    </div>
   );
 }
 
@@ -709,12 +856,13 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function CopyBtn({ text, label }: { text: string; label: string }) {
+function CopyBtn({ text, label, tone }: { text: string; label: string; tone?: "light" }) {
   const [done, setDone] = useState(false);
   return (
     <Button
       size="sm"
       variant="outline"
+      className={tone === "light" ? "h-7 border-zinc-300 bg-white px-2 text-xs text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900" : undefined}
       onClick={() =>
         void copyText(text).then(() => {
           setDone(true);
@@ -739,10 +887,10 @@ function Stat({ label, value, busy }: { label: string; value: number | null; bus
 }
 
 /** Printable page → "Save as PDF" (works on phones too, through the share/print sheet). */
-function downloadPdf(resume: string, name: string) {
+function downloadPdf(resume: string, name: string, style?: ResumeStyle | null) {
   const w = window.open("", "_blank");
   if (!w) return;
-  const html = resumeHtml(resume, `${name} – resume`).replace("</body>", "<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body>");
+  const html = resumeHtml(resume, `${name} – resume`, style).replace("</body>", "<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body>");
   w.document.write(html);
   w.document.close();
 }
