@@ -79,6 +79,22 @@ export class PoolIngestor {
     return new Map(rows.map((r) => [r.source, r]));
   }
 
+  /**
+   * Postings that kept only their summary (the text store was down when they were saved) heal when their
+   * source sends them again. Board sources resend every job each refresh; for page-by-page feeds this walks
+   * the older pages once more. Returns how many sources were reset.
+   */
+  async healTruncated(): Promise<number> {
+    const rows = await this.deps.db.query<{ source: string }>(
+      `update public.source_cursors set backfill_page = 1, backfill_done = false, updated_at = now()
+        where source in (select distinct source from public.postings where body_key is null and length(description) >= $1)
+          and backfill_done
+        returning source`,
+      [SUMMARY_CHARS],
+    );
+    return rows.length;
+  }
+
   /** Database size in MB (0 where the size can't be read). */
   async dbSizeMb(): Promise<number> {
     try {

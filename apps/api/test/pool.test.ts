@@ -534,11 +534,18 @@ describe("full job text in file storage", () => {
       const [healed] = await t.db.query<{ body_key: string | null; job_code: string }>("select body_key, job_code from public.postings where external_id = 'test-long-3'");
       expect(healed!.body_key).toMatch(/^sb:pool\//);
       expect((await getPosting(t.db, healed!.job_code)).description).toBe(long(3));
+      // Feeds holding summary-only rows are walked again once.
+      await t.db.query("insert into public.source_cursors (source, backfill_page, backfill_done) values ('test-text', 7, true) on conflict (source) do update set backfill_page = 7, backfill_done = true");
+      await t.db.query("update public.postings set body_key = null where external_id = 'test-long-2'");
+      expect(await pool.healTruncated()).toBe(1);
+      const [cur] = await t.db.query<{ backfill_page: number; backfill_done: boolean }>("select backfill_page, backfill_done from public.source_cursors where source = 'test-text'");
+      expect(cur).toEqual({ backfill_page: 1, backfill_done: false });
+      await pool.upsert("test-text", [mk(2)] as never);
       // Same texts again: nothing uploaded, no row rewritten.
       expect(await pool.upsert("test-text", [mk(1), mk(2), mk(3)] as never)).toBe(0);
       // The chunk file stays while any posting still uses it, and goes when none does.
       const chunkPath = jt.chunkOf(rows[0]!.body_key)!.slice(3);
-      await t.db.query("update public.postings set posted_at = now() - interval '50 days' where external_id = 'test-long-1'");
+      // (jobs 2 and 3 moved to new files above; job 1 still uses the first one)
       await pool.prune();
       await expect(files.get(chunkPath)).resolves.toBeTruthy();
       await t.db.query("update public.postings set posted_at = now() - interval '50 days' where source = 'test-text'");

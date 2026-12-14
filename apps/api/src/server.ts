@@ -92,6 +92,11 @@ if (env.POOL_ENABLED) {
     },
   });
   await deps.pool.reconcileEmbeddings().catch((e: Error) => log.warn({ err: e.message }, "reconcile_failed"));
+  if (env.JOB_TEXT_STORE)
+    await deps.pool
+      .healTruncated()
+      .then((n) => n && log.info({ sources: n }, "job_text_heal_scheduled"))
+      .catch((e: Error) => log.warn({ err: e.message }, "job_text_heal_failed"));
   deps.kickWorker();
   // Refresh every POOL_TICK_MS; while catching up (new database, after downtime) every POOL_CATCHUP_MS,
   // so every source runs and free feeds load their older pages within an hour or two, not a day.
