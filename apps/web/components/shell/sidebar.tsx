@@ -1,8 +1,9 @@
 "use client";
 
 import { BrandMark } from "@/components/brand-mark";
+import { ChatItem } from "@/components/shell/chat-item";
 import { useEffect, useMemo, useState } from "react";
-import { LogIn, LogOut, PanelLeft, Search, SquarePen, Trash2, X } from "lucide-react";
+import { LogIn, LogOut, PanelLeft, Search, SquarePen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type NavItem = { icon: typeof SquarePen; label: string; onClick: () => void; shortcut?: string };
@@ -23,6 +24,7 @@ export function Sidebar({
   activeChatId,
   onSelectChat,
   onDeleteChat,
+  onRenameChat,
   account,
 }: {
   open: boolean;
@@ -32,6 +34,7 @@ export function Sidebar({
   activeChatId: string;
   onSelectChat: (id: string) => void;
   onDeleteChat: (id: string) => void;
+  onRenameChat: (id: string, title: string) => void;
   account: { initial: string; name: string; subtitle: string; onSignOut?: () => void; onSignIn?: () => void };
 }) {
   const [searching, setSearching] = useState(false);
@@ -161,25 +164,7 @@ export function Sidebar({
             <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
               {visible.length === 0 && <li className="px-2.5 py-1.5 text-sm text-zinc-500">{filter ? "No chats match" : "No chats yet"}</li>}
               {visible.map((c) => (
-                <li key={c.id} className="group relative">
-                  <button
-                    onClick={() => onSelectChat(c.id)}
-                    aria-current={c.id === activeChatId ? "true" : undefined}
-                    className={cn(
-                      "w-full truncate rounded-lg px-2.5 py-1.5 pr-8 text-left text-sm text-zinc-300 hover:bg-white/10 hover:text-white",
-                      c.id === activeChatId && "bg-white/10 text-white",
-                    )}
-                  >
-                    {c.title}
-                  </button>
-                  <button
-                    onClick={() => onDeleteChat(c.id)}
-                    aria-label={`Delete chat: ${c.title}`}
-                    className="absolute top-1.5 right-1.5 rounded p-0.5 text-zinc-500 opacity-0 group-hover:opacity-100 hover:text-red-300 focus:opacity-100"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                  </button>
-                </li>
+                <ChatItem key={c.id} id={c.id} title={c.title} active={c.id === activeChatId} onSelect={onSelectChat} onRename={onRenameChat} onDelete={onDeleteChat} />
               ))}
               {!filter && !showAll && chats.length > 10 && (
                 <li>

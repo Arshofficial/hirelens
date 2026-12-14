@@ -59,7 +59,7 @@ export function Greeting({ email, liveCount, missedReferral = false }: { email: 
     const rest = [
       "Which job are we chasing today?",
       liveCount ? `${liveCount.toLocaleString()} live jobs, ready when you are.` : "Tell me what you're looking for.",
-      ...(missedReferral ? ["Missed the referral discount? We've got you covered: 3 free trials."] : []),
+      ...(missedReferral ? ["Missed the referral discount? Try now FREE."] : []),
     ];
     setLines([pick, ...rest]);
   }, [name, liveCount, missedReferral]);

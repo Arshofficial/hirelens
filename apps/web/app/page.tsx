@@ -337,7 +337,9 @@ export default function Home() {
     if (!ready || busy || !messages.length || !dirty.current) return;
     dirty.current = false;
     const first = messages.find((m) => m.role === "user");
-    const chat = { id: chatId, title: titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) };
+    // The name is set once from the first message; after that it only changes when the user renames it.
+    const existing = listChats<Msg>(chatKey).find((x) => x.id === chatId);
+    const chat = { id: chatId, title: existing?.title ?? titleFrom(first?.text ?? "New chat"), updatedAt: Date.now(), messages: messages.map((m) => ({ ...m, error: undefined })) };
     saveChat(chatKey, chat);
     setChats((all) => [{ id: chat.id, title: chat.title }, ...all.filter((c) => c.id !== chat.id)]);
     if (signedIn)
@@ -367,6 +369,21 @@ export default function Home() {
     setMessages(c.messages);
     threadId.current = undefined;
   };
+  const renameChat = async (id: string, title: string) => {
+    setChats((all) => all.map((c) => (c.id === id ? { ...c, title } : c)));
+    let c = listChats<Msg>(chatKey).find((x) => x.id === id);
+    if (!c) {
+      try {
+        c = await fetchChat<Msg>(auth, id); // saved from another device
+      } catch {
+        return;
+      }
+    }
+    const renamed = { ...c, title };
+    saveChat(chatKey, renamed);
+    if (signedIn) pushChat(auth, renamed).catch(() => undefined); // offline: sent when the connection is back
+  };
+
   const removeChat = (id: string) => {
     deleteChat(chatKey, id);
     setChats((all) => all.filter((c) => c.id !== id));
@@ -509,6 +526,7 @@ export default function Home() {
         activeChatId={chatId}
         onSelectChat={openChat}
         onDeleteChat={removeChat}
+        onRenameChat={(id, title) => void renameChat(id, title)}
         account={{
           initial: (email?.[0] ?? "U").toUpperCase(),
           name: email ?? "Signed in",
