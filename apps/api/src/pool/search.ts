@@ -1,3 +1,4 @@
+import { getJobText } from "./jobtext.js";
 import { JOB_CODE_RE, type PoolStatsDto, type PostingDetailDto, type PostingDto } from "@hirelens/shared";
 import type { Deps } from "../deps.js";
 import type { Queryable } from "../db/index.js";
@@ -21,9 +22,9 @@ function byEligibility<T>(items: T[], status: (x: T) => string | undefined, opts
     .map((y) => y.x);
 }
 
-const COLS = "id, job_code, source, title, company, location, remote, country, url, tags, posted_at, left(description, 600) as description";
+const COLS = "id, job_code, source, title, company, location, remote, country, url, tags, posted_at, left(description, 600) as description, skills";
 
-type Row = { id: string; job_code: string; source: string; title: string; company: string; location: string; remote: boolean; country?: string | null; url: string; tags: string[]; posted_at: Date | null; description: string; distance?: number };
+type Row = { id: string; job_code: string; source: string; title: string; company: string; location: string; remote: boolean; country?: string | null; url: string; tags: string[]; posted_at: Date | null; description: string; skills?: string[]; distance?: number };
 
 const snippet = (d: string) => d.replace(/\s+/g, " ").trim().slice(0, 220);
 
@@ -106,12 +107,12 @@ export async function searchPostings(
 
 export async function getPosting(q: Queryable, idOrCode: string): Promise<PostingDetailDto> {
   const isCode = JOB_CODE_RE.test(idOrCode);
-  const [r] = await q.query<Row & { full: string }>(
-    `select ${COLS}, description as full from public.postings where ${isCode ? "job_code = upper($1)" : "id = $1::uuid"}`,
+  const [r] = await q.query<Row & { full: string; body_key: string | null }>(
+    `select ${COLS}, description as full, body_key from public.postings where ${isCode ? "job_code = upper($1)" : "id = $1::uuid"}`,
     [idOrCode],
   );
   if (!r) throw new AppError("NOT_FOUND", "Job posting not found (it may have expired from the pool)");
-  return { ...toPostingDto(r), description: r.full };
+  return { ...toPostingDto(r), description: await getJobText(r.body_key, r.full) };
 }
 
 /**
@@ -133,7 +134,7 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
   const byFts = skills.length
     ? await q.query<Cand>(
         `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-         select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e::halfvec) as distance
+         select ${COLS}, p.description as full, (p.embedding <=> c.e::halfvec) as distance
            from public.postings p, c
           where p.search @@ websearch_to_tsquery('english', $2)
           order by ts_rank(p.search, websearch_to_tsquery('english', $2)) desc
@@ -143,7 +144,7 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
     : [];
   const byVec = await q.query<Cand>(
     `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e::halfvec) as distance
+     select ${COLS}, p.description as full, (p.embedding <=> c.e::halfvec) as distance
        from public.postings p, c
       where p.embedding is not null
       order by p.embedding <=> c.e::halfvec
@@ -165,7 +166,8 @@ type Cand = Row & { full: string; distance: number | null };
 function scoreForResume(rows: Cand[], skills: string[]) {
   const denom = Math.max(1, Math.min(skills.length, 6));
   return rows.map((r) => {
-    const postingSkills = new Set(detectSkills(`${r.title}\n${r.tags.join(" ")}\n${r.full}`));
+    // Skills were detected from the full text at ingest; older rows fall back to the stored summary.
+    const postingSkills = new Set(r.skills?.length ? [...r.skills, ...detectSkills(r.title)] : detectSkills(`${r.title}\n${r.tags.join(" ")}\n${r.full}`));
     const matched = skills.filter((s) => postingSkills.has(s));
     const titleSkills = detectSkills(r.title).filter((s) => skills.includes(s));
     const overlap = Math.min(1, matched.length / denom);
@@ -208,7 +210,7 @@ export async function searchForResume(
   const ids = found.postings.map((p) => p.id);
   const rows = await q.query<Cand>(
     `with c as (select avg(embedding) as e from public.chunks where document_id = $1)
-     select ${COLS}, left(p.description, 6000) as full, (p.embedding <=> c.e::halfvec) as distance
+     select ${COLS}, p.description as full, (p.embedding <=> c.e::halfvec) as distance
        from public.postings p, c where p.id = any($2::uuid[])`,
     [resumeId, ids],
   );

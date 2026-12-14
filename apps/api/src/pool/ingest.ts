@@ -1,3 +1,5 @@
+import { bodyHash, putJobText, removeJobTexts, summarize } from "./jobtext.js";
+import { detectSkills } from "./suggest.js";
 import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
 import { sha256 } from "../lib/text.js";
@@ -219,31 +221,57 @@ export class PoolIngestor {
     // Same age rule as prune(): don't add what the next hourly prune would delete. Without this, boards that
     // list old-but-open roles re-insert them every refresh and prune removes them again, so the total swings.
     const cutoff = Date.now() - this.opts.maxAgeDays * 86_400_000;
-    for (const p of postings) {
-      if (!p.externalId || !p.title || !p.url) continue;
-      if (p.postedAt && p.postedAt.getTime() < cutoff) continue;
+    const fresh = postings.filter((p) => p.externalId && p.title && p.url && !(p.postedAt && p.postedAt.getTime() < cutoff));
+    if (!fresh.length) return 0;
+    // What we already hold for this page: unchanged texts aren't uploaded again.
+    const known = new Map(
+      (
+        await q.query<{ external_id: string; body_hash: string | null; body_key: string | null }>(
+          "select external_id, body_hash, body_key from public.postings where source = $1 and external_id = any($2::text[])",
+          [source, fresh.map((p) => p.externalId)],
+        )
+      ).map((r) => [r.external_id, r]),
+    );
+    for (const p of fresh) {
       try {
+        const code = jobCode(source, p.externalId);
+        const full = p.description ?? "";
+        const hash = bodyHash(full);
+        const had = known.get(p.externalId);
+        let key = had?.body_hash === hash ? had.body_key : null;
+        if (had?.body_hash !== hash) {
+          try {
+            key = await putJobText(code, full);
+          } catch (e) {
+            key = null; // store unavailable: keep the summary now, the next refresh uploads it
+            this.deps.log.warn({ source, err: (e as Error).message }, "job_text_upload_failed");
+          }
+        }
+        const skills = detectSkills(`${p.title}\n${p.tags.join(" ")}\n${full}`).slice(0, 40);
         const [row] = await q.query<{ inserted: boolean }>(
-          `insert into public.postings (job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+          `insert into public.postings (job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at, skills, body_key, body_hash)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
            on conflict (source, external_id) do update set
              title = excluded.title, company = excluded.company, location = excluded.location, remote = excluded.remote,
-             url = excluded.url, description = excluded.description, tags = excluded.tags,
+             url = excluded.url, description = excluded.description, tags = excluded.tags, skills = excluded.skills,
+             body_key = excluded.body_key, body_hash = excluded.body_hash,
              posted_at = coalesce(excluded.posted_at, public.postings.posted_at), fetched_at = now(),
-             embedding = case when public.postings.description = excluded.description and public.postings.title = excluded.title
+             embedding = case when public.postings.body_hash is not distinct from excluded.body_hash and public.postings.title = excluded.title
                               then public.postings.embedding else null end
            -- Only rewrite a row when the posting actually changed. Rewriting every unchanged row on each refresh
-           -- churned the search and vector indexes and kept the small database CPU at 100%.
+           -- filled the free database's disk with its write log.
            where (public.postings.title, public.postings.company, public.postings.location, public.postings.remote,
-                  public.postings.url, public.postings.description, public.postings.tags)
+                  public.postings.url, public.postings.body_hash, public.postings.tags, public.postings.body_key)
                  is distinct from
                  (excluded.title, excluded.company, excluded.location, excluded.remote,
-                  excluded.url, excluded.description, excluded.tags)
+                  excluded.url, excluded.body_hash, excluded.tags, excluded.body_key)
               or (excluded.posted_at is not null and public.postings.posted_at is distinct from excluded.posted_at)
            returning (xmax = 0) as inserted`,
-          [jobCode(source, p.externalId), source, p.externalId, p.title.slice(0, 300), p.company.slice(0, 200), p.location.slice(0, 200), p.remote, p.country ?? null, p.url, p.description, p.tags, p.postedAt],
+          [code, source, p.externalId, p.title.slice(0, 300), p.company.slice(0, 200), p.location.slice(0, 200), p.remote, p.country ?? null, p.url, summarize(full), p.tags, p.postedAt, skills, key, hash],
         );
         if (row?.inserted) inserted++;
+        // The text changed: its old file is no longer used.
+        if (row && had?.body_key && had.body_key !== key) await removeJobTexts([had.body_key]);
       } catch (e) {
         this.deps.log.warn({ source, externalId: p.externalId, err: (e as Error).message }, "posting_upsert_failed");
       }
@@ -351,9 +379,10 @@ export class PoolIngestor {
             where coalesce(posted_at, fetched_at) < now() - make_interval(days => $1)
               and id not in (select posting_id from public.documents where posting_id is not null)
             limit 1000)
-         returning id`,
+         returning id, body_key`,
         [this.opts.maxAgeDays],
       );
+      await removeJobTexts(gone.map((g) => (g as { body_key: string | null }).body_key).filter((k): k is string => !!k));
       if (gone.length < 1000) break;
     }
     await this.deps.db.query("delete from public.ingest_runs where created_at < now() - interval '14 days'");

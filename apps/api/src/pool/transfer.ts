@@ -1,4 +1,6 @@
 import type { Queryable } from "../db/index.js";
+import { bodyHash, putJobText, summarize } from "./jobtext.js";
+import { detectSkills } from "./suggest.js";
 
 const COLS = "job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at, fetched_at";
 
@@ -27,11 +29,17 @@ export async function transferPostings(
     scanned += rows.length;
     after = rows[rows.length - 1]!.id;
     for (const r of rows) {
+      // Same layout as fresh ingestion: full text to file storage, summary + skills in the row.
+      const full = String(r.description ?? "");
+      const exists = await to.query("select 1 from public.postings where source = $1 and external_id = $2", [r.source, r.external_id]);
+      if (exists.length) continue;
+      const key = await putJobText(String(r.job_code), full);
+      const skills = detectSkills(`${String(r.title)}\n${(r.tags as string[]).join(" ")}\n${full}`).slice(0, 40);
       const ins = await to.query(
-        `insert into public.postings (${COLS}, embedding, embedding_model)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::halfvec,$15)
+        `insert into public.postings (${COLS}, embedding, embedding_model, skills, body_key, body_hash)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::halfvec,$15,$16,$17,$18)
          on conflict do nothing returning id`,
-        [r.job_code, r.source, r.external_id, r.title, r.company, r.location, r.remote, r.country, r.url, r.description, r.tags, r.posted_at, r.fetched_at, r.embedding, r.embedding_model],
+        [r.job_code, r.source, r.external_id, r.title, r.company, r.location, r.remote, r.country, r.url, summarize(full), r.tags, r.posted_at, r.fetched_at, r.embedding, r.embedding_model, skills, key, bodyHash(full)],
       );
       copied += ins.length;
     }

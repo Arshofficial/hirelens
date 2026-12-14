@@ -8,6 +8,7 @@ import { createLogger } from "./lib/logger.js";
 import { createProviders } from "./llm/index.js";
 import { LlmService } from "./llm/service.js";
 import { LocalStorage, SupabaseStorage } from "./services/storage.js";
+import { setJobTextStore } from "./pool/jobtext.js";
 import { Worker } from "./worker.js";
 import { PoolIngestor } from "./pool/ingest.js";
 import { createSources } from "./pool/sources.js";
@@ -27,6 +28,13 @@ const storage =
 if (storage instanceof SupabaseStorage) await storage.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "storage_bucket_check_failed"));
 
 let worker: Worker | null = null;
+// Full job descriptions: gzip files in their own bucket, off the database disk.
+if (env.JOB_TEXT_STORE) {
+  const jobs =
+    env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, "jobs") : new LocalStorage(`${env.LOCAL_STORAGE_DIR}/jobs`);
+  if (jobs instanceof SupabaseStorage) await jobs.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "jobs_bucket_check_failed"));
+  setJobTextStore(jobs);
+}
 const deps: Deps = { env, db, llm, storage, log, kickWorker: () => worker?.kick() };
 if (env.WORKER_ENABLED) {
   worker = new Worker(deps);

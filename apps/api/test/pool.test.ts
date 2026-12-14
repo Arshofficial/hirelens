@@ -500,3 +500,44 @@ describe("moving postings to a new database", () => {
     await b.db.close();
   });
 });
+
+describe("full job text in file storage", () => {
+  it("keeps a summary + skills in the row, the full text in a gzip file, and serves the full text back", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { LocalStorage } = await import("../src/services/storage.js");
+    const jt = await import("../src/pool/jobtext.js");
+    const { getPosting } = await import("../src/pool/search.js");
+    const t = await setup();
+    const files = new LocalStorage(mkdtempSync(join(tmpdir(), "hl-jobs-")));
+    jt.setJobTextStore(files);
+    try {
+      const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, budget: 1e7 });
+      const long = `Test posting intro. ${"We build things with care. ".repeat(120)} Must know Kubernetes and Terraform.`;
+      const p = { externalId: "test-long", title: "Test Platform Engineer", company: "Test Co", location: "Remote", remote: true, url: "https://example.com/long", description: long, tags: [], postedAt: new Date() };
+      expect(await pool.upsert("test-text", [p] as never)).toBe(1);
+      const [row] = await t.db.query<{ description: string; body_key: string; skills: string[]; job_code: string }>("select description, body_key, skills, job_code from public.postings where source = 'test-text'");
+      expect(row!.description.length).toBe(jt.SUMMARY_CHARS);
+      expect(row!.body_key).toMatch(/^pool\//);
+      expect(row!.skills).toEqual(expect.arrayContaining(["kubernetes", "terraform"])); // found past the summary
+      expect((await getPosting(t.db, row!.job_code)).description).toBe(long);
+      // Search still finds it by a skill that only appears in the full text.
+      const hits = await t.db.query("select 1 from public.postings where search @@ websearch_to_tsquery('english', 'terraform') and source = 'test-text'");
+      expect(hits).toHaveLength(1);
+      // Same text again: no new file, no row rewrite. Changed text: new file, old one removed.
+      expect(await pool.upsert("test-text", [p] as never)).toBe(0);
+      await pool.upsert("test-text", [{ ...p, description: `${long} Updated.` }] as never);
+      const [after] = await t.db.query<{ body_key: string }>("select body_key from public.postings where source = 'test-text'");
+      expect(after!.body_key).not.toBe(row!.body_key);
+      await expect(files.get(row!.body_key)).rejects.toThrow();
+      // Pruned postings take their files with them.
+      await t.db.query("update public.postings set posted_at = now() - interval '50 days' where source = 'test-text'");
+      await pool.prune();
+      await expect(files.get(after!.body_key)).rejects.toThrow();
+    } finally {
+      jt.setJobTextStore(null);
+      await t.db.close();
+    }
+  });
+});

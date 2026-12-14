@@ -103,6 +103,8 @@ const EnvSchema = z.object({
   POOL_MAX_AGE_DAYS: z.coerce.number().int().min(1).default(45),
   POOL_MAX_ROWS: z.coerce.number().int().min(100).default(20_000), // ignored: no row cap, age-only pruning
   // Free Supabase disk is 2 GB; WAL and indexes need room. Fetching pauses (nothing is deleted) above this.
+  // Keep full job descriptions as gzip files in a separate storage bucket (database keeps a summary + skills).
+  JOB_TEXT_STORE: bool.default(true),
   POOL_PAUSE_AT_DB_MB: z.coerce.number().int().min(0).default(1300),
   POOL_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(1000).default(1_500_000),
   // Shared secret for POST /internal/pool/tick (called by Supabase pg_cron + pg_net every 2 min).
