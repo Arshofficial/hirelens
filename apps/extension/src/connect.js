@@ -1,6 +1,8 @@
 // Runs only on the HireLens web app. Lets HireLens see the extension is installed, and hand it this
 // browser's extension key when the user presses "Connect this browser" there.
 (function () {
+  if (window.__hirelensConnect) return window.__hirelensConnect(); // already running here: just say hello again
+
   const announce = () => window.postMessage({ type: "hirelens-extension-present", version: chrome.runtime.getManifest().version }, location.origin);
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.origin !== location.origin || !e.data) return;
@@ -16,5 +18,6 @@
       );
     }
   });
+  window.__hirelensConnect = announce;
   announce();
 })();

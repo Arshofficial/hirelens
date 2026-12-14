@@ -40,6 +40,7 @@ export function DocumentsView({
   onOpenReport,
   onOpenPosting,
   onChange,
+  only,
 }: {
   onOpenReport: (id: string) => void;
   onOpenPosting?: (
@@ -47,6 +48,8 @@ export function DocumentsView({
     score?: { value: number; reportId: string },
   ) => void;
   onChange?: () => void;
+  /** "saved": only the saved jobs (their own view, above the Tracker); otherwise everything else. */
+  only?: "saved";
 }) {
   const docs = useApi<{ documents: DocumentDto[] }>("/v1/documents");
   const matches = useApi<{ matches: MatchSummary[] }>("/v1/matches");
@@ -72,6 +75,66 @@ export function DocumentsView({
   const jobs = all.filter((d) => d.kind === "jd");
   const [current, ...older] = resumes;
 
+  if (only === "saved")
+    return (
+      <div className="space-y-8">
+        <Section
+          title="Saved jobs"
+          hint="Jobs you've matched or applied to. Open one to see the job and your resume score."
+        >
+          {!docs.data ? null : jobs.length === 0 ? (
+            <EmptyState
+              title="No saved jobs yet"
+              body="Open any job from the chat or the Job pool and press Match — it appears here."
+            />
+          ) : (
+            <ul className="divide-y divide-white/5 rounded-xl border border-white/10">
+              {jobs.map((d) => {
+                // The newest report for this saved job (reports come newest first).
+                const report =
+                  matches.data?.matches.find((m) => m.jdId === d.id) ??
+                  matches.data?.matches.find((m) => m.jdTitle === d.title);
+                return (
+                  <DocRow
+                    key={d.id}
+                    d={d}
+                    icon={Briefcase}
+                    onChange={changed}
+                    onOpen={
+                      d.postingId && onOpenPosting
+                        ? () =>
+                            onOpenPosting(
+                              d.postingId!,
+                              report
+                                ? { value: report.score, reportId: report.id }
+                                : undefined,
+                            )
+                        : report
+                          ? () => onOpenReport(report.id)
+                          : undefined
+                    }
+                    trailing={
+                      report ? (
+                        <span
+                          className={cn(
+                            "rounded-full bg-white/5 px-2.5 py-0.5 text-sm font-semibold tabular-nums",
+                            scoreTone(report.score),
+                          )}
+                          aria-label={`Score ${report.score}`}
+                        >
+                          {report.score}
+                        </span>
+                      ) : null
+                    }
+                  />
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+      </div>
+    );
+
   return (
     <div className="space-y-8">
       <Section
@@ -96,61 +159,6 @@ export function DocumentsView({
               ))}
             </ul>
           </details>
-        )}
-      </Section>
-
-      <Section
-        title="Saved jobs"
-        hint="Jobs you've matched or applied to. Open one to see the job and your resume score."
-      >
-        {!docs.data ? null : jobs.length === 0 ? (
-          <EmptyState
-            title="No saved jobs yet"
-            body="Open any job from the chat or the Job pool and press Match — it appears here."
-          />
-        ) : (
-          <ul className="divide-y divide-white/5 rounded-xl border border-white/10">
-            {jobs.map((d) => {
-              // The newest report for this saved job (reports come newest first).
-              const report =
-                matches.data?.matches.find((m) => m.jdId === d.id) ??
-                matches.data?.matches.find((m) => m.jdTitle === d.title);
-              return (
-                <DocRow
-                  key={d.id}
-                  d={d}
-                  icon={Briefcase}
-                  onChange={changed}
-                  onOpen={
-                    d.postingId && onOpenPosting
-                      ? () =>
-                          onOpenPosting(
-                            d.postingId!,
-                            report
-                              ? { value: report.score, reportId: report.id }
-                              : undefined,
-                          )
-                      : report
-                        ? () => onOpenReport(report.id)
-                        : undefined
-                  }
-                  trailing={
-                    report ? (
-                      <span
-                        className={cn(
-                          "rounded-full bg-white/5 px-2.5 py-0.5 text-sm font-semibold tabular-nums",
-                          scoreTone(report.score),
-                        )}
-                        aria-label={`Score ${report.score}`}
-                      >
-                        {report.score}
-                      </span>
-                    ) : null
-                  }
-                />
-              );
-            })}
-          </ul>
         )}
       </Section>
 

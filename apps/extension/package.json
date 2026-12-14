@@ -5,6 +5,6 @@
   "description": "HireLens browser extension (Chrome, Edge): fills employer application forms from the user's HireLens kit.",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --check src/popup.js && node --check src/connect.js && node --check ../mobile/android/app/src/main/assets/hirelens-fill.js"
+    "test": "node --check src/popup.js && node --check src/background.js && node --check src/connect.js && node --check ../mobile/android/app/src/main/assets/hirelens-fill.js"
   }
 }

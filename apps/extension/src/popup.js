@@ -52,8 +52,16 @@ async function fill(token, id, tab, status) {
   const origin = new URL(tab.url).origin + "/*";
   // Forms are often embedded from another site (e.g. a careers page with a Greenhouse frame): ask once for access to this page's frames.
   await chrome.permissions.request({ origins: [origin] }).catch(() => false);
-  const [{ kit }, file] = await Promise.all([api(`/v1/applications/${id}/kit`, token), api(`/v1/applications/${id}/resume-file`, token)]);
-  const data = { fields: contact(kit.resume), coverNote: kit.coverNote, answers: kit.answers, resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
+  const [{ kit }, file, mine] = await Promise.all([
+    api(`/v1/applications/${id}/kit`, token),
+    api(`/v1/applications/${id}/resume-file`, token),
+    api("/v1/apply-details", token).catch(() => ({ details: {} })),
+  ]);
+  const details = mine.details || {};
+  // Answers the AI left as "(add yours)" take the person's own detail when the question is about it.
+  const pick = (q) => (/notice|availab|start date|when can you (start|join)|joining/i.test(q) ? "noticePeriod" : /expected|expectation|desired (salary|pay|ctc)/i.test(q) ? "expectedPay" : /current (salary|pay|ctc|compensation)/i.test(q) ? "currentPay" : /years? of experience|how many years|total experience/i.test(q) ? "experience" : /authori[sz]|visa|sponsor|right to work/i.test(q) ? "workAuthorization" : /where are you (based|located)|location|city|relocat/i.test(q) ? "city" : null);
+  const answers = kit.answers.map((a) => (/\(add yours\)/i.test(a.answer) && details[pick(a.question)] ? { ...a, answer: details[pick(a.question)] } : a));
+  const data = { fields: { ...contact(kit.resume), ...details }, coverNote: kit.coverNote, answers, resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
   await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["fill.js"] });
   const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: (d) => window.__hirelensFill && window.__hirelensFill(d), args: [data] });
   let filled = 0, attached = false, left = 0;

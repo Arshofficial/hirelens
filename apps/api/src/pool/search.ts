@@ -193,17 +193,22 @@ export async function postingsForResume(q: Queryable, userId: string, resumeId: 
 
 type Cand = Row & { full: string; distance: number | null };
 
-/** Fit 0–100: share of the resume's skills the job asks for (65%), semantic similarity (25%), skill in the title (15%). */
+/**
+ * Fit 0–100, a quick estimate (the full match report is the real score): how much of what the job asks for the
+ * resume has (50%), how many skills overlap at all (20%), semantic similarity (20%), a resume skill in the title (10%).
+ * Measuring against the job's own skills keeps scores spread out instead of piling up at one number.
+ */
 function scoreForResume(rows: Cand[], skills: string[]) {
-  const denom = Math.max(1, Math.min(skills.length, 6));
   return rows.map((r) => {
     // Skills were detected from the full text at ingest; older rows fall back to the stored summary.
     const postingSkills = new Set(r.skills?.length ? [...r.skills, ...detectSkills(r.title)] : detectSkills(`${r.title}\n${r.tags.join(" ")}\n${r.full}`));
     const matched = skills.filter((s) => postingSkills.has(s));
     const titleSkills = detectSkills(r.title).filter((s) => skills.includes(s));
-    const overlap = Math.min(1, matched.length / denom);
-    const sim = r.distance === null ? 0 : Math.max(0, 1 - Number(r.distance));
-    const fit = Math.round(100 * Math.min(1, 0.65 * overlap + 0.25 * sim + (titleSkills.length ? 0.15 : 0)));
+    const coverage = postingSkills.size ? matched.length / Math.max(3, postingSkills.size) : 0;
+    const breadth = Math.min(1, matched.length / 8);
+    const raw = r.distance === null ? 0 : Math.max(0, 1 - Number(r.distance));
+    const sim = Math.min(1, Math.max(0, (raw - 0.5) / 0.4)); // cosine similarity of related texts sits around 0.5–0.9
+    const fit = Math.round(Math.min(95, 100 * (0.5 * Math.min(1, coverage) + 0.2 * breadth + 0.2 * sim + (titleSkills.length ? 0.1 : 0))));
     return { r, matched, fit };
   });
 }

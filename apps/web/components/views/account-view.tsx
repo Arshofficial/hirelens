@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -43,6 +44,8 @@ export function AccountView({ hasResume = true, onNeedResume }: { hasResume?: bo
         <h3 className="text-2xl font-bold tracking-tight">Account</h3>
         <p className="text-muted-foreground">Signed in as {email ?? "—"}</p>
       </div>
+
+      <AccountDetails />
 
       {hasResume ? (
         <>
@@ -116,4 +119,9 @@ function ConnectorPanel({ client }: { client: ConnectorClient }) {
       )}
     </section>
   );
+}
+
+function AccountDetails() {
+  const [details, setDetails] = useApplyDetails();
+  return <ApplyDetailsCard details={details} onSaved={setDetails} compact />;
 }

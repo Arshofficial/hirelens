@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, Gift, UserRound, BookOpen, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
+import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, Gift, UserRound, BookOpen, KanbanSquare, Bookmark, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
 import type { AdminAlertDto, CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto, ReferralMeDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
 import { AdminAlerts } from "@/components/admin-alerts";
@@ -34,7 +34,7 @@ import { useClaimPendingReferral, useClaimSignupSource } from "@/lib/referral";
 import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
 import { getHomeChoice, setHomeChoice } from "@/lib/home";
 import { ContextBar } from "@/components/chat/context-bar";
-import { useSession } from "@/lib/session";
+import { RETURNING_KEY, safeGet, useSession } from "@/lib/session";
 import { useLivePoolCount } from "@/lib/use-live-count";
 import { cn, uuid } from "@/lib/utils";
 
@@ -54,12 +54,12 @@ type ModalState =
   | { type: "posting"; id: string; score?: { value: number; reportId: string } }
   | { type: "report"; id: string }
   | { type: "matches"; resumeId: string }
-  | { type: "documents" | "tracker" | "metrics" | "referrals" | "account" | "docs" }
+  | { type: "documents" | "saved" | "tracker" | "metrics" | "referrals" | "account" | "docs" }
   | { type: "pool"; query?: string }
   | { type: "applyAi"; postingId: string; applicationId?: string }
   | null;
 
-const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", applyAi: "Apply with AI", referrals: "Invite & earn", account: "Account", docs: "Docs & legal" };
+const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", saved: "Saved jobs", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", applyAi: "Apply with AI", referrals: "Invite & earn", account: "Account", docs: "Docs & legal" };
 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
@@ -398,7 +398,7 @@ export default function Home() {
 
   // Accounts only: send anyone without a session to sign-up.
   useEffect(() => {
-    if (ready && !signedIn) router.replace("/login/?mode=signup");
+    if (ready && !signedIn) router.replace(`/login/?mode=${safeGet(window.localStorage, RETURNING_KEY) ? "signin" : "signup"}`);
   }, [ready, signedIn, router]);
 
   // Poll while the attached resume is still being ingested.
@@ -494,6 +494,7 @@ export default function Home() {
       onClick: () => (resume?.status === "ready" ? pushModal({ type: "matches", resumeId: resume.id }) : pushModal({ type: "documents" })),
     },
     { icon: FileText, label: "Documents", onClick: () => pushModal({ type: "documents" }) },
+    { icon: Bookmark, label: "Saved jobs", onClick: () => pushModal({ type: "saved" }) },
     { icon: KanbanSquare, label: "Tracker", onClick: () => pushModal({ type: "tracker" }) },
     { icon: Gauge, label: "Metrics", onClick: () => pushModal({ type: "metrics" }) },
     { icon: Gift, label: "Invite & earn", onClick: () => pushModal({ type: "referrals" }) },
@@ -774,6 +775,7 @@ export default function Home() {
             {m.type === "matches" && <MatchesView resumeId={m.resumeId} onOpenPosting={openPosting} onOpenReport={openReport} />}
             {m.type === "report" && <ReportView id={m.id} onOpenTracker={() => pushModal({ type: "tracker" })} />}
             {m.type === "documents" && <DocumentsView onOpenReport={openReport} onOpenPosting={openPosting} onChange={reloadResume} />}
+            {m.type === "saved" && <DocumentsView only="saved" onOpenReport={openReport} onOpenPosting={openPosting} onChange={reloadResume} />}
             {m.type === "tracker" && <TrackerView
                 onOpenReport={openReport}
                 onFindJobs={() => {

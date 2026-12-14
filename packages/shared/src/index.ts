@@ -537,3 +537,26 @@ li::before{content:"${bullet}";position:absolute;left:-12px}
 }
 
 export type LiveSessionDto = { streamUrl: string; expiresAt: string; resume: "tailored" | "original" };
+
+/** Answers a person gives once that application forms keep asking for. All optional, all their own words. */
+export const ApplyDetails = z.object({
+  city: z.string().trim().max(80).optional(),
+  noticePeriod: z.string().trim().max(60).optional(),
+  currentPay: z.string().trim().max(60).optional(),
+  expectedPay: z.string().trim().max(60).optional(),
+  experience: z.string().trim().max(40).optional(),
+  workAuthorization: z.string().trim().max(120).optional(),
+});
+export type ApplyDetails = z.infer<typeof ApplyDetails>;
+
+/** Which details a likely question is about, so an answer the AI left as "(add yours)" can use the person's own. */
+export function detailForQuestion(question: string): keyof ApplyDetails | null {
+  const q = question.toLowerCase();
+  if (/notice|availab|start date|when can you (start|join)|joining/.test(q)) return "noticePeriod";
+  if (/expected|expectation|desired (salary|pay|ctc)|salary requirement/.test(q)) return "expectedPay";
+  if (/current (salary|pay|ctc|compensation)|present (salary|ctc)/.test(q)) return "currentPay";
+  if (/years? of experience|how many years|total experience/.test(q)) return "experience";
+  if (/authori[sz]|visa|sponsor|right to work|work permit/.test(q)) return "workAuthorization";
+  if (/where are you (based|located)|location|city|relocat/.test(q)) return "city";
+  return null;
+}

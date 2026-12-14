@@ -39,6 +39,13 @@ test("Apply with AI: HireLens writes the kit; Claude (via the connector) or the 
   await expect(preview.locator("h1")).toBeVisible();
   await expect(preview.getByText("Test Resume - Apply AI Candidate").first()).toBeVisible();
   await expect(flow.getByRole("heading", { name: "Cover note" })).toBeVisible();
+  // Details forms ask for, typed once: saved, then shown as a summary.
+  const details = flow.getByRole("region", { name: "Your details for application forms" });
+  await details.getByLabel("City you live in").fill("Test City");
+  await details.getByLabel("Notice period").fill("30 days");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(details.getByText("Test City")).toBeVisible();
+  await expect(details.getByText("4 of 6 missing", { exact: false })).toBeVisible();
   await page.screenshot({ path: "test-results/apply-ai-kit.png", fullPage: true });
 
   // One-time connector setup, then hand the job to Claude.

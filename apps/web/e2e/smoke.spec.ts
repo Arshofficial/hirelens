@@ -82,17 +82,22 @@ test("signed in: attach resume → jobs for my resume → match posting → repo
   await expect(page.getByRole("dialog", { name: "Application tracker" }).getByRole("cell", { name: "Test Company – E2E", exact: true })).toBeVisible();
   await page.getByRole("dialog", { name: "Application tracker" }).getByRole("button", { name: "Close" }).click();
 
-  // Documents: the saved job and the report are listed; removing the resume clears it from the chat.
-  await page.getByRole("button", { name: "Documents" }).first().click();
-  const docs = page.getByRole("dialog", { name: "Your documents" });
-  await expect(docs.getByRole("region", { name: "Saved jobs" }).getByText(/Full-Stack Developer/).first()).toBeVisible();
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: "test-results/documents.png" });
-  // A saved job opens the job itself, with the resume score it already has.
-  await docs.getByRole("region", { name: "Saved jobs" }).getByRole("button", { name: /Open .*Full-Stack Developer/ }).first().click();
+  // Saved jobs (its own item, above the Tracker): the saved job opens with the resume score it already has.
+  await page.getByRole("button", { name: "Saved jobs" }).first().click();
+  const savedJobs = page.getByRole("dialog", { name: "Saved jobs" });
+  await expect(savedJobs.getByRole("region", { name: "Saved jobs" }).getByText(/Full-Stack Developer/).first()).toBeVisible();
+  await savedJobs.getByRole("region", { name: "Saved jobs" }).getByRole("button", { name: /Open .*Full-Stack Developer/ }).first().click();
   const saved = page.getByRole("dialog", { name: "Job posting" });
   await expect(saved.getByRole("button", { name: /Your resume scores \d+ for this job/ })).toBeVisible();
-  await page.getByRole("button", { name: "Back to Your documents" }).click();
+  await page.getByRole("button", { name: "Back to Saved jobs" }).click();
+  await savedJobs.getByRole("button", { name: "Close" }).click();
+
+  // Documents: no saved jobs there any more; removing the resume clears it from the chat.
+  await page.getByRole("button", { name: "Documents" }).first().click();
+  const docs = page.getByRole("dialog", { name: "Your documents" });
+  await expect(docs.getByRole("region", { name: "Saved jobs" })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "test-results/documents.png" });
   // Removing asks first.
   await docs.getByRole("button", { name: "Remove Test Resume - E2E" }).first().click();
   await docs.getByRole("alert").getByRole("button", { name: "Remove" }).click();

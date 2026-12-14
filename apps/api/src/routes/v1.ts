@@ -44,6 +44,7 @@ import {
   type MeDto,
   type LiveSessionDto,
   type ResumeStyle,
+  ApplyDetails,
   originalScoresHigher,
 } from "@hirelens/shared";
 import { callCtx, type AppEnv } from "../app.js";
@@ -1152,7 +1153,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       q.query<{ report: MatchReport }>("select report from public.match_reports where user_id = $1 and resume_id = $2 and jd_id = $3 order by created_at desc limit 1", [userId, resume.id, jdId]),
     );
     const headings = (style?.headings ?? []).map((h) => h.replace(/[^\p{L}\p{N} &/,.+-]/gu, "").slice(0, 45)).filter(Boolean);
-    const args = { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null, headings };
+    const details = await loadApplyDetails(c).catch(() => ({}));
+    const args = { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null, headings, details };
     const ctx = callCtx(p(c), c.get("requestId"));
 
     if (!parts.resume) {
@@ -1330,6 +1332,27 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     if (only) await deps.db.query("delete from public.connector_keys where user_id = $1 and client = $2", [p(c).userId, clientOf(only)]);
     else await deps.db.query("delete from public.connector_keys where user_id = $1", [p(c).userId]);
     return c.body(null, 204);
+  });
+
+  // ---------- details application forms keep asking for (city, notice period, pay, experience, work rights) ----------
+  const loadApplyDetails = async (c: C): Promise<ApplyDetails> => {
+    const [r] = await asUser(c, (q) => q.query<{ details: ApplyDetails }>("select details from public.apply_details where user_id = $1", [p(c).userId]));
+    return r?.details ?? {};
+  };
+  app.get("/v1/apply-details", async (c) => c.json({ details: await loadApplyDetails(c) }));
+  app.put("/v1/apply-details", async (c) => {
+    writable(c);
+    const details = parse(ApplyDetails, await c.req.json().catch(() => ({})));
+    // Empty answers are dropped, so clearing a field removes it.
+    const clean = Object.fromEntries(Object.entries(details).filter(([, v]) => typeof v === "string" && v.trim()));
+    await asUser(c, (q) =>
+      q.query(
+        `insert into public.apply_details (user_id, details, updated_at) values ($1, $2, now())
+         on conflict (user_id) do update set details = excluded.details, updated_at = now()`,
+        [p(c).userId, JSON.stringify(clean)],
+      ),
+    );
+    return c.json({ details: clean });
   });
 
   // ---------- HireLens browser extension ----------

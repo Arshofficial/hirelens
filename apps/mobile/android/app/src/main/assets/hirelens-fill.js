@@ -11,6 +11,12 @@
     [/first.?name|given.?name|forename/, "firstName"],
     [/last.?name|family.?name|surname/, "lastName"],
     [/full.?name|^name$|your name|candidate name/, "fullName"],
+    // From the details the person gave once in HireLens (city, notice period, pay, experience).
+    [/notice|when can you (start|join)|earliest start|availability/, "noticePeriod"],
+    [/expected (salary|ctc|pay|compensation)|salary expectation|desired (salary|pay)/, "expectedPay"],
+    [/current (salary|ctc|pay|compensation)/, "currentPay"],
+    [/years of experience|total experience|experience \(years\)/, "experience"],
+    [/\bcity\b|current location|where are you (based|located)|^location|\blocation\b/, "city"],
   ];
   function words(s) { return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(function (w) { return w.length > 3; }); }
   // The field's own visible label (e.g. "Name", "LinkedIn:"), without placeholder or attribute noise.

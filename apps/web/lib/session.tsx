@@ -15,8 +15,10 @@ type SessionState = {
 
 const Ctx = createContext<SessionState | null>(null);
 const DEV_KEY = "hirelens.devToken";
+/** Set once someone has signed in on this device: they see Sign in, not "Create your account". */
+export const RETURNING_KEY = "hirelens.returning";
 
-function safeGet(store: Storage | undefined, k: string) {
+export function safeGet(store: Storage | undefined, k: string) {
   try {
     return store?.getItem(k) ?? null;
   } catch {
@@ -84,10 +86,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     safeSet(window.localStorage, DEV_KEY, null);
+    safeSet(window.localStorage, RETURNING_KEY, "1"); // next time: Sign in, not "Create your account"
+    safeSet(window.localStorage, "hirelens.homeCountry", null); // a country picked by this account doesn't follow the next one
     await supabase()?.auth.signOut();
     setToken(null);
     setEmail(null);
   }, []);
+
+  useEffect(() => {
+    if (token) safeSet(window.localStorage, RETURNING_KEY, "1");
+  }, [token]);
 
   const devSignIn = useCallback((mail: string) => {
     // Same email → same user id (like a real account), so history and documents follow the email.

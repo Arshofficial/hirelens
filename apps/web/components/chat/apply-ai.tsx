@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
-import { originalScoresHigher, resumeHtml, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
+import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
-import { fillPayload } from "@/lib/fill-payload";
+import { fillPayload, plainChanges, withDetails } from "@/lib/fill-payload";
+import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
 import { nativeApplyBrowser } from "@/lib/native";
 import { tellExtensionCurrent, useExtensionPresent } from "@/lib/extension";
 import { whenOnline } from "@/lib/network";
@@ -52,6 +53,7 @@ export function ApplyWithAi({
   useEffect(() => setDevice(detectDevice()), []);
   const [app, setApp] = useState<ApplicationDto | null>(null);
   const [kit, setKit] = useState<KitDto | null>(null);
+  const [details, setDetails] = useApplyDetails();
   const [error, setError] = useState<ApiError | null>(null);
   const [progress, setProgress] = useState<KitProgressDto>({ done: [], next: "job" });
   const [nonce, setNonce] = useState(0);
@@ -108,6 +110,26 @@ export function ApplyWithAi({
     };
   }, [error]);
 
+  // The AI was busy (free-tier limits reset within a minute): try again by itself, a few times, with a visible countdown.
+  const busyRetries = useRef(0);
+  const [retryIn, setRetryIn] = useState<number | null>(null);
+  useEffect(() => {
+    if (!error || !["UPSTREAM_ERROR", "RATE_LIMITED"].includes(error.code) || busyRetries.current >= 3) return setRetryIn(null);
+    let left = 30 + busyRetries.current * 15;
+    setRetryIn(left);
+    const t = setInterval(() => {
+      left -= 1;
+      setRetryIn(left);
+      if (left <= 0) {
+        clearInterval(t);
+        busyRetries.current++;
+        setRetryIn(null);
+        setNonce((n) => n + 1);
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [error]);
+
   // Poll while HireLens scores the tailored resume.
   useEffect(() => {
     if (!app?.rescoring) return;
@@ -133,7 +155,7 @@ export function ApplyWithAi({
         ) : (
           <Loader2 className="size-8 animate-spin text-zinc-300" aria-hidden="true" />
         )}
-        <p className="text-lg font-medium">{error ? "Paused" : `${STEPS.find((s) => s.id === current)!.label}…`}</p>
+        <p className="text-lg font-medium">{error ? (retryIn !== null ? `The AI is busy. Trying again in ${retryIn}s…` : "Paused") : `${STEPS.find((s) => s.id === current)!.label}…`}</p>
         <ol className="space-y-1 text-sm text-muted-foreground" aria-label="Steps">
           {STEPS.map((s) => {
             const done = progress.done.includes(s.id);
@@ -157,6 +179,7 @@ export function ApplyWithAi({
         {error ? (
           <div className="w-full space-y-3 text-left">
             <ErrorState error={error} onRetry={() => setNonce((n) => n + 1)} />
+            {retryIn !== null && <p className="text-center text-xs text-muted-foreground">Free AI limits reset every minute. You can also press Retry now.</p>}
             {doneCount > 0 && <p className="text-center text-xs text-muted-foreground">Finished steps are saved. Trying again continues from where it stopped.</p>}
           </div>
         ) : (
@@ -221,7 +244,7 @@ export function ApplyWithAi({
         </Paper>
         {(kit.changes.length > 0 || kit.gaps.length > 0) && (
           <div className="grid gap-3 text-sm sm:grid-cols-2">
-            {kit.changes.length > 0 && <List title="What changed" items={kit.changes} />}
+            {plainChanges(kit.changes).length > 0 && <List title="What changed" items={plainChanges(kit.changes)} />}
             {kit.gaps.length > 0 && <List title="Not in your resume (left out)" items={kit.gaps} />}
           </div>
         )}
@@ -230,10 +253,11 @@ export function ApplyWithAi({
             {kit.coverNote}
           </div>
         </Paper>
+        <ApplyDetailsCard details={details} onSaved={setDetails} />
         {kit.answers.length > 0 && (
           <Paper title={`Answers to likely questions (${kit.answers.length})`}>
             <ol className="divide-y divide-zinc-200 text-zinc-900">
-              {kit.answers.map((a) => (
+              {withDetails(kit.answers, details ?? {}).map((a) => (
                 <li key={a.question} className="space-y-1.5 p-4 sm:px-6">
                   <p className="text-sm font-semibold">{a.question}</p>
                   <p className="text-[15px] leading-relaxed text-zinc-700">{a.answer}</p>
@@ -246,7 +270,7 @@ export function ApplyWithAi({
       </section>
 
       <div id="apply-choices" className="scroll-mt-4">
-        <ApplyChoices app={app} kit={kit} device={device} onChange={setApp} onOpenTracker={onOpenTracker} />
+        <ApplyChoices app={app} kit={kit} details={details ?? {}} device={device} onChange={setApp} onOpenTracker={onOpenTracker} />
       </div>
       {device !== "computer" && (
         <div className="sticky bottom-2 z-10 flex justify-center pt-2">
@@ -281,7 +305,21 @@ const AI: Record<AiId, { name: string; client: ConnectorClient; ask: string; lin
   },
 };
 
-function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: ApplicationDto; kit: KitDto; device: DeviceKind; onChange: (a: ApplicationDto) => void; onOpenTracker: () => void }) {
+function ApplyChoices({
+  app,
+  kit,
+  details,
+  device,
+  onChange,
+  onOpenTracker,
+}: {
+  app: ApplicationDto;
+  kit: KitDto;
+  details: ApplyDetails;
+  device: DeviceKind;
+  onChange: (a: ApplicationDto) => void;
+  onOpenTracker: () => void;
+}) {
   const { auth } = useSession();
   const [connector, setConnector] = useState<ConnectorStatusDto | null>(null);
   const [setupFor, setSetupFor] = useState<AiId | null>(null);
@@ -470,7 +508,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
     setError(null);
     try {
       const file = await api<{ name: string; mimeType: string; base64: string }>(auth, `/v1/applications/${app.id}/resume-file`);
-      const data = { ...JSON.parse(fillPayload(app, kit)), resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
+      const data = { ...JSON.parse(fillPayload(app, kit, details)), resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
       const r = await browser.open({ url: app.jobUrl, title: app.company, fill: JSON.stringify(data) });
       if (r.applied) await markApplied();
       else setAsked("self");
@@ -507,7 +545,7 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       action={
         app.jobUrl ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => void copyText(fillPayload(app, kit)).then(() => setCopied(true))}>
+            <Button size="sm" onClick={() => void copyText(fillPayload(app, kit, details)).then(() => setCopied(true))}>
               <ClipboardCopy aria-hidden="true" /> {copied ? "Details copied" : "Copy my details"}
             </Button>
             <Button size="sm" variant="outline" asChild>

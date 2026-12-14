@@ -151,6 +151,7 @@ export function createApp(deps: Deps) {
 
 const EXT_ALLOWED: [string, RegExp][] = [
   ["GET", /^\/v1\/ext\/applications$/],
+  ["GET", /^\/v1\/apply-details$/],
   ["GET", /^\/v1\/applications\/[0-9a-f-]{36}\/(kit|resume-file)$/],
   ["POST", /^\/v1\/applications\/[0-9a-f-]{36}\/applied$/],
 ];

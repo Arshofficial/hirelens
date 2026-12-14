@@ -21,6 +21,11 @@ function fill() {
       [/first.?name|given.?name|forename/, "firstName"],
       [/last.?name|family.?name|surname/, "lastName"],
       [/full.?name|^name$|your name|candidate name/, "fullName"],
+      [/notice|when can you (start|join)|earliest start|availability/, "noticePeriod"],
+      [/expected (salary|ctc|pay|compensation)|salary expectation|desired (salary|pay)/, "expectedPay"],
+      [/current (salary|ctc|pay|compensation)/, "currentPay"],
+      [/years of experience|total experience|experience \(years\)/, "experience"],
+      [/\bcity\b|current location|where are you (based|located)|\blocation\b/, "city"],
     ];
     const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3);
     let n = 0;

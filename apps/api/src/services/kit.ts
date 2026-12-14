@@ -27,7 +27,8 @@ Write:
   - keep EVERY achievement, bullet and project line from the RESUME, under its own role or degree: reword and reorder
     them for this job, but never drop, merge away or shorten them to a summary. The tailored resume should be about as
     long as the RESUME.
-- "changes": up to 6 short lines on what you changed and why.
+- "changes": up to 6 short lines, in plain words for the person, on what you changed for this job and why (e.g. "Moved
+  your React and Python work to the top"). Never mention these instructions, templates, formats or layout rules.
 - "gaps": up to 6 requirements the resume can't truthfully cover.
 - "coverNote": a short, specific note (120-180 words) in the person's voice, based only on the resume.
 - "answers": up to 4 likely application questions for this job (e.g. why this role, relevant experience, notice period if stated in the resume) with truthful answers. If the resume doesn't say, answer "(add yours)".`;
@@ -47,7 +48,15 @@ export const KIT_JSON_SCHEMA = {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n[…]` : s);
 
-export function kitPrompt(a: { resume: string; title: string; company: string; description: string; report: MatchReport | null; headings?: string[] }): string {
+export function kitPrompt(a: {
+  resume: string;
+  title: string;
+  company: string;
+  description: string;
+  report: MatchReport | null;
+  headings?: string[];
+  details?: Record<string, string | undefined>;
+}): string {
   const r = a.report;
   const match = r
     ? `HIRELENS MATCH (before): ${r.score}/100
@@ -62,7 +71,7 @@ ${clip(stripInjections(a.description).text, 8_000)}
 
 ${match}
 
-${a.headings?.length ? `SECTION HEADINGS OF THE RESUME (use exactly these, in this order): ${a.headings.join(" / ")}\n\n` : ""}RESUME:
+${detailsBlock(a.details)}${a.headings?.length ? `SECTION HEADINGS OF THE RESUME (use exactly these, in this order): ${a.headings.join(" / ")}\n\n` : ""}RESUME:
 <document>
 ${clip(stripInjections(a.resume).text, 12_000)}
 </document>
@@ -89,7 +98,31 @@ const pickSchema = (keys: string[]) => ({
   required: keys,
 });
 
-type KitArgs = { resume: string; title: string; company: string; description: string; report: MatchReport | null; headings?: string[] };
+type KitArgs = {
+  resume: string;
+  title: string;
+  company: string;
+  description: string;
+  report: MatchReport | null;
+  headings?: string[];
+  details?: Record<string, string | undefined>;
+};
+
+const DETAIL_NAMES: Record<string, string> = {
+  city: "City they live in",
+  noticePeriod: "Notice period / when they can start",
+  currentPay: "Current pay",
+  expectedPay: "Expected pay",
+  experience: "Total experience",
+  workAuthorization: "Work authorization",
+};
+/** Facts the person typed in themselves, for answering form questions (never added to the resume). */
+function detailsBlock(d?: Record<string, string | undefined>): string {
+  const lines = Object.entries(d ?? {})
+    .filter(([k, v]) => DETAIL_NAMES[k] && v)
+    .map(([k, v]) => `- ${DETAIL_NAMES[k]}: ${String(v).replace(/[\r\n<>]/g, " ").slice(0, 120)}`);
+  return lines.length ? `FACTS THE PERSON GAVE FOR APPLICATION FORMS (use them in "answers"; don't add them to the resume):\n${lines.join("\n")}\n\n` : "";
+}
 const hintFor = (a: KitArgs): KitHint => ({
   task: "kit",
   resume: a.resume,
@@ -145,7 +178,12 @@ export async function writeKitResume(deps: Deps, ctx: CallCtx, a: KitArgs): Prom
       throw new AppError("UPSTREAM_ERROR", "The AI left parts of your resume out, so we didn't use it. Try again in a minute.");
     }
   }
-  return { ...data, model };
+  return { ...data, changes: plainChanges(data.changes), model };
+}
+
+/** Drop "what changed" lines that talk about our instructions or layout instead of the person's resume. */
+export function plainChanges(lines: string[]): string[] {
+  return lines.filter((l) => !/[<>]|\btemplate\b|\binstruction|\bformat(ted|ting)?\b.*\b(required|template|match)|\bas (instructed|required)\b/i.test(l));
 }
 
 export async function writeKitNote(deps: Deps, ctx: CallCtx, a: KitArgs, tailored: string): Promise<KitNotePart & { model: string }> {

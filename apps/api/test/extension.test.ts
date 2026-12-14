@@ -42,6 +42,12 @@ describe("HireLens browser extension key", () => {
     expect((await t.app.request(`/v1/applications/${appId}/applied`, json("POST", ext, {}))).status).toBe(200);
     expect((await (await t.app.request("/v1/ext/applications", { headers: ext })).json()).applications[0].applied).toBe(true);
 
+    // The details the user typed once (city, notice period…) are readable by the extension, not writable.
+    const put = await t.app.request("/v1/apply-details", json("PUT", auth(USER_A), { city: "Test City", noticePeriod: "30 days", expectedPay: "" }));
+    expect((await put.json()).details).toEqual({ city: "Test City", noticePeriod: "30 days" });
+    expect((await (await t.app.request("/v1/apply-details", { headers: ext })).json()).details.city).toBe("Test City");
+    expect((await t.app.request("/v1/apply-details", json("PUT", ext, { city: "Elsewhere" }))).status).toBe(403);
+
     // Closed to the extension key: documents, account, chats, new keys.
     expect((await t.app.request("/v1/documents", { headers: ext })).status).toBe(403);
     expect((await t.app.request("/v1/account", json("DELETE", ext, { confirm: "test" }))).status).toBe(403);
