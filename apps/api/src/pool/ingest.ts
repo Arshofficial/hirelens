@@ -206,6 +206,14 @@ export class PoolIngestor {
              posted_at = coalesce(excluded.posted_at, public.postings.posted_at), fetched_at = now(),
              embedding = case when public.postings.description = excluded.description and public.postings.title = excluded.title
                               then public.postings.embedding else null end
+           -- Only rewrite a row when the posting actually changed. Rewriting every unchanged row on each refresh
+           -- churned the search and vector indexes and kept the small database CPU at 100%.
+           where (public.postings.title, public.postings.company, public.postings.location, public.postings.remote,
+                  public.postings.url, public.postings.description, public.postings.tags)
+                 is distinct from
+                 (excluded.title, excluded.company, excluded.location, excluded.remote,
+                  excluded.url, excluded.description, excluded.tags)
+              or (excluded.posted_at is not null and public.postings.posted_at is distinct from excluded.posted_at)
            returning (xmax = 0) as inserted`,
           [jobCode(source, p.externalId), source, p.externalId, p.title.slice(0, 300), p.company.slice(0, 200), p.location.slice(0, 200), p.remote, p.country ?? null, p.url, p.description, p.tags, p.postedAt],
         );

@@ -20,6 +20,20 @@ export class ApiError extends Error {
 
 export type Auth = { token: string | null };
 
+// After a long idle (laptop asleep, tab in the background) the sign-in token can expire before the
+// browser gets to refresh it. On a 401 we ask for a fresh token once and retry, instead of showing
+// "Invalid or expired session".
+let refresher: (() => Promise<string | null>) | null = null;
+export function setTokenRefresher(fn: (() => Promise<string | null>) | null) {
+  refresher = fn;
+}
+let refreshing: Promise<string | null> | null = null;
+async function freshToken(): Promise<string | null> {
+  if (!refresher) return null;
+  refreshing ??= refresher().finally(() => setTimeout(() => (refreshing = null), 1_000));
+  return refreshing;
+}
+
 function headers(auth: Auth, extra: Record<string, string> = {}): Record<string, string> {
   const h: Record<string, string> = { ...extra };
   if (auth.token) h.authorization = `Bearer ${auth.token}`;
@@ -92,6 +106,10 @@ export async function api<T>(
     throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach HireLens right now. Check your connection and try again.", 0);
   }
   reportNetworkOk();
+  if (res.status === 401 && auth.token && attempt < 3) {
+    const t = await freshToken();
+    if (t && t !== auth.token) return api<T>({ token: t }, path, init, 3);
+  }
   if (!res.ok) {
     // The server is restarting or overloaded: keep queued writes for later instead of losing them.
     if (init.queue && !init.form && (res.status >= 500 || res.status === 429)) {
@@ -110,6 +128,7 @@ export async function apiStream(
   body: unknown,
   onEvent: (event: string, data: unknown) => void,
   signal?: AbortSignal,
+  retried = false,
 ): Promise<void> {
   const res = await fetch(`${API_URL}${path}`, {
     method: body === null ? "GET" : "POST",
@@ -122,6 +141,10 @@ export async function apiStream(
     throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach HireLens right now. Check your connection and try again.", 0);
   });
   reportNetworkOk();
+  if (res.status === 401 && auth.token && !retried) {
+    const t = await freshToken();
+    if (t && t !== auth.token) return apiStream({ token: t }, path, body, onEvent, signal, true);
+  }
   if (!res.ok || !res.body) throw await toError(res);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

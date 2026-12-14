@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { Auth } from "./api";
+import { setTokenRefresher, type Auth } from "./api";
 import { supabase } from "./supabase";
 
 
@@ -62,7 +62,24 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setToken(session?.access_token ?? null);
       setEmail(session?.user.email ?? null);
     });
-    return () => sub.subscription.unsubscribe();
+    setTokenRefresher(async () => {
+      const { data } = await sb.auth.refreshSession();
+      return data.session?.access_token ?? null;
+    });
+    // Coming back to the tab after a long while: refresh the token before the user's first click.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void sb.auth.getSession().then(({ data }) => {
+        const exp = data.session?.expires_at ?? 0;
+        if (data.session && exp * 1000 - Date.now() < 120_000) void sb.auth.refreshSession();
+      });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      sub.subscription.unsubscribe();
+      setTokenRefresher(null);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const signOut = useCallback(async () => {

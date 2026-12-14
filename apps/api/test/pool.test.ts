@@ -183,6 +183,19 @@ describe("pool ingestion: new batch, otherwise backfill", () => {
     expect(rows.map((r) => r.external_id)).toEqual(["test-fresh", "test-undated"]);
   });
 
+  it("leaves unchanged postings untouched on refresh, and rewrites only changed ones", async () => {
+    const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, maxRows: 10_000, budget: 1e7 });
+    const p = { externalId: "test-same", title: "Test Same Role", company: "Test Co", location: "Remote", remote: true, url: "https://example.com/same", description: "Test posting", tags: [], postedAt: new Date() };
+    expect(await pool.upsert("test-churn", [p] as never)).toBe(1);
+    const ctid = async () => ((await t.db.query<{ c: string }>("select ctid::text as c from public.postings where source = 'test-churn'")) as [{ c: string }])[0].c;
+    const before = await ctid();
+    expect(await pool.upsert("test-churn", [p] as never)).toBe(0);
+    expect(await ctid()).toBe(before); // no new row version
+    await pool.upsert("test-churn", [{ ...p, description: "Test posting, updated" }] as never);
+    const [row] = await t.db.query<{ description: string }>("select description from public.postings where source = 'test-churn'");
+    expect(row!.description).toBe("Test posting, updated");
+  });
+
   it("switching embedding models clears stale vectors for re-embedding", async () => {
     const pool = new PoolIngestor(t.deps, [], { embedBatch: 10, maxAgeDays: 365, maxRows: 10_000, budget: 1e7 });
     await t.db.query("update public.postings set embedding_model = 'old-model' where embedding is not null");

@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { makePdf } from "./helpers";
 
+// Matching is hidden in the UI for now; these flows still cover it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("hirelens.jobActions", "all"));
+});
+
 // Every main screen at phone, tablet and desktop widths: nothing may overflow sideways.
 // Screenshots land in test-results/responsive/ for a visual check.
 const SIZES = [

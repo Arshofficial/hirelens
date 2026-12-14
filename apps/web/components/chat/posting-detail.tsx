@@ -12,6 +12,17 @@ import { copyText } from "@/lib/utils";
 import { useApi } from "@/lib/use-api";
 import { ago } from "./job-card";
 
+
+// Only "Apply with AI" for now; matching and the employer link are hidden (not removed).
+// Tests that cover matching turn them back on with localStorage "hirelens.jobActions" = "all".
+function showExtraActions(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem("hirelens.jobActions") === "all";
+  } catch {
+    return false;
+  }
+}
+
 export function PostingDetail({
   id,
   resumeId,
@@ -94,6 +105,8 @@ export function PostingDetail({
             <Wand2 aria-hidden="true" /> Apply with AI
           </Button>
         )}
+        {showExtraActions() && (
+          <>
         <Button
           variant="outline"
           className={running ? "hl-rim is-busy rounded-md [--hl-r:6px]" : undefined}
@@ -115,6 +128,8 @@ export function PostingDetail({
           <Button variant="outline" onClick={onNeedResume}>
             Apply on employer site <ExternalLink aria-hidden="true" />
           </Button>
+        )}
+          </>
         )}
       </div>
       <div aria-live="polite">

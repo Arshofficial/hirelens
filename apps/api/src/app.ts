@@ -113,11 +113,16 @@ export function createApp(deps: Deps) {
     return c.json({ results, embedding });
   });
 
-  // ---- cron entry point: Supabase pg_cron + pg_net POSTs here every 2 minutes ----
+  // ---- cron entry point: Supabase pg_cron + pg_net POSTs here ----
+  let lastCronTick = 0;
   app.post("/internal/pool/tick", async (c) => {
     const secret = deps.env.CRON_SECRET;
     if (!secret || c.req.header("x-cron-secret") !== secret) throw new AppError("UNAUTHORIZED", "Bad cron secret");
     if (!deps.pool) return c.json({ status: "disabled" });
+    // pg_cron may call more often than POOL_TICK_MS; refreshes are spaced out to spare the small database.
+    const now = Date.now();
+    if (now - lastCronTick < deps.env.POOL_TICK_MS - 5_000) return c.json({ status: "skipped", nextInMs: deps.env.POOL_TICK_MS - (now - lastCronTick) });
+    lastCronTick = now;
     return c.json({ result: await deps.pool.tick() });
   });
 

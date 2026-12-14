@@ -210,3 +210,38 @@ dialog.hl-modal[data-closing]::backdrop { animation: hl-backdrop-out 260ms ease-
 @keyframes hl-nudge { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(165,180,252,0.45); } 100% { box-shadow: 0 0 0 14px rgba(165,180,252,0); } }
 .hl-nudge { animation: hl-nudge 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @media (prefers-reduced-motion: reduce) { .hl-nudge { animation: none; } }
+
+/* ---------- First-load splash: two lenses glide together, the overlap lights up (the "fit"). ---------- */
+#hl-splash {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: radial-gradient(60% 50% at 50% 45%, #14142a 0%, #050507 70%);
+  transition: opacity 320ms ease, visibility 0s linear 320ms;
+}
+#hl-splash.hl-out { opacity: 0; visibility: hidden; }
+.hl-splash-inner { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.hl-lens { transform-box: fill-box; transform-origin: center; }
+.hl-lens-l { animation: hl-lens-l 700ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hl-lens-r { animation: hl-lens-r 700ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hl-lens-fit { animation: hl-fit 900ms ease-out 450ms both, hl-breathe 2.4s ease-in-out 1.4s infinite; }
+@keyframes hl-lens-l { from { transform: translateX(-9px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hl-lens-r { from { transform: translateX(9px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hl-fit { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hl-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+.hl-splash-word { font-weight: 600; letter-spacing: -0.02em; font-size: 22px; color: #f4f4f5; animation: hl-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) 350ms both; }
+.hl-splash-bar { width: 120px; height: 2px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,0.08); animation: hl-rise 500ms ease 550ms both; }
+.hl-splash-bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, transparent, #a5b4fc, transparent); animation: hl-sweep 1.1s ease-in-out infinite; }
+@keyframes hl-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#hl-splash-msg { min-height: 18px; font-size: 13px; color: #a1a1aa; text-align: center; transition: opacity 250ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .hl-lens-l, .hl-lens-r, .hl-lens-fit, .hl-splash-word, .hl-splash-bar, .hl-splash-bar::after { animation: none; }
+}
+
+/* ---------- Down / offline screen: the lenses drift apart ("lost focus"). ---------- */
+.hl-down { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(60% 50% at 50% 40%, #1a1426 0%, #050507 70%); animation: hl-fade 260ms ease-out both; }
+.hl-drift-l { animation: hl-drift-l 3.2s ease-in-out infinite; }
+.hl-drift-r { animation: hl-drift-r 3.2s ease-in-out infinite; }
+@keyframes hl-drift-l { 0%, 100% { transform: translate(-3px, 0); } 50% { transform: translate(-9px, -2px); } }
+@keyframes hl-drift-r { 0%, 100% { transform: translate(3px, 0); } 50% { transform: translate(9px, 2px); } }
+@media (prefers-reduced-motion: reduce) { .hl-drift-l, .hl-drift-r, .hl-down { animation: none; } }

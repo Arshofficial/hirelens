@@ -27,7 +27,10 @@ function friendly(message: string): string {
   if (/email not confirmed/i.test(message)) return "Confirm your email first — check your inbox for the link.";
   if (/already registered|already exists/i.test(message)) return "An account with this email already exists. Sign in instead.";
   if (/rate limit|too many/i.test(message)) return "Too many attempts. Wait a minute and try again.";
-  return message;
+  if (/password/i.test(message) && /(short|weak|least|characters)/i.test(message)) return message;
+  // Anything else (timeouts, HTTP 5xx, "Database error…") is on our side: never show raw server text.
+  if (/fetch|network|load failed/i.test(message)) return "Can't reach HireLens right now. Check your connection and try again.";
+  return "Sign-in is taking a break on our side. Give it a minute and try again — your account is safe.";
 }
 
 function LoginForm() {

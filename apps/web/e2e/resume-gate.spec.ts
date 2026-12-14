@@ -13,7 +13,8 @@ test("no resume: job actions and connectors lead to adding a resume", async ({ p
   await page.getByLabel("Message HireLens").fill("react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   const tabs = context.pages().length;
-  for (const action of ["Apply with AI", "Attach a resume to match", "Apply on employer site"]) {
+  // Match and employer-site buttons are hidden for now (SHOW_EXTRA_ACTIONS); only Apply with AI shows.
+  for (const action of ["Apply with AI"]) {
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await page.getByRole("tab", { name: "Chat" }).click();
     if (!(await page.getByRole("button", { name: /Job ID/ }).first().isVisible())) {
