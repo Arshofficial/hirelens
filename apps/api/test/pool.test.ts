@@ -502,7 +502,7 @@ describe("moving postings to a new database", () => {
 });
 
 describe("full job text in file storage", () => {
-  it("keeps a summary + skills in the row, the full text in a gzip file, and serves the full text back", async () => {
+  it("keeps a summary + skills in the row and full texts in shared chunk files; falls back when the first store fails", async () => {
     const { mkdtempSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -511,33 +511,77 @@ describe("full job text in file storage", () => {
     const { getPosting } = await import("../src/pool/search.js");
     const t = await setup();
     const files = new LocalStorage(mkdtempSync(join(tmpdir(), "hl-jobs-")));
-    jt.setJobTextStore(files);
+    const broken = { put: async () => { throw new Error("Test expired session"); }, get: async () => { throw new Error("x"); }, remove: async () => undefined };
+    const failures: string[] = [];
+    jt.setJobTextStores([{ name: "tb", store: broken }, { name: "sb", store: files }], (name) => failures.push(name));
     try {
       const pool = new PoolIngestor(t.deps, [], { embedBatch: 0, maxAgeDays: 45, budget: 1e7 });
-      const long = `Test posting intro. ${"We build things with care. ".repeat(120)} Must know Kubernetes and Terraform.`;
-      const p = { externalId: "test-long", title: "Test Platform Engineer", company: "Test Co", location: "Remote", remote: true, url: "https://example.com/long", description: long, tags: [], postedAt: new Date() };
-      expect(await pool.upsert("test-text", [p] as never)).toBe(1);
-      const [row] = await t.db.query<{ description: string; body_key: string; skills: string[]; job_code: string }>("select description, body_key, skills, job_code from public.postings where source = 'test-text'");
-      expect(row!.description.length).toBe(jt.SUMMARY_CHARS);
-      expect(row!.body_key).toMatch(/^pool\//);
-      expect(row!.skills).toEqual(expect.arrayContaining(["kubernetes", "terraform"])); // found past the summary
-      expect((await getPosting(t.db, row!.job_code)).description).toBe(long);
-      // Search still finds it by a skill that only appears in the full text.
+      const long = (n: number) => `Test posting ${n}. ${"We build things with care. ".repeat(120)} Must know Kubernetes and Terraform.`;
+      const mk = (n: number) => ({ externalId: `test-long-${n}`, title: `Test Platform Engineer ${n}`, company: "Test Co", location: "Remote", remote: true, url: `https://example.com/long/${n}`, description: long(n), tags: [], postedAt: new Date() });
+      expect(await pool.upsert("test-text", [mk(1), mk(2), mk(3)] as never)).toBe(3);
+      expect(failures).toContain("tb"); // Terabox failed, Supabase Storage took it
+      const rows = await t.db.query<{ description: string; body_key: string; skills: string[]; job_code: string }>("select description, body_key, skills, job_code from public.postings where source = 'test-text' order by external_id");
+      expect(rows.every((r) => r.description.length === jt.SUMMARY_CHARS)).toBe(true);
+      expect(new Set(rows.map((r) => jt.chunkOf(r.body_key))).size).toBe(1); // one file for the whole page
+      expect(rows[0]!.body_key.startsWith("sb:pool/")).toBe(true);
+      expect(rows[0]!.skills).toEqual(expect.arrayContaining(["kubernetes", "terraform"])); // found past the summary
+      expect((await getPosting(t.db, rows[1]!.job_code)).description).toBe(long(2));
       const hits = await t.db.query("select 1 from public.postings where search @@ websearch_to_tsquery('english', 'terraform') and source = 'test-text'");
-      expect(hits).toHaveLength(1);
-      // Same text again: no new file, no row rewrite. Changed text: new file, old one removed.
-      expect(await pool.upsert("test-text", [p] as never)).toBe(0);
-      await pool.upsert("test-text", [{ ...p, description: `${long} Updated.` }] as never);
-      const [after] = await t.db.query<{ body_key: string }>("select body_key from public.postings where source = 'test-text'");
-      expect(after!.body_key).not.toBe(row!.body_key);
-      await expect(files.get(row!.body_key)).rejects.toThrow();
-      // Pruned postings take their files with them.
+      expect(hits).toHaveLength(3);
+      // Same texts again: nothing uploaded, no row rewritten.
+      expect(await pool.upsert("test-text", [mk(1), mk(2), mk(3)] as never)).toBe(0);
+      // The chunk file stays while any posting still uses it, and goes when none does.
+      const chunkPath = jt.chunkOf(rows[0]!.body_key)!.slice(3);
+      await t.db.query("update public.postings set posted_at = now() - interval '50 days' where external_id in ('test-long-1','test-long-2')");
+      await pool.prune();
+      await expect(files.get(chunkPath)).resolves.toBeTruthy();
       await t.db.query("update public.postings set posted_at = now() - interval '50 days' where source = 'test-text'");
       await pool.prune();
-      await expect(files.get(after!.body_key)).rejects.toThrow();
+      await expect(files.get(chunkPath)).rejects.toThrow();
     } finally {
       jt.setJobTextStore(null);
       await t.db.close();
     }
+  });
+});
+
+describe("Terabox store", () => {
+  it("uploads with precreate → upload → create, downloads via the dlink, and deletes", async () => {
+    const { TeraboxStorage } = await import("../src/services/terabox.js");
+    const calls: string[] = [];
+    const saved = new Map<string, Uint8Array>();
+    let pending: Uint8Array | null = null;
+    const fake = (async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const m = url.searchParams.get("method");
+      calls.push(m ?? url.pathname);
+      const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+      expect(new Headers(init?.headers).get("cookie")).toContain("ndus=test-ndus");
+      if (m === "precreate") return ok({ errno: 0, uploadid: "test-up", block_list: [0] });
+      if (m === "upload") {
+        const fd = init!.body as FormData;
+        pending = new Uint8Array(await (fd.get("file") as Blob).arrayBuffer());
+        return ok({ md5: "x" });
+      }
+      if (m === "create") {
+        saved.set(new URLSearchParams(String(init!.body)).get("path")!, pending!);
+        return ok({ errno: 0 });
+      }
+      if (m === "download") return new Response(null, { status: 302, headers: { location: `https://test-dl.example/${encodeURIComponent(url.searchParams.get("path")!)}` } });
+      if (url.hostname === "test-dl.example") return new Response(Buffer.from(saved.get(decodeURIComponent(url.pathname.slice(1)))!), { status: 200 });
+      if (m === "filemanager") {
+        for (const p of JSON.parse(new URLSearchParams(String(init!.body)).get("filelist")!) as string[]) saved.delete(p);
+        return ok({ errno: 0 });
+      }
+      if (url.pathname.endsWith("/api/user/getinfo")) return ok({ errno: 0 });
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+    const tb = new TeraboxStorage({ ndus: "test-ndus", jsToken: "test-js", bdstoken: "test-bds", fetchImpl: fake });
+    expect(await tb.ping()).toBe(true);
+    await tb.put("pool/test.json.gz", new Uint8Array([1, 2, 3]));
+    expect(calls).toEqual(["/api/user/getinfo", "precreate", "upload", "create"]);
+    expect([...(await tb.get("pool/test.json.gz"))]).toEqual([1, 2, 3]);
+    await tb.remove("pool/test.json.gz");
+    expect(saved.size).toBe(0);
   });
 });

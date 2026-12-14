@@ -7,8 +7,9 @@ import { loadEnv } from "./env.js";
 import { createLogger } from "./lib/logger.js";
 import { createProviders } from "./llm/index.js";
 import { LlmService } from "./llm/service.js";
-import { LocalStorage, SupabaseStorage } from "./services/storage.js";
-import { setJobTextStore } from "./pool/jobtext.js";
+import { LocalStorage, SupabaseStorage, type Storage } from "./services/storage.js";
+import { setJobTextStores } from "./pool/jobtext.js";
+import { TeraboxStorage } from "./services/terabox.js";
 import { Worker } from "./worker.js";
 import { PoolIngestor } from "./pool/ingest.js";
 import { createSources } from "./pool/sources.js";
@@ -28,12 +29,26 @@ const storage =
 if (storage instanceof SupabaseStorage) await storage.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "storage_bucket_check_failed"));
 
 let worker: Worker | null = null;
-// Full job descriptions: gzip files in their own bucket, off the database disk.
+// Full job descriptions: gzip chunk files off the database disk. Terabox first (when its session is set),
+// Supabase Storage (or local disk) as the fallback, so an expired Terabox session never loses a posting.
 if (env.JOB_TEXT_STORE) {
-  const jobs =
+  const list: { name: string; store: Storage }[] = [];
+  if (env.TERABOX_NDUS && env.TERABOX_JSTOKEN && env.TERABOX_BDSTOKEN) {
+    const tb = new TeraboxStorage({ ndus: env.TERABOX_NDUS, jsToken: env.TERABOX_JSTOKEN, bdstoken: env.TERABOX_BDSTOKEN, base: env.TERABOX_BASE, uploadHost: env.TERABOX_UPLOAD_HOST });
+    list.push({ name: "tb", store: tb });
+    void tb.ping().then((ok) => (ok ? log.info("terabox_ok") : log.warn("terabox_session_invalid: refresh TERABOX_NDUS/JSTOKEN/BDSTOKEN")));
+  }
+  const fallback =
     env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, "jobs") : new LocalStorage(`${env.LOCAL_STORAGE_DIR}/jobs`);
-  if (jobs instanceof SupabaseStorage) await jobs.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "jobs_bucket_check_failed"));
-  setJobTextStore(jobs);
+  if (fallback instanceof SupabaseStorage) await fallback.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "jobs_bucket_check_failed"));
+  list.push({ name: "sb", store: fallback });
+  let warned = 0;
+  setJobTextStores(list, (name, err) => {
+    if (Date.now() - warned > 600_000) {
+      warned = Date.now();
+      log.warn({ store: name, err: err.message.slice(0, 200) }, "job_text_store_failed");
+    }
+  });
 }
 const deps: Deps = { env, db, llm, storage, log, kickWorker: () => worker?.kick() };
 if (env.WORKER_ENABLED) {

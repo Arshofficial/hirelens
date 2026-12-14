@@ -1,4 +1,4 @@
-import { bodyHash, putJobText, removeJobTexts, summarize } from "./jobtext.js";
+import { bodyHash, putJobTexts, releaseJobTexts, summarize } from "./jobtext.js";
 import { detectSkills } from "./suggest.js";
 import type { Deps } from "../deps.js";
 import { toVector, type Queryable } from "../db/index.js";
@@ -232,21 +232,17 @@ export class PoolIngestor {
         )
       ).map((r) => [r.external_id, r]),
     );
-    for (const p of fresh) {
+    // Full texts that are new or changed go up together, as one chunk file.
+    const prepared = fresh.map((p) => {
+      const full = p.description ?? "";
+      return { p, code: jobCode(source, p.externalId), full, hash: bodyHash(full), had: known.get(p.externalId) };
+    });
+    const keys = await putJobTexts(prepared.filter((x) => x.had?.body_hash !== x.hash).map((x) => ({ code: x.code, text: x.full })));
+    const replaced: string[] = [];
+    for (const { p, code, full, hash, had } of prepared) {
       try {
-        const code = jobCode(source, p.externalId);
-        const full = p.description ?? "";
-        const hash = bodyHash(full);
-        const had = known.get(p.externalId);
-        let key = had?.body_hash === hash ? had.body_key : null;
-        if (had?.body_hash !== hash) {
-          try {
-            key = await putJobText(code, full);
-          } catch (e) {
-            key = null; // store unavailable: keep the summary now, the next refresh uploads it
-            this.deps.log.warn({ source, err: (e as Error).message }, "job_text_upload_failed");
-          }
-        }
+        // Unchanged text keeps its file; changed text gets the new one (or none: the summary until the next try).
+        const key = had?.body_hash === hash ? had.body_key : (keys.get(code) ?? null);
         const skills = detectSkills(`${p.title}\n${p.tags.join(" ")}\n${full}`).slice(0, 40);
         const [row] = await q.query<{ inserted: boolean }>(
           `insert into public.postings (job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at, skills, body_key, body_hash)
@@ -270,12 +266,13 @@ export class PoolIngestor {
           [code, source, p.externalId, p.title.slice(0, 300), p.company.slice(0, 200), p.location.slice(0, 200), p.remote, p.country ?? null, p.url, summarize(full), p.tags, p.postedAt, skills, key, hash],
         );
         if (row?.inserted) inserted++;
-        // The text changed: its old file is no longer used.
-        if (row && had?.body_key && had.body_key !== key) await removeJobTexts([had.body_key]);
+        if (row && had?.body_key && had.body_key !== key) replaced.push(had.body_key);
       } catch (e) {
         this.deps.log.warn({ source, externalId: p.externalId, err: (e as Error).message }, "posting_upsert_failed");
       }
     }
+    // Chunk files that no posting uses any more.
+    if (replaced.length) await releaseJobTexts(q, replaced).catch(() => 0);
     return inserted;
   }
 
@@ -382,7 +379,7 @@ export class PoolIngestor {
          returning id, body_key`,
         [this.opts.maxAgeDays],
       );
-      await removeJobTexts(gone.map((g) => (g as { body_key: string | null }).body_key).filter((k): k is string => !!k));
+      await releaseJobTexts(this.deps.db, gone.map((g) => (g as { body_key: string | null }).body_key)).catch(() => 0);
       if (gone.length < 1000) break;
     }
     await this.deps.db.query("delete from public.ingest_runs where created_at < now() - interval '14 days'");
