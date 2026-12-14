@@ -11,7 +11,7 @@ import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
 import { fillPayload } from "@/lib/fill-payload";
 import { nativeApplyBrowser } from "@/lib/native";
-import { useExtensionPresent } from "@/lib/extension";
+import { tellExtensionCurrent, useExtensionPresent } from "@/lib/extension";
 import { whenOnline } from "@/lib/network";
 import { chatGptPlusPrice } from "@/lib/plus-price";
 import { useSession } from "@/lib/session";
@@ -542,28 +542,33 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
       )}
       {platform === "computer" ? (
         <div className="space-y-2">
-          <p className="-mt-1 text-[11px] leading-snug text-zinc-500">Applying through Claude or ChatGPT works best on their paid plans.</p>
-          {aiChoice("anthropic", true)}
-          {aiChoice("openai", false)}
-          {self}
           <Choice
             key="extension"
             title="HireLens extension (Chrome, Edge)"
-            badge={extension ? "Installed" : undefined}
+            featured
+            badge={extension ? "Installed · Recommended" : "Recommended"}
             body={
               extension
-                ? "Open the job, then click the HireLens button in your toolbar: it fills the form and attaches your resume in your own browser. You check it and submit."
+                ? "Open the job and go to its application form, even if the site asks you to sign in first. Then click the HireLens button in the toolbar (or press Alt+Shift+H) and “Fill this page”. You check it and submit."
                 : "Fills the employer's form in your own browser, with your resume attached, in one click. You check it and submit."
             }
             action={
               extension && app.jobUrl ? (
-                <Button size="sm" variant="outline" asChild>
-                  <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
+                <Button size="sm" asChild>
+                  <a
+                    href={app.jobUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      tellExtensionCurrent(app.id, `${app.role} · ${app.company}`);
+                      setAsked("self");
+                    }}
+                  >
                     Open the job <ExternalLink aria-hidden="true" />
                   </a>
                 </Button>
               ) : (
-                <Button size="sm" variant="outline" asChild>
+                <Button size="sm" asChild>
                   <a href="/extension/" target="_blank" rel="noopener noreferrer">
                     Get the extension
                   </a>
@@ -571,6 +576,10 @@ function ApplyChoices({ app, kit, device, onChange, onOpenTracker }: { app: Appl
               )
             }
           />
+          <p className="pt-2 text-[11px] leading-snug text-zinc-500">Or let your AI help: Claude and ChatGPT work best on their paid plans.</p>
+          {aiChoice("anthropic", false)}
+          {aiChoice("openai", false)}
+          {self}
         </div>
       ) : platform === "ios" ? (
         <div className="space-y-2">{yourself}</div>

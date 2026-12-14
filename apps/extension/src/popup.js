@@ -56,9 +56,9 @@ async function fill(token, id, tab, status) {
   const data = { fields: contact(kit.resume), coverNote: kit.coverNote, answers: kit.answers, resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
   await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["fill.js"] });
   const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: (d) => window.__hirelensFill && window.__hirelensFill(d), args: [data] });
-  let filled = 0, attached = false;
-  for (const r of results) { try { const v = JSON.parse(r.result || "{}"); filled += v.filled || 0; attached = attached || v.resume; } catch {} }
-  status.textContent = `Filled ${filled} field${filled === 1 ? "" : "s"}${attached ? " · resume attached" : ""}. Check everything, complete any step the site asks for, then submit.`;
+  let filled = 0, attached = false, left = 0;
+  for (const r of results) { try { const v = JSON.parse(r.result || "{}"); filled += v.filled || 0; left += v.left || 0; attached = attached || v.resume; } catch {} }
+  status.textContent = `Filled ${filled} field${filled === 1 ? "" : "s"}${attached ? " · resume attached" : ""}.${left ? ` ${left} left for you (choices, location, questions).` : ""} Check everything, complete any step the site asks for, then submit.`;
 }
 
 async function main() {
@@ -75,19 +75,24 @@ async function main() {
     return h(`<p class="status error">${esc(e.message)}</p>`);
   }
   if (!list.length) return h(`<p>No prepared applications yet.</p><p class="muted">In HireLens, open a job and press Apply with AI. It appears here.</p><a class="btn" href="${WEB}/" target="_blank">Open HireLens</a>`);
-  const ranked = [...list].sort((a, b) => closeness(b.jobUrl, tab?.url) - closeness(a.jobUrl, tab?.url));
+  // First choice: the job matching this page's site; next, the job last opened from HireLens (within 6 hours),
+  // since job boards and sign-ins often lead to an employer site with a different address.
+  const { current } = await chrome.storage.local.get("current");
+  const recent = current && Date.now() - current.at < 6 * 3600_000 ? current.id : null;
+  const score = (a) => closeness(a.jobUrl, tab?.url) * 10 + (a.id === recent ? 5 : 0) + (a.applied ? -1 : 0);
+  const ranked = [...list].sort((a, b) => score(b) - score(a));
   const best = ranked[0];
-  const matched = closeness(best.jobUrl, tab?.url) > 0;
+  const matched = closeness(best.jobUrl, tab?.url) > 0 || best.id === recent;
   h(`<label>Application
        <select id="pick">${ranked.map((a) => `<option value="${esc(a.id)}">${esc(a.role)} · ${esc(a.company)}${a.applied ? " (applied)" : ""}</option>`).join("")}</select></label>
-     ${matched ? "" : `<p class="muted small">This page isn't one of your prepared jobs. Pick the right one, or open its link.</p>`}
+     ${matched ? (best.id === recent && !closeness(best.jobUrl, tab?.url) ? `<p class="muted small">The job you opened from HireLens.</p>` : "") : `<p class="muted small">Pick the job this form is for.</p>`}
      <div class="row"><button class="primary" id="fill">Fill this page</button><button id="open">Open job</button></div>
      <button id="applied">I submitted it</button>
      <p id="status" class="muted small">HireLens never submits for you.</p>`);
   const pick = document.getElementById("pick");
   const status = document.getElementById("status");
-  const current = () => list.find((a) => a.id === pick.value);
-  document.getElementById("open").onclick = () => current()?.jobUrl && chrome.tabs.create({ url: current().jobUrl });
+  const selected = () => list.find((a) => a.id === pick.value);
+  document.getElementById("open").onclick = () => selected()?.jobUrl && chrome.tabs.create({ url: selected().jobUrl });
   document.getElementById("fill").onclick = async (e) => {
     e.target.disabled = true;
     try { await fill(token, pick.value, tab, status); } catch (err) { status.className = "status error"; status.textContent = err.message; }

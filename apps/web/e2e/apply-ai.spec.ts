@@ -27,10 +27,11 @@ test("Apply with AI: HireLens writes the kit; Claude (via the connector) or the 
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
   expect(context.pages().length).toBe(pages);
   await expect(flow.getByText("How do you want to apply?")).toBeVisible();
-  // On a computer: Claude first, then ChatGPT, then Live Apply.
+  // On a computer: the HireLens extension first, then Claude, ChatGPT, and Live Apply last.
   const order = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
   const at = (name: string) => order.findIndex((t) => t.startsWith(name));
-  expect(at("Apply with Claude")).toBeGreaterThanOrEqual(0);
+  expect(at("HireLens extension")).toBe(0);
+  expect(at("Apply with Claude")).toBeGreaterThan(0);
   expect(at("Apply with Claude")).toBeLessThan(at("Apply with ChatGPT"));
   expect(at("Apply with ChatGPT")).toBeLessThan(at("Live Apply"));
   // The kit is open on white paper: the resume drawn as it prints, the cover note and the answers.

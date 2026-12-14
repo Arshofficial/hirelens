@@ -28,3 +28,8 @@ export function sendTokenToExtension(token: string, timeoutMs = 4000): Promise<b
     window.postMessage({ type: "hirelens-extension-connect", token }, location.origin);
   });
 }
+
+/** Tell the extension which job the user is about to open, so it picks it on the employer's form. */
+export function tellExtensionCurrent(applicationId: string, label: string) {
+  window.postMessage({ type: "hirelens-extension-current", applicationId, label }, location.origin);
+}

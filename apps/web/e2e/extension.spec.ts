@@ -35,7 +35,10 @@ test("browser extension: connect from HireLens, fill the employer form with resu
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 45_000 });
   await expect(flow.getByText("HireLens extension (Chrome, Edge)")).toBeVisible();
-  await expect(flow.getByText("Installed")).toBeVisible();
+  await expect(flow.getByText("Installed · Recommended")).toBeVisible();
+  // "Open the job" tells the extension which job this is, so it's picked even on a different site.
+  const [jobTab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
+  await jobTab.close();
 
   // Connect this browser on /extension/.
   await page.goto("http://localhost:3000/extension/");
@@ -51,12 +54,20 @@ test("browser extension: connect from HireLens, fill the employer form with resu
   const formTabId = await helper.evaluate(async () => (await chrome.tabs.query({ url: "http://localhost:3000/e2e-test-form.html" }))[0]!.id!);
   await helper.goto(`chrome-extension://${id}/popup.html?tab=${formTabId}`);
   await expect(helper.getByLabel("Application")).toBeVisible({ timeout: 15_000 });
+  await expect(helper.getByText("The job you opened from HireLens.")).toBeVisible();
   await helper.getByRole("button", { name: "Fill this page" }).click();
   await expect(helper.getByText(/Filled \d+ fields? · resume attached/)).toBeVisible({ timeout: 60_000 });
   await expect(form.locator("#fn")).toHaveValue("Test");
   await expect(form.locator("#em")).toHaveValue("test.extension@example.com");
   expect(await form.locator("#cv").evaluate((el: HTMLInputElement) => el.files?.[0]?.type)).toBe("application/pdf");
   await expect(form.getByRole("heading", { name: /Test Live Role/ })).toBeVisible(); // never submitted
+  // An Ashby-style form: a plain "Name" field is filled; location and LinkedIn (not in this resume) are left for the user.
+  await form.goto("http://localhost:3000/e2e-ashby-form.html");
+  await helper.goto(`chrome-extension://${id}/popup.html?tab=${formTabId}`);
+  await helper.getByRole("button", { name: "Fill this page" }).click();
+  await expect(helper.locator("#status")).toContainText("Filled 2 fields · resume attached. 2 left for you", { timeout: 60_000 });
+  await expect(form.locator("#_systemfield_name")).toHaveValue("Test Extensioncandidate");
+  await expect(form.locator("#_systemfield_email")).toHaveValue("test.extension@example.com");
   await helper.getByRole("button", { name: "I submitted it" }).click();
   await expect(helper.getByText("Marked as applied in your HireLens tracker.")).toBeVisible();
   await ctx.close();

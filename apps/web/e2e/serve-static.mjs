@@ -10,9 +10,9 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
   // Live Apply e2e: a stand-in employer application form.
-  if (path === "/e2e-test-form.html") {
+  if (path === "/e2e-test-form.html" || path === "/e2e-ashby-form.html") {
     res.writeHead(200, { "content-type": "text/html" });
-    return res.end(await readFile(join(process.cwd(), "e2e", "test-employer-form.html")));
+    return res.end(await readFile(join(process.cwd(), "e2e", path === "/e2e-test-form.html" ? "test-employer-form.html" : "test-ashby-form.html")));
   }
   let file = join(root, path);
   try {

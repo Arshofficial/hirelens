@@ -13,6 +13,14 @@
     [/full.?name|^name$|your name|candidate name/, "fullName"],
   ];
   function words(s) { return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(function (w) { return w.length > 3; }); }
+  // The field's own visible label (e.g. "Name", "LinkedIn:"), without placeholder or attribute noise.
+  function ownLabel(el) {
+    var byFor = el.id ? el.ownerDocument.querySelector('label[for="' + CSS.escape(el.id) + '"]') : null;
+    var wrap = el.closest("label");
+    var by = el.getAttribute("aria-labelledby");
+    var labelled = by ? by.split(/\s+/).map(function (i) { var n = el.ownerDocument.getElementById(i); return n ? n.textContent : ""; }).join(" ") : "";
+    return ((byFor && byFor.textContent) || (wrap && wrap.textContent) || labelled || el.getAttribute("aria-label") || "").replace(/[*:]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  }
   function label(el) {
     var byFor = el.id ? el.ownerDocument.querySelector('label[for="' + CSS.escape(el.id) + '"]') : null;
     var wrap = el.closest("label");
@@ -42,6 +50,9 @@
         if (el.tagName === "TEXTAREA" && /cover|motivation|why|about you|additional/.test(l) && data.coverNote) { set(el, data.coverNote); filled.push("cover"); return; }
       }
       for (var i = 0; i < rules.length; i++) if (rules[i][0].test(l) && f[rules[i][1]]) { set(el, f[rules[i][1]]); filled.push(rules[i][1]); return; }
+      // A field labelled just "Name" (or named name / full_name / _systemfield_name) takes the full name.
+      var own = ownLabel(el), nm = (el.getAttribute("name") || el.id || "").toLowerCase();
+      if (f.fullName && (/^(full |your |candidate )?name$/.test(own) || /(^|[_-])(full_?)?name$/.test(nm))) { set(el, f.fullName); filled.push("fullName"); }
     });
   }
   function attach(doc, resume) {
@@ -61,11 +72,25 @@
       return true;
     } catch (e) { return false; }
   }
+  // Visible empty fields (text, choices, files) the user still has to complete themselves.
+  function leftFor(doc) {
+    var n = 0;
+    doc.querySelectorAll("input, textarea, select").forEach(function (el) {
+      if (!el.offsetParent || el.disabled) return;
+      var type = (el.getAttribute("type") || "text").toLowerCase();
+      if (type === "hidden" || type === "submit" || type === "button") return;
+      if (type === "file") { if (!el.files || !el.files.length) n++; return; }
+      if (type === "checkbox" || type === "radio") return;
+      if (!el.value) n++;
+    });
+    return n;
+  }
   window.__hirelensFill = function (data) {
     var filled = [], attached = false;
     var docs = [document];
     Array.prototype.forEach.call(document.querySelectorAll("iframe"), function (fr) { try { if (fr.contentDocument) docs.push(fr.contentDocument); } catch (e) {} });
     docs.forEach(function (doc) { fillDoc(doc, data, filled); if (!attached) attached = attach(doc, data.resume); });
-    return JSON.stringify({ filled: filled.length, resume: attached });
+    var left = docs.reduce(function (n, d) { return n + leftFor(d); }, 0);
+    return JSON.stringify({ filled: filled.length, resume: attached, left: left });
   };
 })();

@@ -52,6 +52,10 @@ function fill() {
         if (el instanceof HTMLTextAreaElement && /cover|motivation|why|about you|additional/.test(l) && d.coverNote) return set(el, d.coverNote);
       }
       for (const [re, key] of rules) if (re.test(l) && f[key]) return set(el, f[key]!);
+      // A field labelled just "Name" (or named name / full_name) takes the full name.
+      const own = (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent) || el.closest("label")?.textContent || el.getAttribute("aria-label") || "";
+      const nm = (el.getAttribute("name") || el.id || "").toLowerCase();
+      if (f.fullName && (/^(full |your |candidate )?name$/.test(own.replace(/[*:]/g, " ").replace(/\s+/g, " ").trim().toLowerCase()) || /(^|[_-])(full_?)?name$/.test(nm))) return set(el, f.fullName);
     });
     alert(`HireLens filled ${n} field${n === 1 ? "" : "s"}. Attach your resume, check everything, then submit.`);
   };
