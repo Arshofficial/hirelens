@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowUp, Briefcase, FileText, Gauge, Gift, UserRound, BookOpen, KanbanSquare, Loader2, Menu, Paperclip, Plus, SquarePen } from "lucide-react";
-import type { CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto, ReferralMeDto } from "@hirelens/shared";
+import type { AdminAlertDto, CitedChunk, DocumentDto, HomeDto, MeDto, PoolStatsDto, PostingDto, ReferralMeDto } from "@hirelens/shared";
 import { ApiStatus } from "@/components/api-status";
+import { AdminAlerts } from "@/components/admin-alerts";
 import { NetworkBanner } from "@/components/network-banner";
 import { isOnline, useNetwork } from "@/lib/network";
 import { Citation } from "@/components/citation";
@@ -172,10 +173,14 @@ export default function Home() {
     return r;
   }, [auth, signedIn]);
 
+  const [adminAlerts, setAdminAlerts] = useState<AdminAlertDto[]>([]);
   const loadHome = useCallback(() => {
     if (!signedIn) return;
     api<MeDto>(auth, "/v1/me")
-      .then((me) => setHome(me.home))
+      .then((me) => {
+        setHome(me.home);
+        setAdminAlerts(me.adminAlerts ?? []);
+      })
       .catch(() => undefined);
   }, [auth, signedIn]);
   useEffect(() => setHomeChoiceState(getHomeChoice()), []);
@@ -517,6 +522,7 @@ export default function Home() {
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <ApiStatus />
         {signedIn && <NetworkBanner auth={auth} />}
+        <AdminAlerts alerts={adminAlerts} />
         <header className="relative flex items-center justify-center gap-3 px-4 pt-3">
           {/* Phones: the sidebar is a drawer, opened from here. */}
           <button

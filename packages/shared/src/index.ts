@@ -385,7 +385,11 @@ export type MeDto = {
   budget: { dailyTokens: number; usedToday: number };
   /** Where the user works from (their choice, resume or device time zone); null if unknown. */
   home: HomeDto | null;
+  /** Operational warnings, sent to admins only (e.g. the Terabox session expired). */
+  adminAlerts?: AdminAlertDto[];
 };
+
+export type AdminAlertDto = { id: string; level: "warning" | "error"; title: string; detail: string };
 
 export const DEMO_HEADER = "x-hirelens-demo";
 

@@ -285,3 +285,22 @@ describe("missing original file", () => {
     expect(await res.text()).toContain("Test extracted text");
   });
 });
+
+describe("admin alerts", () => {
+  it("are sent to admins only, and name the expired Terabox session", async () => {
+    const ops = await import("../src/services/ops-alerts.js");
+    const t = await setup({ ADMIN_EMAILS: "test.admin@example.com" });
+    ops.opsConfigure({ teraboxConfigured: true, pauseAtDbMb: 0 });
+    ops.opsTerabox(false);
+    const admin = { authorization: `Bearer dev:${USER_A}:test.admin@example.com` };
+    const a = (await (await t.app.request("/v1/me", { headers: admin })).json()) as { adminAlerts?: { id: string }[] };
+    expect(a.adminAlerts?.map((x) => x.id)).toContain("terabox-session");
+    const u = (await (await t.app.request("/v1/me", { headers: auth(USER_B) })).json()) as { adminAlerts?: unknown };
+    expect(u.adminAlerts).toBeUndefined();
+    ops.opsTerabox(true);
+    const b = (await (await t.app.request("/v1/me", { headers: admin })).json()) as { adminAlerts?: { id: string }[] };
+    expect(b.adminAlerts ?? []).toHaveLength(0);
+    ops.opsConfigure({ teraboxConfigured: false, pauseAtDbMb: 0 });
+    await t.db.close();
+  });
+});

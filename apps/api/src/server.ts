@@ -10,6 +10,7 @@ import { LlmService } from "./llm/service.js";
 import { LocalStorage, SupabaseStorage, type Storage } from "./services/storage.js";
 import { setJobTextStores } from "./pool/jobtext.js";
 import { TeraboxStorage } from "./services/terabox.js";
+import { opsConfigure, opsStoreFailed, opsTerabox } from "./services/ops-alerts.js";
 import { Worker } from "./worker.js";
 import { PoolIngestor } from "./pool/ingest.js";
 import { createSources } from "./pool/sources.js";
@@ -36,14 +37,23 @@ if (env.JOB_TEXT_STORE) {
   if (env.TERABOX_NDUS && env.TERABOX_JSTOKEN && env.TERABOX_BDSTOKEN) {
     const tb = new TeraboxStorage({ ndus: env.TERABOX_NDUS, jsToken: env.TERABOX_JSTOKEN, bdstoken: env.TERABOX_BDSTOKEN, base: env.TERABOX_BASE, uploadHost: env.TERABOX_UPLOAD_HOST });
     list.push({ name: "tb", store: tb });
-    void tb.ping().then((ok) => (ok ? log.info("terabox_ok") : log.warn("terabox_session_invalid: refresh TERABOX_NDUS/JSTOKEN/BDSTOKEN")));
+    // Check the session now and hourly; admins see a warning in the app when it has expired.
+    const check = () =>
+      void tb.ping().then((ok) => {
+        opsTerabox(ok);
+        if (!ok) log.warn("terabox_session_invalid: refresh TERABOX_NDUS/JSTOKEN/BDSTOKEN");
+      });
+    check();
+    setInterval(check, 3600_000).unref();
   }
   const fallback =
     env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, "jobs") : new LocalStorage(`${env.LOCAL_STORAGE_DIR}/jobs`);
   if (fallback instanceof SupabaseStorage) await fallback.ensureBucket().catch((e: Error) => log.warn({ err: e.message }, "jobs_bucket_check_failed"));
   list.push({ name: "sb", store: fallback });
   let warned = 0;
+  opsConfigure({ teraboxConfigured: list.some((s) => s.name === "tb"), pauseAtDbMb: env.POOL_PAUSE_AT_DB_MB });
   setJobTextStores(list, (name, err) => {
+    opsStoreFailed(name, err.message);
     if (Date.now() - warned > 600_000) {
       warned = Date.now();
       log.warn({ store: name, err: err.message.slice(0, 200) }, "job_text_store_failed");
@@ -89,6 +99,19 @@ if (env.POOL_ENABLED) {
   // Embed new postings in small batches between refreshes, so resume ranking covers the pool sooner.
   embedTimer = setInterval(() => void deps.pool!.embedBatch().catch(() => undefined), env.POOL_EMBED_MS);
   log.info({ sources: sources.map((s) => s.key), everyMs: env.POOL_TICK_MS }, "pool_enabled");
+  // Keep the free Render API awake (so the in-process refresh keeps running): Supabase pg_cron pings /health.
+  // No secret involved; set up here so a new database needs no manual SQL.
+  if (env.PUBLIC_API_URL && env.NODE_ENV === "production") {
+    const url = `${env.PUBLIC_API_URL.replace(/\/$/, "")}/health`;
+    await db
+      .exec(
+        `create extension if not exists pg_net;
+         create extension if not exists pg_cron;
+         select cron.schedule('hirelens-keepawake', '*/10 * * * *', $c$select net.http_get(url := '${url.replace(/'/g, "")}', timeout_milliseconds := 30000)$c$);`,
+      )
+      .then(() => log.info({ url }, "keepawake_scheduled"))
+      .catch((e: Error) => log.warn({ err: e.message }, "keepawake_not_scheduled"));
+  }
 }
 
 const app = createApp(deps);

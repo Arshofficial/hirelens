@@ -1,3 +1,4 @@
+import { adminAlerts } from "../services/ops-alerts.js";
 import { randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -189,6 +190,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       isAdmin: pr.isAdmin,
       budget: { dailyTokens: pr.budget, usedToday: await tokensUsedToday(deps.db, pr.subject) },
       home: await resolveHome(c),
+      ...(pr.isAdmin ? { adminAlerts: await adminAlerts(deps.db) } : {}),
     };
     return c.json(body);
   });
