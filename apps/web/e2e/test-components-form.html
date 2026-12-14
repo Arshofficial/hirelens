@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Test Employer – web-component form</title></head>
+<body>
+<h1>Test Components Role</h1>
+<script>
+// A stand-in for SmartRecruiters-style forms: every field lives inside a web component's shadow root.
+class TestInput extends HTMLElement {
+  connectedCallback() {
+    const r = this.attachShadow({ mode: "open" });
+    const tag = this.getAttribute("type") === "textarea" ? "textarea" : "input";
+    r.innerHTML = `<label for="f">${this.getAttribute("label") || ""}</label><${tag} id="f" type="${this.getAttribute("type") || "text"}"></${tag}>`;
+  }
+  get value() { return this.shadowRoot.querySelector("input,textarea").value; }
+}
+class TestDrop extends HTMLElement {
+  connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = `<label>Choose a file or drop it here</label><input type="file">`; }
+  get files() { return this.shadowRoot.querySelector("input").files; }
+}
+customElements.define("test-input", TestInput);
+customElements.define("test-drop", TestDrop);
+</script>
+<input type="file" aria-label="Upload profile image">
+<test-drop id="resume-drop"></test-drop>
+<test-input id="first-name-input" label="First name" autocomplete="given-name"></test-input>
+<test-input id="last-name-input" label="Last name" autocomplete="family-name"></test-input>
+<test-input id="email-input" label="Email" type="email" autocomplete="email"></test-input>
+<test-input id="confirm-email-input" label="Confirm your email" type="email"></test-input>
+<test-input id="city-input" label="City"></test-input>
+<test-input id="hiring-manager-message-input" label="Message to the Hiring Manager" type="textarea"></test-input>
+<button type="button">Submit</button>
+</body></html>
