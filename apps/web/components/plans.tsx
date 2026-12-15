@@ -99,15 +99,19 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
           prefill: order.email ? { email: order.email } : {},
           theme: { color: "#7c3aed" },
           modal: { ondismiss: () => reject(new Error("dismissed")) },
+          retry: { enabled: true },
           handler: (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
             api(auth, "/v1/billing/verify", { method: "POST", body: { orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature } })
               .then(() => resolve())
               .catch(reject);
           },
         });
-        rz.on("payment.failed", () => reject(new Error("The payment didn't go through. No money was taken, or it will be refunded.")));
+        // A failed attempt (cancelled, bank page closed) leaves Razorpay's window open to try again: keep waiting.
+        // Only closing the window ends it; a later success still lands in the handler (and the webhook).
+        rz.on("payment.failed", () => setError("That attempt didn't go through. Try again in the payment window; no money was taken for it."));
         rz.open();
       }).finally(restore);
+      setError(null);
       setDone(true);
       onPaid();
     } catch (e) {
