@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "Hirelens AI for Android", description: "Apply from your phone: the Hirelens AI Android app fills employer forms and attaches your tailored resume.", alternates: { canonical: "/android/" }, openGraph: { title: "Hirelens AI for Android", description: "Apply from your phone: the Hirelens AI Android app fills employer forms and attaches your tailored resume.", url: "/android/", images: ["/og.png"] } };
+export const metadata: Metadata = { title: "Hirelens AI for Android", description: "Apply from your phone: the Hirelens AI Android app fills employer forms and attaches your Hirelens AI resume.", alternates: { canonical: "/android/" }, openGraph: { title: "Hirelens AI for Android", description: "Apply from your phone: the Hirelens AI Android app fills employer forms and attaches your Hirelens AI resume.", url: "/android/", images: ["/og.png"] } };
 
 // The APK is published as a GitHub release asset; this page links to the latest one.
 const APK_URL = process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://github.com/Arshofficial/hirelens/releases/download/android-latest/HireLens.apk";

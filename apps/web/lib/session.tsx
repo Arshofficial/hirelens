@@ -25,7 +25,7 @@ export function safeGet(store: Storage | undefined, k: string) {
     return null;
   }
 }
-function safeSet(store: Storage | undefined, k: string, v: string | null) {
+export function safeSet(store: Storage | undefined, k: string, v: string | null) {
   try {
     if (v === null) store?.removeItem(k);
     else store?.setItem(k, v);

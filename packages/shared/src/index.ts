@@ -563,8 +563,87 @@ export const ApplyDetails = z.object({
   workAuthorization: z.string().trim().max(120).optional(),
   currentCompany: z.string().trim().max(80).optional(),
   currentTitle: z.string().trim().max(80).optional(),
+  /** Portfolio or personal site. */
+  website: z.string().trim().max(200).optional(),
+  /** Open to relocating: "Yes", "No", or the person's own words. */
+  relocate: z.string().trim().max(80).optional(),
+  /** Preferred way of working: remote, hybrid, on-site, or any. */
+  workMode: z.string().trim().max(40).optional(),
 });
 export type ApplyDetails = z.infer<typeof ApplyDetails>;
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const ROLE_WORDS = /\b(developer|engineer|manager|analyst|designer|intern|lead|consultant|scientist|architect|specialist|officer|executive|associate|administrator|programmer|founder|director|head|tester|devops|sre)\b/i;
+
+/**
+ * Details that can be read straight from a resume's text, offered as suggestions the person checks at sign-up:
+ * city (header line), current company and title (the role marked Present), total experience (from dated roles),
+ * portfolio site. Nothing is guessed when the text doesn't say it.
+ */
+export function suggestDetails(text: string, now = new Date()): ApplyDetails {
+  const out: ApplyDetails = {};
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  // City: a "City, Country/State" piece in the header.
+  for (const l of lines.slice(0, 8)) {
+    const m = l.split(/\s*[|•·]\s*/).map((p) => p.trim()).find((p) => /^[\p{Lu}][\p{L} .'-]{1,30},\s*[\p{Lu}][\p{L} .'-]{1,30}$/u.test(p) && !/@|\d/.test(p));
+    if (m) {
+      out.city = m;
+      break;
+    }
+  }
+  const site = text.match(/\b(?:https?:\/\/)?(?:www\.)?(?!linkedin|github)[a-z0-9-]+\.(?:dev|me|io|site|com|in|app|page)(?:\/[\w-]*)?\b/i)?.[0];
+  if (site && !/@/.test(text.slice(Math.max(0, text.indexOf(site) - 40), text.indexOf(site))) && !/gmail|yahoo|outlook|hotmail/i.test(site)) out.website = site.startsWith("http") ? site : `https://${site}`;
+
+  // Dated roles: "Mar 2022 – Present", "08/2025 - Current", "2021 – 2022".
+  const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+  const point = `(?:${mon}\\s*(\\d{4})|(\\d{1,2})\\/(\\d{4})|(\\d{4}))`;
+  const range = new RegExp(`${point}\\s*(?:-|–|—|to)\\s*(?:(present|current|now|till date|date)|${point})`, "i");
+  const toMonth = (m?: string, y?: string, mm?: string, my?: string, yo?: string): number | null => {
+    if (m && y) return Number(y) * 12 + MONTHS.indexOf(m.slice(0, 3).toLowerCase());
+    if (mm && my) return Number(my) * 12 + Number(mm) - 1;
+    if (yo) return Number(yo) * 12;
+    return null;
+  };
+  const spans: [number, number][] = [];
+  const nowM = now.getFullYear() * 12 + now.getMonth();
+  const edu = lines.findIndex((l) => /^education\b/i.test(l));
+  lines.forEach((l, i) => {
+    const r = l.match(range);
+    if (!r) return;
+    // Skip dates inside the education section.
+    if (edu >= 0 && i > edu && !lines.slice(edu, i).some((x) => /^(experience|work experience|employment|professional experience)\b/i.test(x))) return;
+    const a = toMonth(r[1], r[2], r[3], r[4], r[5]);
+    const b = r[6] ? nowM : toMonth(r[7], r[8], r[9], r[10], r[11]);
+    if (a === null || b === null || b < a || nowM - a > 50 * 12) return;
+    spans.push([a, b + 1]);
+    if (r[6] && !out.currentCompany) {
+      const rest = l.replace(range, " ").replace(/[()]/g, " ").replace(/\s{2,}/g, " ").trim().replace(/[\s,|–—-]+$/, "");
+      let parts = rest.split(/\s+(?:at|@)\s+|\s*[|·•–—,]\s*|\s+-\s+/).map((p) => p.trim()).filter((p) => p.length > 1);
+      if (parts.length === 1 && lines[i + 1] && !range.test(lines[i + 1]!) && lines[i + 1]!.length < 60) parts = [parts[0]!, lines[i + 1]!.replace(/[|,].*$/, "").trim()];
+      const title = parts.find((p) => ROLE_WORDS.test(p));
+      const company = parts.find((p) => p !== title && !ROLE_WORDS.test(p) && !/^(remote|hybrid|on-?site)$/i.test(p));
+      if (title) out.currentTitle = title.slice(0, 80);
+      if (company) out.currentCompany = company.slice(0, 80);
+    }
+  });
+  if (spans.length) {
+    spans.sort((x, y) => x[0] - y[0]);
+    let total = 0;
+    let [cs, ce] = spans[0]!;
+    for (const [s0, e0] of spans.slice(1)) {
+      if (s0 <= ce) ce = Math.max(ce, e0);
+      else {
+        total += ce - cs;
+        [cs, ce] = [s0, e0];
+      }
+    }
+    total += ce - cs;
+    const y = Math.floor(total / 12);
+    const mo = total % 12;
+    if (total > 0) out.experience = [y ? `${y} year${y > 1 ? "s" : ""}` : "", mo ? `${mo} month${mo > 1 ? "s" : ""}` : ""].filter(Boolean).join(" ");
+  }
+  return out;
+}
 
 /** Which details a likely question is about, so an answer the AI left as "(add yours)" can use the person's own. */
 export function detailForQuestion(question: string): keyof ApplyDetails | null {
@@ -574,7 +653,10 @@ export function detailForQuestion(question: string): keyof ApplyDetails | null {
   if (/current (salary|pay|ctc|compensation)|present (salary|ctc)/.test(q)) return "currentPay";
   if (/years? of experience|how many years|total experience/.test(q)) return "experience";
   if (/authori[sz]|visa|sponsor|right to work|work permit/.test(q)) return "workAuthorization";
-  if (/where are you (based|located)|location|city|relocat/.test(q)) return "city";
+  if (/relocat/.test(q)) return "relocate";
+  if (/portfolio|personal (site|website)|website/.test(q)) return "website";
+  if (/remote|hybrid|on-?site|work(ing)? (mode|arrangement|from office)/.test(q)) return "workMode";
+  if (/where are you (based|located)|location|city/.test(q)) return "city";
   if (/current (company|employer|organi[sz]ation)/.test(q)) return "currentCompany";
   if (/current (job )?(title|role|designation|position)/.test(q)) return "currentTitle";
   return null;

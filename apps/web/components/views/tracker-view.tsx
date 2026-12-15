@@ -254,7 +254,7 @@ export function TrackerView({
                         {a.score ?? "—"}
                       </span>
                       {a.tailoredScore !== null && (
-                        <span title="Hirelens AI score for the tailored resume">
+                        <span title="Hirelens AI score for the Hirelens AI resume">
                           {" "}
                           →{" "}
                           <span
@@ -318,7 +318,7 @@ export function TrackerView({
                           {a.hasKit
                             ? "Application kit"
                             : a.tailoredScore === null
-                              ? "Check tailored resume"
+                              ? "Check Hirelens AI resume"
                               : "Details"}
                           <span className="sr-only"> for {a.company}</span>
                         </button>

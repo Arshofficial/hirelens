@@ -115,7 +115,7 @@ function Tailor({ reportId }: { reportId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tailored resume bullets</CardTitle>
+        <CardTitle>Bullets rewritten by Hirelens AI</CardTitle>
         <CardDescription>
           Your existing experience rewritten in this job&apos;s language, ready to paste into your resume before you apply. Built only from facts in
           your resume, each with its source, so nothing is invented.

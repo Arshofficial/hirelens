@@ -74,102 +74,113 @@ dialog.hl-rim { overflow: visible; }
 .skip-link:focus { left: 1rem; top: 1rem; z-index: 50; background: var(--background); padding: 0.5rem 1rem; border-radius: var(--radius); }
 
 /* ---------- Lights ----------
-   1. Ambient halo at the screen edges: dim, slowly breathing, colours drifting.
-   2. "Snake" rims on focal components: a short bright arc that runs around the border,
-      changing colour as it goes. Respects prefers-reduced-motion. */
+   A gentle comet of light travels clockwise around focal components and the whole screen: a bright
+   head, a long tail fading behind it, colours slowly cycling through Apple's device palette
+   (Lavender, Mist Blue, Teal, Sage, Pink, Light Gold, a touch of Cosmic Orange). A faint hairline
+   keeps the full border visible. Respects prefers-reduced-motion. */
 @property --hl-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@property --hl-c1 { syntax: "<color>"; inherits: true; initial-value: #c9bde8; }
+@property --hl-c2 { syntax: "<color>"; inherits: true; initial-value: #a7bfd9; }
+@property --hl-c3 { syntax: "<color>"; inherits: true; initial-value: #a9d6d2; }
+
+:root {
+  --hl-lavender: #c9bde8;
+  --hl-mist: #a7bfd9;
+  --hl-teal: #a9d6d2;
+  --hl-sage: #bcc8a8;
+  --hl-pink: #f1bcd6;
+  --hl-gold: #ecd9b4;
+  --hl-orange: #f2a47a;
+  animation: hl-palette 24s linear infinite;
+}
+/* Three colours that drift through the palette, a step apart: tail, body, near the head. */
+@keyframes hl-palette {
+  0%, 100% { --hl-c1: var(--hl-lavender); --hl-c2: var(--hl-mist); --hl-c3: var(--hl-teal); }
+  17% { --hl-c1: var(--hl-mist); --hl-c2: var(--hl-teal); --hl-c3: var(--hl-sage); }
+  33% { --hl-c1: var(--hl-teal); --hl-c2: var(--hl-sage); --hl-c3: var(--hl-gold); }
+  50% { --hl-c1: var(--hl-sage); --hl-c2: var(--hl-gold); --hl-c3: var(--hl-orange); }
+  67% { --hl-c1: var(--hl-gold); --hl-c2: var(--hl-pink); --hl-c3: var(--hl-lavender); }
+  83% { --hl-c1: var(--hl-pink); --hl-c2: var(--hl-lavender); --hl-c3: var(--hl-mist); }
+}
 
 .hl-ambient {
   position: fixed;
   inset: -20vmax;
   pointer-events: none;
   z-index: 0;
-  background: conic-gradient(from 0deg, #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
-  filter: blur(110px) saturate(130%);
+  background: conic-gradient(from 0deg, var(--hl-lavender), var(--hl-mist), var(--hl-teal), var(--hl-sage), var(--hl-gold), var(--hl-pink), var(--hl-lavender));
+  filter: blur(110px);
   -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 100%);
           mask: radial-gradient(closest-side, transparent 66%, #000 100%);
-  animation: hl-breathe 7s ease-in-out infinite, hl-drift 24s ease-in-out infinite alternate;
+  animation: hl-breathe 8s ease-in-out infinite, hl-drift 30s ease-in-out infinite alternate;
 }
-.hl-ambient.is-busy { animation-duration: 2.6s, 24s; }
+.hl-ambient.is-busy { animation-duration: 3s, 30s; }
+@keyframes hl-breathe { 0%, 100% { opacity: 0.14; } 50% { opacity: 0.26; } }
+@keyframes hl-drift { from { transform: rotate(0deg); } to { transform: rotate(60deg); } }
 
-@keyframes hl-breathe { 0%, 100% { opacity: 0.18; } 50% { opacity: 0.3; } }
-@keyframes hl-drift { from { filter: blur(110px) saturate(130%) hue-rotate(0deg); } to { filter: blur(110px) saturate(150%) hue-rotate(90deg); } }
-
-/* Rim light: the WHOLE border is lit with a colour spectrum that keeps travelling around the
-   box (full width and height), and a brighter glowing head runs ahead of it like a snake. */
-.hl-rim {
-  position: relative;
-  isolation: isolate;
-  /* Softer, pastel spectrum with long blends (no hard colour bands), and a gentle travelling highlight. */
-  --hl-spectrum: conic-gradient(from var(--hl-angle), #a78bfa, #93c5fd 14%, #67e8f9 28%, #86efac 42%, #fde68a 56%, #fca5a5 70%, #f9a8d4 84%, #a78bfa);
-  --hl-head: conic-gradient(from var(--hl-angle), transparent 0deg 150deg, rgba(167, 139, 250, 0.25) 230deg, rgba(103, 232, 249, 0.55) 300deg, rgba(255, 255, 255, 0.8) 345deg, transparent 360deg);
+/* The comet: transparent ahead of the head, a long tail behind it. Angles grow clockwise, so the
+   head (near 360deg) leads and the tail follows as --hl-angle turns. */
+/* Declared on the pseudo-elements themselves: that is where --hl-angle animates. */
+.hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow::before {
+  --hl-comet: conic-gradient(from var(--hl-angle),
+    transparent 0deg 120deg,
+    color-mix(in oklab, var(--hl-c1) 35%, transparent) 190deg,
+    color-mix(in oklab, var(--hl-c2) 75%, transparent) 280deg,
+    var(--hl-c3) 335deg,
+    #fff 356deg,
+    transparent 360deg);
 }
-.hl-rim::before {
+.hl-rim { position: relative; isolation: isolate; }
+.hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow::before {
   content: "";
   position: absolute;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  animation: hl-snake 9s linear infinite;
+}
+/* Hairline: the whole border, faint, with the comet running along it. */
+.hl-rim::before {
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: var(--hl-spectrum);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask-composite: exclude;
-  opacity: 0.55;
-  animation: hl-snake 10s linear infinite;
+  background: var(--hl-comet), linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07));
   z-index: -1;
-  pointer-events: none;
 }
+/* Soft glow following the comet just outside the edge. */
 .hl-rim::after {
-  content: "";
-  position: absolute;
-  inset: -7px;
-  /* glow ring sits 7px outside, so its corners need a 7px larger radius to stay concentric */
-  border-radius: calc(var(--hl-r, 16px) + 7px);
-  padding: 7px;
-  background: var(--hl-head);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask-composite: exclude;
-  opacity: 0.5;
-  animation: hl-snake 10s linear infinite, hl-hue-blur 18s linear infinite;
+  inset: -6px;
+  border-radius: calc(var(--hl-r, 16px) + 6px);
+  padding: 6px;
+  background: var(--hl-comet);
+  filter: blur(9px);
+  opacity: 0.55;
   z-index: -2;
-  pointer-events: none;
 }
 /* Subtle variant: only lights up on hover / keyboard focus (job cards). */
-.hl-rim-hover::before, .hl-rim-hover::after { opacity: 0; transition: opacity 200ms; }
-.hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 0.55; }
-.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.3; }
-/* Faster while the app is working */
-.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 3.2s, 8s; }
+.hl-rim-hover::before, .hl-rim-hover::after { opacity: 0; transition: opacity 300ms; }
+.hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 1; }
+.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.35; }
+/* A little quicker while the app is working. */
+.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 4s; }
 
-/* The same light framing the whole viewport: a thin spectrum border running around the screen
-   edges with a soft glow spilling inward. Sits above content but never blocks clicks. */
+/* The same comet around the whole screen, with a soft glow spilling inward. Never blocks clicks. */
 .hl-frame, .hl-frame-glow { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
-.hl-frame::before, .hl-frame-glow::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: conic-gradient(from var(--hl-angle) at 50% 50%, #a78bfa, #93c5fd 14%, #67e8f9 28%, #86efac 42%, #fde68a 56%, #fca5a5 70%, #f9a8d4 84%, #a78bfa);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask-composite: exclude;
-  animation: hl-snake 8s linear infinite;
-}
-.hl-frame::before { padding: 1px; opacity: 0.3; border-radius: var(--hl-frame-r); }
-.hl-frame-glow::before { border-radius: var(--hl-frame-r); }
+.hl-frame::before, .hl-frame-glow::before { inset: 0; border-radius: var(--hl-frame-r); background: var(--hl-comet); animation-duration: 14s; }
+.hl-frame::before { padding: 1.5px; opacity: var(--hl-frame-opacity, 0.6); }
 /* Blur on the element (not the pseudo) so the masked ring is softened AFTER masking: no hard inner edge. */
-.hl-frame-glow { filter: blur(30px); animation: hl-breathe-frame 6s ease-in-out infinite; }
-.hl-frame-glow::before { padding: 18px; }
-@keyframes hl-breathe-frame { 0%, 100% { opacity: 0.07; } 50% { opacity: 0.13; } }
+.hl-frame-glow { filter: blur(28px); animation: hl-breathe-frame 7s ease-in-out infinite; }
+.hl-frame-glow::before { padding: 16px; }
+@keyframes hl-breathe-frame { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.22; } }
 
 @keyframes hl-snake { to { --hl-angle: 360deg; } }
-@keyframes hl-hue { to { filter: hue-rotate(360deg); } }
-@keyframes hl-hue-blur { from { filter: blur(12px) hue-rotate(0deg); } to { filter: blur(12px) hue-rotate(360deg); } }
 @keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .hl-rise { animation: hl-rise 260ms ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hl-ambient { animation: none !important; opacity: 0.24; }
+  :root { animation: none; }
+  .hl-ambient { animation: none !important; opacity: 0.2; }
   .hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow, .hl-frame-glow::before, .hl-rise { animation: none !important; }
 }
 

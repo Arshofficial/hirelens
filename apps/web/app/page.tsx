@@ -36,7 +36,8 @@ import { getHomeChoice, setHomeChoice } from "@/lib/home";
 import { ContextBar } from "@/components/chat/context-bar";
 import { useBilling } from "@/components/plans";
 import { LANDING_URL } from "@/lib/landing";
-import { RETURNING_KEY, safeGet, useSession } from "@/lib/session";
+import { ApplyDetailsCard, useApplyDetails, useSuggestedDetails } from "@/components/apply-details";
+import { RETURNING_KEY, safeGet, safeSet, useSession } from "@/lib/session";
 import { useLivePoolCount } from "@/lib/use-live-count";
 import { cn, uuid } from "@/lib/utils";
 
@@ -61,6 +62,7 @@ type ModalState =
   | { type: "applyAi"; postingId: string; applicationId?: string }
   | null;
 
+const PROFILE_ASKED_KEY = "hirelens.profileAsked";
 const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job posting", report: "Match report", documents: "Your documents", saved: "Saved jobs", tracker: "Application tracker", metrics: "LLM ops metrics", pool: "Job pool", applyAi: "Apply with AI", referrals: "Invite & earn", account: "Account", docs: "Docs & legal" };
 
 export default function Home() {
@@ -405,6 +407,19 @@ export default function Home() {
     if (ready && !signedIn && !leaving.current) router.replace(`/login/?mode=${safeGet(window.localStorage, RETURNING_KEY) ? "signin" : "signup"}`);
   }, [ready, signedIn, router]);
 
+  // Sign-up step: once the first resume is read, ask (on the start screen) for the details forms always need,
+  // pre-filled from the resume. Shown until saved or skipped.
+  const [details, setDetails] = useApplyDetails();
+  const resumeReady = resume?.status === "ready";
+  const suggested = useSuggestedDetails(resumeReady);
+  const [profileSkipped, setProfileSkipped] = useState(true);
+  useEffect(() => setProfileSkipped(Boolean(safeGet(window.localStorage, PROFILE_ASKED_KEY))), []);
+  const askProfile = resumeReady && details !== null && !Object.values(details).some(Boolean) && !profileSkipped;
+  const closeProfile = () => {
+    safeSet(window.localStorage, PROFILE_ASKED_KEY, "1");
+    setProfileSkipped(true);
+  };
+
   // Poll while the attached resume is still being ingested.
   useEffect(() => {
     if (resume?.status !== "pending") return;
@@ -631,6 +646,20 @@ export default function Home() {
                       </Button>
                     </div>
                   </div>
+                </div>
+              )}
+              {askProfile && (
+                <div className="mx-auto mt-6 max-w-2xl text-left" role="region" aria-label="Your details">
+                  <ApplyDetailsCard
+                    details={details}
+                    suggested={suggested}
+                    onboarding
+                    onSaved={(d) => {
+                      setDetails(d);
+                      closeProfile();
+                    }}
+                    onSkip={closeProfile}
+                  />
                 </div>
               )}
             </div>

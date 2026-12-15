@@ -142,7 +142,7 @@ export function LiveApply({ applicationId, company, onClose, onApplied }: { appl
             Live Apply · {company} <span className="ml-1 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-200">beta</span>
           </p>
           <p className="truncate text-[11px] text-zinc-400" aria-live="polite">
-            {phase.kind === "live" ? `Filled ${filledCount} field${filledCount === 1 ? "" : "s"}${status.resume ? ` · ${resumeKind === "original" ? "Your" : "Tailored"} resume attached` : ""}` : phase.kind === "starting" ? "Opening the employer's site…" : ""}
+            {phase.kind === "live" ? `Filled ${filledCount} field${filledCount === 1 ? "" : "s"}${status.resume ? ` · ${resumeKind === "original" ? "Your" : "Hirelens AI"} resume attached` : ""}` : phase.kind === "starting" ? "Opening the employer's site…" : ""}
           </p>
         </div>
         {phase.kind === "live" && (

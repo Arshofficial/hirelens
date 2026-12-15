@@ -34,7 +34,7 @@ test("Live Apply: the filled form streams to the phone, the user types a field a
   const live = page.getByRole("dialog", { name: "Live Apply" });
   const shot = live.getByRole("img", { name: "The employer's application page" });
   await expect(shot).toBeVisible({ timeout: 45_000 });
-  await expect(live.getByText(/Filled [3-9] fields · Tailored resume attached/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/Filled [3-9] fields · Hirelens AI resume attached/)).toBeVisible({ timeout: 20_000 });
   await expect(live.getByRole("timer", { name: "Live Apply time left" })).toContainText("2 min per browser · backup extends to 5 min");
   await expect(live.getByRole("timer")).toContainText(/\d:\d\d total/);
   await page.screenshot({ path: "test-results/live-apply-phone.png" });

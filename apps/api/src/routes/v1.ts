@@ -45,6 +45,7 @@ import {
   type LiveSessionDto,
   type ResumeStyle,
   ApplyDetails,
+  suggestDetails,
   originalScoresHigher,
 } from "@hirelens/shared";
 import { callCtx, type AppEnv } from "../app.js";
@@ -1406,6 +1407,16 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return r?.details ?? {};
   };
   app.get("/v1/apply-details", async (c) => c.json({ details: await loadApplyDetails(c) }));
+  // Suggestions read from the latest resume (city, current company and title, experience, site), for the person to check.
+  app.get("/v1/apply-details/suggested", async (c) => {
+    const [r] = await asUser(c, (q) =>
+      q.query<{ raw_text: string | null }>(
+        "select raw_text from public.documents where user_id = $1 and kind = 'resume' and source <> 'tailored' and status = 'ready' order by created_at desc limit 1",
+        [p(c).userId],
+      ),
+    );
+    return c.json({ details: r?.raw_text ? suggestDetails(r.raw_text) : {} });
+  });
   app.put("/v1/apply-details", async (c) => {
     writable(c);
     const details = parse(ApplyDetails, await c.req.json().catch(() => ({})));

@@ -35,7 +35,7 @@ test("Apply with AI: Hirelens AI writes the kit; Claude (via the connector) or t
   expect(at("Apply with Claude")).toBeLessThan(at("Apply with ChatGPT"));
   expect(at("Apply with ChatGPT")).toBeLessThan(at("Live Apply"));
   // The kit is open on white paper: the resume drawn as it prints, the cover note and the answers.
-  const preview = flow.frameLocator('iframe[title="Tailored resume preview"]');
+  const preview = flow.frameLocator('iframe[title="Hirelens AI resume preview"]');
   await expect(preview.locator("h1")).toBeVisible();
   await expect(preview.getByText("Test Resume - Apply AI Candidate").first()).toBeVisible();
   await expect(flow.getByRole("heading", { name: "Cover note" })).toBeVisible();

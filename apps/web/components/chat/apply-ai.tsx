@@ -224,7 +224,7 @@ export function ApplyWithAi({
 
       <div className="grid grid-cols-2 gap-2 text-center">
         <Stat label="Your resume" value={app.score} busy={app.rescoring} onRetry={rescore} />
-        <Stat label="Tailored resume" value={app.tailoredScore} busy={app.rescoring} onRetry={rescore} />
+        <Stat label="Hirelens AI resume" value={app.tailoredScore} busy={app.rescoring} onRetry={rescore} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row" role="group" aria-label="Your next steps">
         <Button size="lg" className="flex-1" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>
@@ -251,7 +251,7 @@ export function ApplyWithAi({
       </div>
       {app.tailoredReportId && (
         <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(app.tailoredReportId!)}>
-          See how the tailored resume matches
+          See how your Hirelens AI resume matches
         </button>
       )}
 
@@ -259,8 +259,8 @@ export function ApplyWithAi({
         <div className="flex gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-sm text-sky-100" role="note">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p>
-            Your own resume fits this job better ({app.score} vs {app.tailoredScore} for the tailored one). We suggest applying with your original resume.
-            The tailored version is still below if you want it.
+            Your own resume fits this job better ({app.score} vs {app.tailoredScore} for the Hirelens AI one). We suggest applying with your original resume.
+            The Hirelens AI version is still below if you want it.
           </p>
         </div>
       )}
@@ -277,7 +277,7 @@ export function ApplyWithAi({
       )}
 
       <section aria-label="Your application kit" className="space-y-4">
-        <Paper title="Tailored resume" actions={
+        <Paper title="Your Hirelens AI resume" actions={
           <>
             <CopyBtn text={kit.resume} label="Copy" />
             <Button size="sm" variant="outline" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>
@@ -516,7 +516,7 @@ function ApplyChoices({
       body={
         useOriginal
           ? "We open the employer's form here, fill it in and attach your own resume (it fits this job better). You check it and press Submit."
-          : "We open the employer's form here, fill it in and attach your tailored resume. You check it and press Submit."
+          : "We open the employer's form here, fill it in and attach your Hirelens AI resume. You check it and press Submit."
       }
       action={
         app.jobUrl ? (
@@ -530,7 +530,7 @@ function ApplyChoices({
           {useOriginal ? (
             <>
               <button className={dl} onClick={openOriginal}>Download your resume</button>
-              <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download tailored PDF</button>
+              <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download Hirelens AI resume</button>
             </>
           ) : (
             <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>
@@ -933,7 +933,7 @@ function ResumePaper({ resume, style, title }: { resume: string; style?: ResumeS
     <div ref={box} className="w-full overflow-hidden" style={{ height: height * scale }}>
       <iframe
         ref={frame}
-        title="Tailored resume preview"
+        title="Hirelens AI resume preview"
         srcDoc={html}
         onLoad={measure}
         sandbox="allow-same-origin"
