@@ -10,6 +10,7 @@ Hirelens AI is run by Hirelens AI, a sole proprietorship of Utkarsh Upadhyay, In
 - **Resumes and documents:** files you upload (PDF or DOCX), the text we read from them, and searchable pieces of that text (embeddings).
 - **Chats:** your messages and Hirelens AI's replies, so your history follows you across devices.
 - **Applications:** jobs you track, their status, application kits Hirelens AI writes for you, and which AI you applied with.
+- **GitHub and LinkedIn, only if you use "Fill resume gaps":** for GitHub, your browser reads your *public* profile and repositories from GitHub (no sign-in) and sends a text summary; for LinkedIn, the profile PDF you upload is read for its text and not kept. We keep only the suggestions you accept (and the ones you dismiss, so they aren't offered again). "Disconnect" deletes everything taken from that source.
 - **Referrals:** the code you signed up with and who signed up with yours.
 - **Usage counters:** how many AI tokens your account used each day, to enforce fair-use limits. No advertising trackers.
 - **If you message Vic on WhatsApp:** your WhatsApp number, your last few messages with Vic (up to 10), and whether you sent STOP. Vic only replies to people who message it first. Deleted after 90 days without messages.
@@ -30,6 +31,8 @@ We do not sell your data and do not use it for advertising.
 | Render | Runs our servers | Requests passing through |
 | Google Gemini API | AI replies, match reports, application kits | The text needed for each request: your message, relevant resume text, the job description |
 | Job boards (Greenhouse, Lever, Ashby, Himalayas, Remote OK, Adzuna, Jooble and others) | Source of public job postings | Nothing about you; we fetch postings from them |
+| GitHub, only if you use "Fill resume gaps" | Serves your public repositories to your browser | Your public username, as any visitor's would |
+| Lemon Squeezy (merchant of record), only if you buy a pass | Takes the payment and any sales tax | Your email, country and payment details (entered on their page, never ours) |
 | Meta (WhatsApp), only if you message Vic | Delivers messages between you and Vic | Your number and the messages |
 | ChatGPT or Claude (only if you connect them) | Helps you apply | Only what your connector link exposes: your application queue and kits |
 

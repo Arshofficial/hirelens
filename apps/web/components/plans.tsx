@@ -83,10 +83,13 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
     setBusy(plan);
     setError(null);
     try {
-      const [Razorpay, order] = await Promise.all([
-        loadCheckout(),
-        api<BillingOrderDto>(auth, "/v1/billing/order", { method: "POST", body: { plan, country: country ?? undefined } }),
-      ]);
+      const order = await api<BillingOrderDto>(auth, "/v1/billing/order", { method: "POST", body: { plan, country: country ?? undefined } });
+      // Lemon Squeezy: its own secure checkout page; the pass is added by its webhook when the payment completes.
+      if (order.checkoutUrl) {
+        window.location.assign(order.checkoutUrl);
+        return;
+      }
+      const Razorpay = await loadCheckout();
       const restore = lowerModals();
       await new Promise<void>((resolve, reject) => {
         const rz = new Razorpay({

@@ -97,3 +97,56 @@ describe("payments: free kits, a pass, referral earnings", () => {
     expect((await (await t.app.request("/v1/referrals/me", { headers: auth(USER_B) })).json()).earnings.pending).toBe(1000);
   });
 });
+
+describe("payments with Lemon Squeezy (hosted checkout, every country)", () => {
+  let t: Awaited<ReturnType<typeof setup>>;
+  const LS_HOOK = "test_ls_webhook_789";
+  beforeAll(async () => {
+    t = await setup({
+      PAYWALL: "true",
+      FREE_KITS: "2",
+      LEMONSQUEEZY_API_KEY: "test_ls_key",
+      LEMONSQUEEZY_STORE_ID: "111",
+      LEMONSQUEEZY_VARIANT_MONTH: "222",
+      LEMONSQUEEZY_VARIANT_YEAR: "333",
+      LEMONSQUEEZY_WEBHOOK_SECRET: LS_HOOK,
+    });
+  });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    return t.db.close();
+  });
+
+  it("opens a checkout for any country and grants the pass from the signed order_created webhook, once", async () => {
+    const abroad = await (await t.app.request("/v1/billing?country=GB", { headers: auth(USER_A) })).json();
+    expect(abroad).toMatchObject({ provider: "lemonsqueezy", payable: true });
+
+    const real = globalThis.fetch;
+    let sent: { data: { attributes: { checkout_data: { custom: { ref: string } } }; relationships: { variant: { data: { id: string } } } } } | null = null;
+    vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).startsWith("https://api.lemonsqueezy.com/v1/checkouts")) {
+        sent = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ data: { attributes: { url: "https://test.lemonsqueezy.com/checkout/test-123" } } }), { status: 201 });
+      }
+      return real(url, init);
+    });
+    const res = await t.app.request("/v1/billing/order", json("POST", { ...auth(USER_A), origin: "https://hirelens-web.onrender.com" }, { plan: "year", country: "GB" }));
+    expect(res.status).toBe(201);
+    const order = await res.json();
+    expect(order).toMatchObject({ checkoutUrl: "https://test.lemonsqueezy.com/checkout/test-123", currency: "USD", amount: 600 });
+    expect(sent!.data.relationships.variant.data.id).toBe("333");
+    const ref = sent!.data.attributes.checkout_data.custom.ref;
+    expect(ref).toBe(order.orderId);
+
+    const hook = JSON.stringify({ meta: { event_name: "order_created", custom_data: { ref } }, data: { id: "9001", attributes: { status: "paid" } } });
+    expect((await t.app.request("/webhooks/lemonsqueezy", { method: "POST", headers: { "x-signature": "nope" }, body: hook })).status).toBe(401);
+    const sig = createHmac("sha256", LS_HOOK).update(hook).digest("hex");
+    expect((await t.app.request("/webhooks/lemonsqueezy", { method: "POST", headers: { "x-signature": sig }, body: hook })).status).toBe(200);
+    expect((await t.app.request("/webhooks/lemonsqueezy", { method: "POST", headers: { "x-signature": sig }, body: hook })).status).toBe(200);
+    const after = await (await t.app.request("/v1/billing?country=GB", { headers: auth(USER_A) })).json();
+    expect(after.pass?.plan).toBe("year");
+    const days = (new Date(after.pass.validUntil).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(360);
+    expect(days).toBeLessThan(370); // granted once, not twice
+  });
+});

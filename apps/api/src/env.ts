@@ -124,6 +124,12 @@ const EnvSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Lemon Squeezy (merchant of record): hosted checkout for passes, for every country. Takes over from Razorpay when set. */
+  LEMONSQUEEZY_API_KEY: z.string().optional(),
+  LEMONSQUEEZY_STORE_ID: z.string().optional(),
+  LEMONSQUEEZY_VARIANT_MONTH: z.string().optional(),
+  LEMONSQUEEZY_VARIANT_YEAR: z.string().optional(),
+  LEMONSQUEEZY_WEBHOOK_SECRET: z.string().optional(),
   /** Enforce the free limit (FREE_KITS Apply with AI kits, then a pass). Off until payments are live. */
   PAYWALL: bool.default(false),
   FREE_KITS: z.coerce.number().int().min(0).default(3),

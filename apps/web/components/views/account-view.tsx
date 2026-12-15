@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
 import { PlansCard, useBilling } from "@/components/plans";
 import { AiLogo } from "@/components/ai-logo";
+import { ProfileSources } from "@/components/profile-sources";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -48,6 +49,7 @@ export function AccountView({ hasResume = true, onNeedResume }: { hasResume?: bo
       </div>
 
       <AccountDetails />
+      {hasResume && <ProfileSources />}
       <AccountPlan />
 
       {hasResume ? (

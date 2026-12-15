@@ -45,6 +45,10 @@ import {
   type LiveSessionDto,
   type ResumeStyle,
   ApplyDetails,
+  ExtraStatusInput,
+  SuggestExtrasInput,
+  type ExtraSource,
+  type ProfileExtraDto,
   suggestDetails,
   originalScoresHigher,
 } from "@hirelens/shared";
@@ -52,11 +56,12 @@ import { callCtx, type AppEnv } from "../app.js";
 import type { Deps } from "../deps.js";
 import type { Queryable } from "../db/index.js";
 import { AppError } from "../lib/errors.js";
-import { sniffMime } from "../lib/parse.js";
+import { extractText, sniffMime } from "../lib/parse.js";
 import { sha256 } from "../lib/text.js";
 import { jsonBody, parse } from "../lib/validate.js";
 import { requireKitAllowance } from "./billing.js";
 import { streamChat } from "../services/chat.js";
+import { extrasBlock, suggestExtras } from "../services/extras.js";
 import { assembleKit, writeKitNote, writeKitResume, type KitNotePart, type KitResumePart } from "../services/kit.js";
 import { registerMcp } from "./mcp.js";
 import { randomInt } from "node:crypto";
@@ -231,6 +236,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         "delete from public.referrals where referred_user_id = $1 or referrer_user_id = $1",
         "delete from public.referral_codes where user_id = $1",
         "delete from public.passes where user_id = $1",
+        "delete from public.profile_extras where user_id = $1",
         "delete from public.referral_earnings where referred_user_id = $1 or referrer_user_id = $1",
         "delete from public.connector_keys where user_id = $1",
         "delete from public.signup_sources where user_id = $1",
@@ -1202,7 +1208,14 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     );
     const headings = (style?.headings ?? []).map((h) => h.replace(/[^\p{L}\p{N} &/,.+-]/gu, "").slice(0, 45)).filter(Boolean);
     const details = await loadApplyDetails(c).catch(() => ({}));
-    const args = { resume: resume.raw_text, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null, headings, details };
+    const extras = await asUser(c, (q) =>
+      q.query<{ section: string; text: string; source: string }>(
+        "select section, text, source from public.profile_extras where user_id = $1 and status = 'accepted' order by created_at",
+        [userId],
+      ),
+    );
+    const resumeText = resume.raw_text + extrasBlock(extras);
+    const args = { resume: resumeText, title: posting.title, company: posting.company, description: posting.description, report: rep?.report ?? null, headings, details };
     const ctx = callCtx(p(c), c.get("requestId"));
 
     if (!parts.resume) {
@@ -1216,7 +1229,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       if (body.step) return c.json({ application: toApp(await loadApp(c, id)), progress: progress() }, 202);
     }
     // Last step: put the kit together, then Hirelens AI scores the tailored resume (and the original, if not scored yet).
-    const kit = assembleKit(resume.raw_text, parts.resume!, parts.note!);
+    const kit = assembleKit(resumeText, parts.resume!, parts.note!);
     await asUser(c, (q) => q.query("update public.applications set kit = $2, kit_model = $3, updated_at = now() where id = $1", [id, JSON.stringify(kit), kit.model]));
     await rescoreTailored(c, id, kit.resume).catch((e: Error) => c.get("log").warn({ err: e.message }, "kit_rescore_failed"));
     return c.json({ application: toApp(await loadApp(c, id)), kit: { ...kit, style }, progress: ALL }, 201);
@@ -1430,6 +1443,77 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       ),
     );
     return c.json({ details: clean });
+  });
+
+  // ---------- Filling resume gaps from the person's own GitHub and LinkedIn ----------
+  const latestResumeText = async (c: C) => {
+    const [r] = await asUser(c, (q) =>
+      q.query<{ raw_text: string | null }>(
+        "select raw_text from public.documents where user_id = $1 and kind = 'resume' and source <> 'tailored' and status = 'ready' order by created_at desc limit 1",
+        [p(c).userId],
+      ),
+    );
+    if (!r?.raw_text) throw new AppError("CONFLICT", "Add your resume first, so Hirelens AI can see what's missing from it");
+    return r.raw_text;
+  };
+  const listExtras = async (c: C) =>
+    (
+      await asUser(c, (q) =>
+        q.query<{ id: string; source: ExtraSource; section: string; text: string; ref: string | null; status: ProfileExtraDto["status"] }>(
+          "select id, source, section, text, ref, status from public.profile_extras where user_id = $1 and status <> 'rejected' order by status, created_at",
+          [p(c).userId],
+        ),
+      )
+    ).map((r) => ({ ...r, id: String(r.id) }) satisfies ProfileExtraDto);
+  /** Ask for suggestions: replaces this source's open suggestions (accepted ones stay; rejected ones aren't offered again). */
+  const suggestFrom = async (c: C, source: ExtraSource, text: string) => {
+    await llmLimit(c);
+    const resume = await latestResumeText(c);
+    const userId = p(c).userId;
+    const items = await suggestExtras(deps, callCtx(p(c), c.get("requestId")), source, text, resume);
+    await asUser(c, async (q) => {
+      await q.query("delete from public.profile_extras where user_id = $1 and source = $2 and status = 'suggested'", [userId, source]);
+      const kept = await q.query<{ text: string }>("select lower(text) as text from public.profile_extras where user_id = $1 and source = $2", [userId, source]);
+      const skip = new Set(kept.map((k) => k.text));
+      for (const i of items.filter((i) => !skip.has(i.text.toLowerCase())))
+        await q.query("insert into public.profile_extras (user_id, source, section, text, ref) values ($1,$2,$3,$4,$5)", [userId, source, i.section, i.text, i.ref]);
+    });
+    return c.json({ extras: await listExtras(c) });
+  };
+  app.get("/v1/profile/extras", async (c) => c.json({ extras: await listExtras(c) }));
+  // GitHub: the browser reads the person's public repositories from GitHub and sends a summary.
+  app.post("/v1/profile/extras/suggest", async (c) => {
+    writable(c);
+    const body = parse(SuggestExtrasInput, await c.req.json().catch(() => ({})));
+    return suggestFrom(c, body.source, body.text);
+  });
+  // LinkedIn: the person uploads their profile PDF (LinkedIn → More → Save to PDF); only its text is used, the file isn't kept.
+  app.post("/v1/profile/extras/linkedin", async (c) => {
+    writable(c);
+    const form = await c.req.parseBody();
+    const file = form.file;
+    if (!(file instanceof File)) throw new AppError("BAD_REQUEST", "Attach your LinkedIn profile PDF");
+    if (file.size > 5 * 1024 * 1024) throw new AppError("PAYLOAD_TOO_LARGE", "That PDF is over 5 MB; a LinkedIn profile PDF is much smaller");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (sniffMime(bytes) !== "application/pdf") throw new AppError("UNSUPPORTED_MEDIA", "Upload the PDF that LinkedIn makes (More → Save to PDF)");
+    const text = (await extractText(bytes, "application/pdf")).trim();
+    if (text.length < 40) throw new AppError("BAD_REQUEST", "Couldn't read text from that PDF");
+    return suggestFrom(c, "linkedin", text.slice(0, 24_000));
+  });
+  app.patch("/v1/profile/extras/:id", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    const { status } = parse(ExtraStatusInput, await c.req.json().catch(() => ({})));
+    const rows = await asUser(c, (q) => q.query("update public.profile_extras set status = $3 where id = $1 and user_id = $2 returning id", [id, p(c).userId, status]));
+    if (!rows.length) throw new AppError("NOT_FOUND", "Not found");
+    return c.json({ extras: await listExtras(c) });
+  });
+  // Disconnect a source: everything taken from it is deleted.
+  app.delete("/v1/profile/extras", async (c) => {
+    writable(c);
+    const source = parse(SuggestExtrasInput.shape.source, c.req.query("source"));
+    await asUser(c, (q) => q.query("delete from public.profile_extras where user_id = $1 and source = $2", [p(c).userId, source]));
+    return c.json({ extras: await listExtras(c) });
   });
 
   // ---------- Hirelens AI browser extension ----------

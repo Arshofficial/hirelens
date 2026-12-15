@@ -702,5 +702,32 @@ export type BillingDto = {
   /** Payments can be taken for this region now (international needs the gateway's approval). */
   payable: boolean;
   configured: boolean;
+  /** Who takes the payment: Lemon Squeezy (hosted checkout, all countries) or Razorpay (India). */
+  provider?: "lemonsqueezy" | "razorpay" | null;
 };
-export type BillingOrderDto = { orderId: string; amount: number; currency: "INR"; keyId: string; plan: PlanId; email: string | null };
+export type BillingOrderDto = {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  plan: PlanId;
+  email: string | null;
+  /** Lemon Squeezy: open this hosted checkout page; the pass is added by its webhook. */
+  checkoutUrl?: string;
+};
+
+
+// ---------- Filling resume gaps from GitHub and LinkedIn ----------
+export const EXTRA_SOURCES = ["github", "linkedin"] as const;
+export type ExtraSource = (typeof EXTRA_SOURCES)[number];
+export const EXTRA_SECTIONS = ["Projects", "Skills", "Experience", "Certifications", "Education", "Achievements"] as const;
+/** What the browser sends: public GitHub data it fetched, or the text of a LinkedIn profile PDF (read on the server). */
+export const SuggestExtrasInput = z.object({ source: z.enum(EXTRA_SOURCES), text: z.string().trim().min(20).max(24_000) });
+export const ExtraStatusInput = z.object({ status: z.enum(["accepted", "rejected", "suggested"]) });
+export type ProfileExtraDto = { id: string; source: ExtraSource; section: string; text: string; ref: string | null; status: "suggested" | "accepted" | "rejected" };
+/** The model's answer: facts in the source that the resume doesn't state. */
+export const ExtrasReply = z.object({
+  items: z
+    .array(z.object({ section: z.string().max(40), text: z.string().min(3).max(400), ref: z.string().max(300).nullable().optional() }))
+    .max(12),
+});

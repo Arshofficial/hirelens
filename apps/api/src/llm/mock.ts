@@ -153,6 +153,19 @@ function mockChat(h: ChatHint): string {
     .join(" ");
 }
 
+/** Deterministic "missing from your resume" items: GitHub repositories, or LinkedIn lines the resume lacks. */
+function mockExtras(h: { source: string; text: string; resume: string }) {
+  const have = h.resume.toLowerCase();
+  if (h.source === "github") {
+    const items = [...h.text.matchAll(/^Repository: (.+?) \((https:\/\/github\.com\/[^)]+)\)\nDescription: (.*)$/gm)]
+      .filter((m) => !have.includes(m[1]!.toLowerCase()))
+      .map((m) => ({ section: "Projects", text: `${m[1]}: ${m[3] || "a project on GitHub"}`, ref: m[2] }));
+    return { items: items.slice(0, 5) };
+  }
+  const lines = h.text.split("\n").map((l) => l.trim()).filter((l) => l.length > 12 && !have.includes(l.toLowerCase()));
+  return { items: lines.slice(0, 3).map((l) => ({ section: /certif/i.test(l) ? "Certifications" : "Achievements", text: l.slice(0, 200), ref: null })) };
+}
+
 export class MockProvider implements LlmProvider, EmbeddingProvider {
   readonly name = "mock";
   readonly generationModel = "mock-heuristic-v1";
@@ -162,7 +175,9 @@ export class MockProvider implements LlmProvider, EmbeddingProvider {
   async generateJson(req: JsonRequest) {
     const h = req.hint as MatchHint | TailorHint | ConverseHint | KitHint | undefined;
     const out =
-      (h as { task?: string } | undefined)?.task === "vic"
+      (h as { task?: string } | undefined)?.task === "extras"
+        ? mockExtras(h as unknown as { source: string; text: string; resume: string })
+        : (h as { task?: string } | undefined)?.task === "vic"
         ? { reply: "Test Vic reply: Hirelens AI finds live jobs, ranks them against your resume and helps you apply.", shareLink: true }
         : h?.task === "kit"
         ? mockKit(h)
