@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-labelledby="t d">
+  <title id="t">Illustration: the app filling an application form</title>
+  <desc id="d">At a café table in the afternoon, a phone shows an employer's form with fields being filled in.</desc>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2622"/><stop offset="1" stop-color="#1a1815"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecd9b4" stop-opacity=".35"/><stop offset="1" stop-color="#ecd9b4" stop-opacity="0"/></linearGradient>
+    <linearGradient id="table" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5444"/><stop offset="1" stop-color="#4c3a2f"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#a9d6d2" stop-opacity=".45"/><stop offset="1" stop-color="#a9d6d2" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="480" height="320" fill="url(#wall)"/>
+  <polygon points="300,0 480,0 480,210 210,320 120,320" fill="url(#sun)"/>
+  <!-- plant -->
+  <rect x="40" y="150" width="40" height="44" rx="6" fill="#bcc8a8" opacity=".5"/>
+  <g fill="#8fa37f"><ellipse cx="50" cy="130" rx="10" ry="24" transform="rotate(-20 50 130)"/><ellipse cx="68" cy="124" rx="10" ry="28" transform="rotate(14 68 124)"/><ellipse cx="60" cy="118" rx="8" ry="26"/></g>
+  <!-- table -->
+  <path d="M0 232 L480 214 L480 320 L0 320 Z" fill="url(#table)"/>
+  <path d="M0 232 L480 214" stroke="#8a6d58" stroke-width="3"/>
+  <!-- cup -->
+  <ellipse cx="110" cy="236" rx="30" ry="9" fill="#e9e3d8"/>
+  <path d="M88 200 h44 v26 a22 10 0 0 1 -44 0 z" fill="#f4f1ea"/>
+  <ellipse cx="110" cy="200" rx="22" ry="6" fill="#6b4a36"/>
+  <path d="M132 206 c14 0 14 18 0 18" stroke="#f4f1ea" stroke-width="5" fill="none"/>
+  <path d="M104 186 c-6 -10 6 -14 0 -26 M116 186 c-6 -10 6 -14 0 -26" stroke="#ffffff" stroke-opacity=".25" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <!-- hands holding phone -->
+  <circle cx="290" cy="170" r="90" fill="url(#glow)"/>
+  <g transform="translate(246 74) rotate(4)">
+    <rect width="96" height="176" rx="16" fill="#0e0e13" stroke="#3a3c4a" stroke-width="2.5"/>
+    <rect x="6" y="10" width="84" height="158" rx="11" fill="#fafafa"/>
+    <rect x="14" y="20" width="44" height="5" rx="2.5" fill="#1f2937"/>
+    <g font-family="Inter,Arial" font-size="6.5" fill="#6b7280">
+      <text x="14" y="40">Full name</text><text x="14" y="66">Email</text><text x="14" y="92">Notice period</text><text x="14" y="118">Resume</text>
+    </g>
+    <g fill="#eef6f5" stroke="#a9d6d2" stroke-width="1.2">
+      <rect x="14" y="43" width="68" height="12" rx="3"/><rect x="14" y="69" width="68" height="12" rx="3"/><rect x="14" y="95" width="68" height="12" rx="3"/><rect x="14" y="121" width="68" height="12" rx="3"/>
+    </g>
+    <g fill="#374151"><rect x="18" y="47.5" width="34" height="3" rx="1.5"/><rect x="18" y="73.5" width="40" height="3" rx="1.5"/><rect x="18" y="99.5" width="18" height="3" rx="1.5"/><rect x="18" y="125.5" width="30" height="3" rx="1.5"/></g>
+    <g stroke="#5fae9f" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M72 49 l3 3 l5 -6"/><path d="M72 75 l3 3 l5 -6"/><path d="M72 101 l3 3 l5 -6"/><path d="M72 127 l3 3 l5 -6"/>
+    </g>
+    <rect x="14" y="144" width="68" height="14" rx="7" fill="#111827"/>
+    <text x="48" y="153.5" font-family="Inter,Arial" font-size="6.5" fill="#fff" text-anchor="middle">Check and submit</text>
+  </g>
+  <path d="M206 320 C206 270 222 236 250 226 C262 222 270 232 266 244 L250 320 Z" fill="#d4a585"/>
+  <path d="M206 320 C200 290 196 262 206 250 L232 320 Z" fill="#f1bcd6"/>
+  <path d="M374 320 C376 272 360 236 336 228 C324 224 316 234 322 246 L338 320 Z" fill="#d4a585"/>
+  <path d="M374 320 C382 292 384 262 372 250 L350 320 Z" fill="#f1bcd6"/>
+  <g fill="#c99a7a"><rect x="240" y="196" width="16" height="10" rx="5" transform="rotate(-20 248 201)"/><rect x="332" y="200" width="16" height="10" rx="5" transform="rotate(20 340 205)"/></g>
+</svg>

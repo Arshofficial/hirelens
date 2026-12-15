@@ -42,6 +42,26 @@ public class ApplyActivity extends Activity {
     private String fillScript = "";
     private File resumeFile;
     private ValueCallback<Uri[]> pendingChooser;
+    private Button submitNudge;
+    private final android.os.Handler ticker = new android.os.Handler(android.os.Looper.getMainLooper());
+    private String lastUrl = "";
+    private boolean humanCheck = false;
+
+    /**
+     * Looks at the page without changing it: is a human check showing (reCAPTCHA, hCaptcha, Cloudflare Turnstile
+     * or a "verify you are human" page), and is there a visible submit button?
+     */
+    private static final String PROBE =
+        "(function(){try{var vis=function(e){var r=e.getBoundingClientRect();return r.width>8&&r.height>8&&getComputedStyle(e).visibility!=='hidden';};"
+        + "var frames=[].slice.call(document.querySelectorAll('iframe')).filter(function(f){return /recaptcha|hcaptcha|challenges\\.cloudflare|turnstile|arkoselabs|funcaptcha/i.test(f.src||'')&&vis(f);});"
+        + "var txt=(document.body&&document.body.innerText||'').slice(0,4000);"
+        + "var human=frames.length>0||/verify (that )?you are (a )?human|checking your browser|are you a robot|security check/i.test(txt);"
+        + "var subs=[].slice.call(document.querySelectorAll('button,input[type=submit],[role=button]')).filter(function(b){var t=(b.innerText||b.value||b.getAttribute('aria-label')||'').trim();return vis(b)&&/^(submit|apply|send|send application|submit application|apply now|finish|complete application)\\b/i.test(t);});"
+        + "return JSON.stringify({human:human,submit:subs.length>0,url:location.href});}catch(e){return JSON.stringify({human:false,submit:false,url:''});}})()";
+    /** Scroll the submit button into view and outline it; the person taps it themselves. */
+    private static final String SHOW_SUBMIT =
+        "(function(){var b=[].slice.call(document.querySelectorAll('button,input[type=submit],[role=button]')).filter(function(b){var t=(b.innerText||b.value||b.getAttribute('aria-label')||'').trim();return /^(submit|apply|send|send application|submit application|apply now|finish|complete application)\\b/i.test(t);}).pop();"
+        + "if(!b)return false;b.scrollIntoView({block:'center',behavior:'smooth'});b.style.outline='3px solid #a9d6d2';b.style.outlineOffset='3px';b.style.borderRadius=b.style.borderRadius||'8px';return true;})()";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -73,6 +93,9 @@ public class ApplyActivity extends Activity {
             setResult(RESULT_APPLIED);
             finish();
         });
+        submitNudge = button("Review and submit");
+        submitNudge.setVisibility(android.view.View.GONE);
+        submitNudge.setOnClickListener(v -> web.evaluateJavascript(SHOW_SUBMIT, r -> status.setText("This is the submit button. Check every answer above it, then tap it yourself.")));
         bar.addView(close);
         bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(refill);
@@ -99,6 +122,14 @@ public class ApplyActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
+                // Redirects (job board → employer, sign-in → form) are followed; say where we are.
+                String host = Uri.parse(u).getHost();
+                if (host != null) status.setText("Opening " + host.replaceFirst("^www\\.", "") + "…");
+                submitNudge.setVisibility(android.view.View.GONE);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String u) {
                 view.postDelayed(ApplyActivity.this::fill, 1200);
             }
@@ -112,7 +143,11 @@ public class ApplyActivity extends Activity {
         });
 
         root.addView(bar);
+        LinearLayout nudgeRow = new LinearLayout(this);
+        nudgeRow.setPadding(dp(8), 0, dp(8), 0);
+        nudgeRow.addView(submitNudge, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(status);
+        root.addView(nudgeRow);
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         TextView foot = new TextView(this);
         foot.setText("Hirelens AI never submits for you. Check every field, complete any step the site asks for, then submit.");
@@ -122,6 +157,35 @@ public class ApplyActivity extends Activity {
         root.addView(foot);
         setContentView(root);
         web.loadUrl(url);
+        ticker.postDelayed(this::probe, 2500);
+    }
+
+    /**
+     * Every 2 seconds: notice single-page navigation (new step, same tab), pause filling while a human check shows and
+     * fill again once it's cleared, and offer "Review and submit" when a submit button is on the page. Never clicks it.
+     */
+    private void probe() {
+        if (web == null) return;
+        web.evaluateJavascript(PROBE, value -> {
+            try {
+                JSONObject r = new JSONObject(new org.json.JSONTokener(value).nextValue().toString());
+                boolean human = r.optBoolean("human");
+                String url = r.optString("url");
+                if (human && !humanCheck) {
+                    status.setText("The site wants to check you're human. Complete the check; Hirelens AI carries on after.");
+                } else if (!human && humanCheck) {
+                    fill();
+                } else if (!human && !url.isEmpty() && !url.equals(lastUrl) && !lastUrl.isEmpty()) {
+                    fill(); // next step of a single-page form
+                }
+                humanCheck = human;
+                if (!url.isEmpty()) lastUrl = url;
+                submitNudge.setVisibility(!human && r.optBoolean("submit") ? android.view.View.VISIBLE : android.view.View.GONE);
+            } catch (Exception ignored) {
+                // a page between loads; try again on the next tick
+            }
+            ticker.postDelayed(this::probe, 2000);
+        });
     }
 
     private Button button(String text) {
@@ -177,7 +241,7 @@ public class ApplyActivity extends Activity {
 
     /** Fill this page (all frames the page allows) and attach the resume; show what was done. */
     private void fill() {
-        if (web == null) return;
+        if (web == null || humanCheck) return;
         web.evaluateJavascript(fillScript + ";window.__hirelensFill(JSON.parse(" + JSONObject.quote(fillJson) + "))", value -> {
             try {
                 String raw = new org.json.JSONTokener(value).nextValue().toString();
@@ -244,6 +308,7 @@ public class ApplyActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (resumeFile != null) resumeFile.delete(); // nothing of the user's is kept on the phone
+        ticker.removeCallbacksAndMessages(null);
         if (web != null) web.destroy();
         super.onDestroy();
     }

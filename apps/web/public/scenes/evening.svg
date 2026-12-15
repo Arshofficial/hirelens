@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-labelledby="t d">
+  <title id="t">Illustration: checking an application before submitting</title>
+  <desc id="d">In the evening at home, a person on a sofa reads a phone that asks them to check the application and submit it.</desc>
+  <defs>
+    <linearGradient id="room" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1a24"/><stop offset="1" stop-color="#121119"/></linearGradient>
+    <radialGradient id="lamp" cx="0.5" cy="0.2" r="0.7"><stop offset="0" stop-color="#f2a47a" stop-opacity=".45"/><stop offset="1" stop-color="#f2a47a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#f1bcd6" stop-opacity=".5"/><stop offset="1" stop-color="#f1bcd6" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="480" height="320" fill="url(#room)"/>
+  <rect x="330" y="0" width="150" height="260" fill="url(#lamp)"/>
+  <!-- lamp -->
+  <rect x="412" y="120" width="4" height="150" fill="#3a3646"/>
+  <path d="M386 86 h56 l-12 38 h-32 z" fill="#ecd9b4"/>
+  <ellipse cx="414" cy="270" rx="22" ry="5" fill="#2a2734"/>
+  <!-- frame on wall -->
+  <rect x="60" y="40" width="96" height="70" rx="6" fill="#26232f" stroke="#3a3646" stroke-width="4"/>
+  <path d="M68 100 l26 -30 l20 22 l14 -12 l20 20 z" fill="#bcc8a8" opacity=".6"/><circle cx="132" cy="62" r="7" fill="#ecd9b4" opacity=".7"/>
+  <!-- sofa -->
+  <rect x="30" y="170" width="380" height="70" rx="26" fill="#2f3346"/>
+  <rect x="20" y="210" width="400" height="70" rx="24" fill="#373c52"/>
+  <rect x="36" y="280" width="12" height="20" fill="#2a2734"/><rect x="392" y="280" width="12" height="20" fill="#2a2734"/>
+  <rect x="56" y="180" width="70" height="46" rx="16" fill="#c9bde8" opacity=".75"/>
+  <!-- person, legs tucked -->
+  <path d="M170 262 C190 236 268 236 300 252 C318 260 312 280 290 280 L180 280 C168 280 162 270 170 262 Z" fill="#bcc8a8"/>
+  <path d="M190 250 C190 200 204 168 244 164 C284 168 298 200 296 250 Z" fill="#c9bde8"/>
+  <rect x="234" y="140" width="20" height="26" rx="8" fill="#a97d61"/>
+  <circle cx="244" cy="120" r="28" fill="#b98a6c"/>
+  <path d="M215 118 C214 96 230 88 246 88 C264 88 276 100 273 120 C266 106 254 102 242 103 C230 104 220 110 215 118 Z" fill="#5a4044"/>
+  <path d="M271 112 C282 128 282 150 272 166" stroke="#5a4044" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M217 112 C208 128 208 150 216 164" stroke="#5a4044" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <path d="M236 132 q8 5 16 0" stroke="#6b4434" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <circle cx="236" cy="121" r="2" fill="#5a4044"/><circle cx="254" cy="121" r="2" fill="#1d1820"/>
+  <!-- phone -->
+  <circle cx="246" cy="200" r="60" fill="url(#glow)"/>
+  <path d="M206 236 C200 214 214 200 232 206 L244 230 Z" fill="#b5a8d8"/>
+  <path d="M288 236 C294 214 280 200 262 206 L250 230 Z" fill="#b5a8d8"/>
+  <g transform="translate(220 172)">
+    <rect width="52" height="92" rx="10" fill="#0e0e13" stroke="#3a3c4a" stroke-width="2"/>
+    <rect x="4" y="6" width="44" height="80" rx="7" fill="#15151c"/>
+    <circle cx="26" cy="30" r="10" fill="none" stroke="#a9d6d2" stroke-width="2.5"/>
+    <path d="M21 30 l3.5 3.5 l6.5 -7" stroke="#a9d6d2" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="10" y="48" width="32" height="4" rx="2" fill="#f4f4f6" opacity=".85"/>
+    <rect x="14" y="56" width="24" height="3" rx="1.5" fill="#a1a1ad"/>
+    <rect x="10" y="68" width="32" height="10" rx="5" fill="#f4f4f6"/>
+  </g>
+  <g fill="#b98a6c"><circle cx="226" cy="230" r="7"/><circle cx="266" cy="230" r="7"/></g>
+</svg>

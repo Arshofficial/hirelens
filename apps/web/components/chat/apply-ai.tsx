@@ -1,5 +1,7 @@
 "use client";
 
+import { AppScenes } from "@/components/app-scenes";
+import { downloadsLabel, useApkDownloads } from "@/lib/apk";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
@@ -236,8 +238,10 @@ export function ApplyWithAi({
               href={app.jobUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => {
-                tellExtensionCurrent(app.id, `${app.role} · ${app.company}`);
+              onClick={(e) => {
+                // In the Android app, Apply now runs the whole application in the app's own browser.
+                if (nativeApplyBrowser()) e.preventDefault();
+                else tellExtensionCurrent(app.id, `${app.role} · ${app.company}`);
                 setJobOpened((n) => n + 1);
               }}
             >
@@ -367,8 +371,11 @@ function ApplyChoices({
   const [queuedFor, setQueuedFor] = useState<AiId | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
   const [asked, setAsked] = useState<AiId | "self" | null>(queuedFor);
   useEffect(() => {
-    if (jobOpened) setAsked("self");
+    if (!jobOpened) return;
+    if (nativeApplyBrowser()) void applyInAppRef.current();
+    else setAsked("self");
   }, [jobOpened]);
+  const applyInAppRef = useRef<() => Promise<void>>(async () => undefined);
   const [live, setLive] = useState(false);
   const [copied, setCopied] = useState(false);
   const [inApp, setInApp] = useState<"idle" | "busy">("idle");
@@ -547,7 +554,7 @@ function ApplyChoices({
     setError(null);
     try {
       const file = await api<{ name: string; mimeType: string; base64: string }>(auth, `/v1/applications/${app.id}/resume-file`);
-      const data = { ...JSON.parse(fillPayload(app, kit, details)), resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
+      const data = { ...JSON.parse(fillPayload(app, kit, details)), watch: true, resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
       const r = await browser.open({ url: app.jobUrl, title: app.company, fill: JSON.stringify(data) });
       if (r.applied) await markApplied();
       else setAsked("self");
@@ -557,6 +564,7 @@ function ApplyChoices({
       setInApp("idle");
     }
   }
+  applyInAppRef.current = applyInApp;
   const appApply = (
     <Choice
       key="in-app"
@@ -652,6 +660,7 @@ function ApplyChoices({
           {platform === "android" && <GetAndroidApp />}
         </div>
       )}
+      {(platform === "android" || platform === "ios") && <AppScenes showDownload={platform === "android"} />}
       {asked && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-background/40 p-3">
           <span className="text-sm">Did you apply?</span>
@@ -880,6 +889,7 @@ function Choice({
 
 /** Android in a browser: the app does the whole application in one place. */
 function GetAndroidApp() {
+  const downloads = downloadsLabel(useApkDownloads());
   return (
     <Choice
       title="Get the Hirelens AI Android app"
@@ -888,6 +898,7 @@ function GetAndroidApp() {
         <Button size="sm" variant="outline" asChild>
           <a href="/android/">
             <Download aria-hidden="true" /> Download for Android
+            {downloads && <span className="text-xs font-normal text-muted-foreground">· {downloads}</span>}
           </a>
         </Button>
       }

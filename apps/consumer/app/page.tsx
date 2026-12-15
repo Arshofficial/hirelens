@@ -25,6 +25,7 @@ import { Reveal } from "@/components/reveal";
 import { Cta } from "@/components/cta";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Walkthrough } from "@/components/walkthrough";
+import { AppScenes } from "@/components/app-scenes";
 import { links } from "@/lib/links";
 
 function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: React.ReactNode; sub?: string }) {
@@ -324,6 +325,21 @@ export default function Home() {
               </details>
             ))}
           </div>
+        </section>
+
+        {/* ---------- The Android app, illustrated ---------- */}
+        <section id="android" className="px-5 py-24 text-center sm:px-8">
+          <Reveal>
+            <h2 className="text-3xl font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
+              Apply end to end, <span className="font-serif font-normal italic">in the app.</span>
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
+              The Android app opens the employer&apos;s form inside Hirelens AI, fills it in and attaches your resume. You check it and submit.
+            </p>
+            <div className="mt-10">
+              <AppScenes />
+            </div>
+          </Reveal>
         </section>
 
         {/* ---------- Final CTA ---------- */}
