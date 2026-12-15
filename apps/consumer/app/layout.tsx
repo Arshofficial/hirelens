@@ -11,8 +11,9 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   applicationName: "HireLens",
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/", images: ["/walkthrough/matches.webp"] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/walkthrough/matches.webp"] },
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/", images: [{ url: "/og.png", width: 1200, height: 630 }] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
+  alternates: { canonical: "/" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#050507" };

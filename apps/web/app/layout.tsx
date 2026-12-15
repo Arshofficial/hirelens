@@ -6,15 +6,43 @@ import "./globals.css";
 
 const TITLE = "HireLens — find jobs that fit your resume";
 const DESCRIPTION =
-  "Search thousands of live job postings, see how well each one fits your resume, and get tailored resume bullets before you apply. Free.";
+  "Search live job postings ranked by how well they fit your resume. Get a tailored resume, cover note and answers for each job, and fill the application with the HireLens extension, Claude or ChatGPT. 3 free application kits.";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hirelens-web.onrender.com";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://hirelens-web.onrender.com"),
+  metadataBase: new URL(SITE),
   title: TITLE,
   description: DESCRIPTION,
   applicationName: "HireLens",
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/" },
-  twitter: { card: "summary", title: TITLE, description: DESCRIPTION },
+  keywords: ["job search", "resume match", "tailored resume", "cover letter", "job application", "ATS resume", "remote jobs", "AI job application"],
+  authors: [{ name: "Hirelens AI" }],
+  alternates: { canonical: "/" },
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/", locale: "en_GB", images: [{ url: "/og.png", width: 1200, height: 630, alt: "HireLens — find jobs that fit your resume" }] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
+  robots: { index: true, follow: true },
+};
+
+/** Structured data for search engines: who runs HireLens and what it costs (matches the Pricing page). */
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", name: "Hirelens AI", url: SITE, logo: `${SITE}/icon-512.png`, email: "utkarsh4621@gmail.com" },
+    {
+      "@type": "WebApplication",
+      name: "HireLens",
+      url: SITE,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web, Android, Chrome",
+      description: DESCRIPTION,
+      offers: [
+        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "INR", description: "3 application kits" },
+        { "@type": "Offer", name: "1 month pass", price: "100", priceCurrency: "INR" },
+        { "@type": "Offer", name: "1 year pass", price: "600", priceCurrency: "INR" },
+      ],
+    },
+  ],
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#000000" };
@@ -23,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
         {/* Plain HTML so it paints before any script loads; SplashGate fades it out. */}
         <div id="hl-splash" role="status" aria-label="Loading HireLens">
           <div className="hl-splash-inner">

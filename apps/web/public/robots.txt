@@ -1,0 +1,7 @@
+# HireLens: public pages may be crawled; the app itself sits behind sign-in.
+User-agent: *
+Allow: /
+Disallow: /auth/
+Disallow: /fill/
+
+Sitemap: https://hirelens-web.onrender.com/sitemap.xml
