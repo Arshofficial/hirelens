@@ -45,6 +45,7 @@ import {
   type LiveSessionDto,
   type ResumeStyle,
   ApplyDetails,
+  applyFormUrl,
   ExtraStatusInput,
   SuggestExtrasInput,
   type ExtraSource,
@@ -1296,7 +1297,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
           .then((b) => ({ name: `${base}.${doc.mime_type === "application/pdf" ? "pdf" : "docx"}`, mimeType: doc.mime_type ?? "application/pdf", base64: Buffer.from(b).toString("base64") }))
           .catch(() => null)
       : null;
-    return c.json({ url: posting.url, title: posting.title, company: posting.company, text: doc.raw_text, resume: file });
+    return c.json({ url: applyFormUrl(posting.url), title: posting.title, company: posting.company, text: doc.raw_text, resume: file });
   });
   // "I submitted it" from Apply now: the job goes into the tracker as applied (once per job).
   app.post("/v1/postings/:id/applied", async (c) => {

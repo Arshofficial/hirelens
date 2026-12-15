@@ -36,10 +36,38 @@ public class ApplyBrowserPlugin extends Plugin {
             Intent i = new Intent(getContext(), ApplyActivity.class);
             i.putExtra("url", url);
             i.putExtra("title", call.getString("title", "Apply"));
+            i.putExtra("keepSignIns", Boolean.TRUE.equals(call.getBoolean("keepSignIns", false)));
             startActivityForResult(call, i, "onApplyResult");
         } catch (Exception e) {
             call.reject("Couldn't open the application page", e);
         }
+    }
+
+    /** Opens a page in the phone's browser (Google sign-in can't run inside an app's web view). */
+    @PluginMethod
+    public void openExternal(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || !url.startsWith("https://")) {
+            call.reject("An https link is needed");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No browser found", e);
+        }
+    }
+
+    /** Signs the person out of every job site they used in the app (removes the apply browser's cookies). */
+    @PluginMethod
+    public void clearSignIns(PluginCall call) {
+        android.webkit.CookieManager.getInstance().removeAllCookies(ok -> {
+            android.webkit.CookieManager.getInstance().flush();
+            call.resolve();
+        });
     }
 
     @ActivityCallback

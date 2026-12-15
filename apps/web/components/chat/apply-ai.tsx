@@ -4,7 +4,7 @@ import { AppScenes } from "@/components/app-scenes";
 import { downloadsLabel, useApk } from "@/lib/apk";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Smartphone, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
-import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
+import { applyFormUrl, originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
 import { ErrorState } from "@/components/states";
@@ -15,7 +15,7 @@ import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
 import { fillPayload, plainChanges, withDetails } from "@/lib/fill-payload";
 import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
-import { appIntentUrl, isAndroidBrowser, nativeApplyBrowser } from "@/lib/native";
+import { appIntentUrl, isAndroidBrowser, keepJobSiteSignIns, nativeApplyBrowser } from "@/lib/native";
 import { tellExtensionCurrent, useExtensionPresent } from "@/lib/extension";
 import { whenOnline } from "@/lib/network";
 import { chatGptPlusPrice } from "@/lib/plus-price";
@@ -565,7 +565,7 @@ function ApplyChoices({
     try {
       const file = await api<{ name: string; mimeType: string; base64: string }>(auth, `/v1/applications/${app.id}/resume-file`);
       const data = { ...JSON.parse(fillPayload(app, kit, details)), watch: true, resume: { name: file.name, mimeType: file.mimeType, base64: file.base64 } };
-      const r = await browser.open({ url: app.jobUrl, title: app.company, fill: JSON.stringify(data) });
+      const r = await browser.open({ url: applyFormUrl(app.jobUrl), title: app.company, fill: JSON.stringify(data), keepSignIns: keepJobSiteSignIns() });
       if (r.applied) await markApplied();
       else setAsked("self");
     } catch (e) {

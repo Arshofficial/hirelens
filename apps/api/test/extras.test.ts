@@ -120,3 +120,14 @@ describe("Apply now (Android app): own resume, straight to the form", () => {
     expect(billing.kitsUsed).toBe(0);
   });
 });
+
+describe("applyFormUrl: straight to the form", () => {
+  it("adds Lever's /apply and Ashby's /application; leaves others alone", async () => {
+    const { applyFormUrl } = await import("@hirelens/shared");
+    expect(applyFormUrl("https://jobs.lever.co/test-co/0f4e1b2a-1111-4222-8333-444455556666")).toBe("https://jobs.lever.co/test-co/0f4e1b2a-1111-4222-8333-444455556666/apply");
+    expect(applyFormUrl("https://jobs.ashbyhq.com/test-co/0f4e1b2a-1111-4222-8333-444455556666?src=x")).toBe("https://jobs.ashbyhq.com/test-co/0f4e1b2a-1111-4222-8333-444455556666/application?src=x");
+    expect(applyFormUrl("https://jobs.lever.co/test-co/0f4e1b2a-1111-4222-8333-444455556666/apply")).toBe("https://jobs.lever.co/test-co/0f4e1b2a-1111-4222-8333-444455556666/apply");
+    expect(applyFormUrl("https://himalayas.app/companies/test/jobs/test-role")).toBe("https://himalayas.app/companies/test/jobs/test-role");
+    expect(applyFormUrl("not a url")).toBe("not a url");
+  });
+});

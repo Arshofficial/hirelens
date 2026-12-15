@@ -2,7 +2,7 @@
 import type { ApplicationDto, ApplyDetails, KitDto } from "@hirelens/shared";
 import { api, type Auth } from "@/lib/api";
 import { fillPayload } from "@/lib/fill-payload";
-import { nativeApplyBrowser } from "@/lib/native";
+import { keepJobSiteSignIns, nativeApplyBrowser } from "@/lib/native";
 
 type DirectApply = { url: string; title: string; company: string; text: string; resume: { name: string; mimeType: string; base64: string } | null };
 
@@ -17,7 +17,7 @@ export async function applyNowInApp(auth: Auth, postingId: string, resumeId: str
   const app = { role: d.title, company: d.company } as ApplicationDto;
   const kit = { resume: d.text, coverNote: "", answers: [], changes: [], gaps: [], warnings: [], model: "" } as unknown as KitDto;
   const data = { ...JSON.parse(fillPayload(app, kit, details)), watch: true, ...(d.resume ? { resume: d.resume } : {}) };
-  const r = await browser.open({ url: d.url, title: d.company, fill: JSON.stringify(data) });
+  const r = await browser.open({ url: d.url, title: d.company, fill: JSON.stringify(data), keepSignIns: keepJobSiteSignIns() });
   if (r.applied) await api(auth, `/v1/postings/${postingId}/applied`, { method: "POST", body: {} });
   return r.applied;
 }

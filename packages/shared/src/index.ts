@@ -731,3 +731,20 @@ export const ExtrasReply = z.object({
     .array(z.object({ section: z.string().max(40), text: z.string().min(3).max(400), ref: z.string().max(300).nullable().optional() }))
     .max(12),
 });
+
+
+/**
+ * Straight to the application form where the applicant system has one at a known address, so the person skips the
+ * job description page: Lever's /apply, Ashby's /application. Other links are returned unchanged.
+ */
+export function applyFormUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, "");
+    if (u.hostname === "jobs.lever.co" && /^\/[^/]+\/[0-9a-f-]{36}$/i.test(path)) return `${u.origin}${path}/apply${u.search}`;
+    if (u.hostname === "jobs.ashbyhq.com" && /^\/[^/]+\/[0-9a-f-]{36}$/i.test(path)) return `${u.origin}${path}/application${u.search}`;
+    return url;
+  } catch {
+    return url;
+  }
+}

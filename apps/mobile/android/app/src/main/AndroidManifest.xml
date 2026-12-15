@@ -28,6 +28,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="hirelens-web.onrender.com" />
             </intent-filter>
+            <!-- Google sign-in returns here from the phone's browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.hirelens.app" android:host="auth" />
+            </intent-filter>
 
         </activity>
 

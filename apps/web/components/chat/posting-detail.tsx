@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, Send, Smartphone, Sparkles, Wand2 } from "lucide-react";
 import { useApplyDetails } from "@/components/apply-details";
 import { applyNowInApp } from "@/lib/direct-apply";
+import { JobSiteSignIns } from "@/components/job-site-signins";
 import { appIntentUrl, isAndroidBrowser, nativeApplyBrowser } from "@/lib/native";
 import type { JobDto, PostingDetailDto } from "@hirelens/shared";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -144,6 +145,7 @@ export function PostingDetail({
           <p className="text-xs text-zinc-400">
             {direct === "done" ? "In your tracker as applied." : "Opens the employer's form here with your resume attached and your details filled in. You check it and submit."}
           </p>
+          <JobSiteSignIns compact />
           {directError && (
             <p role="alert" className="text-xs text-red-300">
               {directError}

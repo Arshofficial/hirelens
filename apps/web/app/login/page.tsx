@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { LANDING_URL } from "@/lib/landing";
+import { nativeApplyBrowser } from "@/lib/native";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { PasswordInput, passwordProblem } from "@/components/password-input";
@@ -90,6 +91,35 @@ function LoginForm() {
       setBusy(false);
     }
   }
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => setInApp(Boolean(nativeApplyBrowser())), []);
+  async function googleInApp() {
+    const browser = nativeApplyBrowser();
+    if (!sb || !browser) return;
+    if (ref.trim() && refState === "valid") setPendingReferral(normalizeReferralCode(ref));
+    setBusy(true);
+    setError(null);
+    const { data, error: err } = await sb.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: "com.hirelens.app://auth/callback", skipBrowserRedirect: true },
+    });
+    if (err || !data?.url) {
+      setError(friendly(err?.message ?? "Couldn't start Google sign-in"));
+      setBusy(false);
+      return;
+    }
+    if (!browser.openExternal) {
+      setError("Update the Hirelens AI app to sign in with Google, or use your email and password.");
+      setBusy(false);
+      return;
+    }
+    try {
+      await browser.openExternal({ url: data.url });
+    } catch {
+      setError("Update the Hirelens AI app to sign in with Google, or use your email and password.");
+    }
+    setBusy(false); // the app comes back to /auth/callback/ once Google is done
+  }
   // Google's own button (Google Identity Services): the sign-in happens on this page, so Google shows the
   // Hirelens AI app and this site's address instead of the database's. The ID token is handed to Supabase.
   const gsiBox = useRef<HTMLDivElement>(null);
@@ -97,7 +127,7 @@ function LoginForm() {
   const refOk = useRef<string | null>(null);
   refOk.current = ref.trim() && refState === "valid" ? normalizeReferralCode(ref) : null;
   useEffect(() => {
-    if (!googleOn || !sb || mode === "forgot") return;
+    if (!googleOn || !sb || mode === "forgot" || nativeApplyBrowser()) return;
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID;
     let cancelled = false;
     (async () => {
@@ -315,7 +345,13 @@ function LoginForm() {
               <div className="flex items-center gap-3 text-xs text-zinc-500">
                 <span className="h-px flex-1 bg-white/10" /> or <span className="h-px flex-1 bg-white/10" />
               </div>
-              {googleOn ? (
+              {googleOn && inApp ? (
+                // Android app: Google doesn't allow its sign-in inside an app's web view, so it opens in the phone's
+                // browser and comes back to the app (com.hirelens.app://auth/callback).
+                <Button variant="outline" className="w-full justify-center gap-2" disabled={busy} onClick={() => void googleInApp()}>
+                  Continue with Google
+                </Button>
+              ) : googleOn ? (
                 <>
                   <div ref={gsiBox} className="flex min-h-10 w-full justify-center" aria-label="Continue with Google" />
                   {gsi !== "ready" && (
