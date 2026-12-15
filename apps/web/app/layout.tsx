@@ -51,6 +51,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
+        {/* Before paint: phones on Android and the Android app get the light version of the glow (smooth WebViews). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var u=navigator.userAgent,d=document.documentElement;if(/HireLensApp\\//.test(u))d.dataset.app='android';if(/Android/i.test(u)||(navigator.deviceMemory&&navigator.deviceMemory<=4))d.dataset.lite='1'}catch(e){}})();",
+          }}
+        />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
         {/* Plain HTML so it paints before any script loads; SplashGate fades it out. */}
         <div id="hl-splash" role="status" aria-label="Loading Hirelens AI">

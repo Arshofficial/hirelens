@@ -8,9 +8,11 @@
    (Lavender, Mist Blue, Teal, Sage, Pink, Light Gold, a touch of Cosmic Orange). A faint hairline
    keeps the full border visible. Respects prefers-reduced-motion. */
 @property --hl-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-@property --hl-c1 { syntax: "<color>"; inherits: true; initial-value: #c9bde8; }
-@property --hl-c2 { syntax: "<color>"; inherits: true; initial-value: #a7bfd9; }
-@property --hl-c3 { syntax: "<color>"; inherits: true; initial-value: #a9d6d2; }
+/* Colours animate on the lit pseudo-elements only (not inherited): animating them on :root re-styled the whole
+   page every frame, which overloaded phone WebViews (flicker, crashes). */
+@property --hl-c1 { syntax: "<color>"; inherits: false; initial-value: #c9bde8; }
+@property --hl-c2 { syntax: "<color>"; inherits: false; initial-value: #a7bfd9; }
+@property --hl-c3 { syntax: "<color>"; inherits: false; initial-value: #a9d6d2; }
 
 :root {
   --hl-lavender: #c9bde8;
@@ -20,7 +22,6 @@
   --hl-pink: #f1bcd6;
   --hl-gold: #ecd9b4;
   --hl-orange: #f2a47a;
-  animation: hl-palette 24s linear infinite;
 }
 /* Three colours that drift through the palette, a step apart: tail, body, near the head. */
 @keyframes hl-palette {
@@ -67,7 +68,7 @@
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
-  animation: hl-snake 9s linear infinite;
+  animation: hl-snake 9s linear infinite, hl-palette 24s linear infinite;
 }
 /* Hairline: the whole border, faint, with the comet running along it. */
 .hl-rim::before {
@@ -92,11 +93,11 @@
 .hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 1; }
 .hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.35; }
 /* A little quicker while the app is working. */
-.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 4s; }
+.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 4s, 24s; }
 
 /* The same comet around the whole screen, with a soft glow spilling inward. Never blocks clicks. */
 .hl-frame, .hl-frame-glow { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
-.hl-frame::before, .hl-frame-glow::before { inset: 0; border-radius: var(--hl-frame-r); background: var(--hl-comet); animation-duration: 14s; }
+.hl-frame::before, .hl-frame-glow::before { inset: 0; border-radius: var(--hl-frame-r); background: var(--hl-comet); animation-duration: 14s, 24s; }
 .hl-frame::before { padding: 1.5px; opacity: var(--hl-frame-opacity, 0.6); }
 /* Blur on the element (not the pseudo) so the masked ring is softened AFTER masking: no hard inner edge. */
 .hl-frame-glow { filter: blur(28px); animation: hl-breathe-frame 7s ease-in-out infinite; }
@@ -107,8 +108,13 @@
 @keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .hl-rise { animation: hl-rise 260ms ease-out both; }
 
+/* Light mode for phones and the Android app (html[data-lite], set before paint): the comet keeps running on the
+   screen frame only; no blurred glows, no moving rims on cards. Keeps WebViews smooth. */
+html[data-lite] .hl-frame-glow, html[data-lite] .hl-rim::after { display: none; }
+html[data-lite] .hl-rim::before { animation: none; background: linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09)); }
+html[data-lite] .hl-ambient { animation: none; opacity: 0.16; filter: blur(60px); }
+
 @media (prefers-reduced-motion: reduce) {
-  :root { animation: none; }
   .hl-ambient { animation: none !important; opacity: 0.2; }
   .hl-rim::before, .hl-rim::after, .hl-frame::before, .hl-frame-glow, .hl-frame-glow::before, .hl-rise { animation: none !important; }
 }

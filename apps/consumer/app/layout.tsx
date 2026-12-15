@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#050507" };
 
 /** Runs before paint so the saved (or system) theme never flashes. Keep it tiny and dependency-free. */
-const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('hirelens.theme');if(t!=='midnight'&&t!=='daylight'&&t!=='focus'){t=matchMedia('(prefers-color-scheme: light)').matches?'daylight':'midnight'}var d=document.documentElement;d.dataset.theme=t;d.dataset.tone=t==='daylight'?'light':'dark';d.dataset.motion=t==='focus'?'still':'live'}catch(e){}})();`;
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('hirelens.theme');if(t!=='midnight'&&t!=='daylight'&&t!=='focus'){t=matchMedia('(prefers-color-scheme: light)').matches?'daylight':'midnight'}var d=document.documentElement;d.dataset.theme=t;d.dataset.tone=t==='daylight'?'light':'dark';d.dataset.motion=t==='focus'?'still':'live';if(/Android/i.test(navigator.userAgent)||(navigator.deviceMemory&&navigator.deviceMemory<=4))d.dataset.lite='1'}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

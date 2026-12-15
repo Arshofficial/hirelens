@@ -1275,6 +1275,52 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     );
     if (!r) throw new AppError("NOT_FOUND", "Application not found");
   }
+  // ---------- Apply now (Android app): straight to the employer's form with the person's own resume, no kit ----------
+  // What the app's apply browser needs: the resume file to attach and its text (for name, email, phone, links).
+  app.get("/v1/postings/:id/direct-apply", async (c) => {
+    const { id } = parse(IdParam, c.req.param());
+    const resumeId = parse(IdParam, { id: c.req.query("resumeId") }).id;
+    const [posting] = await deps.db.query<{ url: string | null; title: string; company: string }>("select url, title, company from public.postings where id = $1", [id]);
+    if (!posting?.url) throw new AppError("NOT_FOUND", "This job has no application link");
+    const [doc] = await asUser(c, (q) =>
+      q.query<{ title: string; storage_path: string | null; mime_type: string | null; raw_text: string | null }>(
+        "select title, storage_path, mime_type, raw_text from public.documents where id = $1 and user_id = $2 and kind = 'resume' and status = 'ready'",
+        [resumeId, p(c).userId],
+      ),
+    );
+    if (!doc?.raw_text) throw new AppError("CONFLICT", "Your resume is still being read. Try again in a few seconds.");
+    const base = doc.title.replace(/[^\w .-]+/g, " ").trim().slice(0, 80) || "Resume";
+    const file = doc.storage_path
+      ? await deps.storage
+          .get(doc.storage_path)
+          .then((b) => ({ name: `${base}.${doc.mime_type === "application/pdf" ? "pdf" : "docx"}`, mimeType: doc.mime_type ?? "application/pdf", base64: Buffer.from(b).toString("base64") }))
+          .catch(() => null)
+      : null;
+    return c.json({ url: posting.url, title: posting.title, company: posting.company, text: doc.raw_text, resume: file });
+  });
+  // "I submitted it" from Apply now: the job goes into the tracker as applied (once per job).
+  app.post("/v1/postings/:id/applied", async (c) => {
+    writable(c);
+    const { id } = parse(IdParam, c.req.param());
+    const userId = p(c).userId;
+    const [posting] = await deps.db.query<{ title: string; company: string }>("select title, company from public.postings where id = $1", [id]);
+    if (!posting) throw new AppError("NOT_FOUND", "Job not found");
+    const row = await asUser(c, async (q) => {
+      const [existing] = await q.query<{ id: string }>("select id from public.applications where user_id = $1 and posting_id = $2 order by created_at desc limit 1", [userId, id]);
+      if (existing) {
+        await markApplied(q, userId, String(existing.id));
+        return existing;
+      }
+      const [created] = await q.query<{ id: string }>(
+        `insert into public.applications (user_id, posting_id, company, role, status, via, applied_at)
+         values ($1, $2, $3, $4, 'applied', 'manual', now()) returning id`,
+        [userId, id, posting.company.slice(0, 120) || "Company", posting.title.slice(0, 120) || "Role"],
+      );
+      return created!;
+    });
+    return c.json({ application: toApp(await loadApp(c, String(row.id))) }, 201);
+  });
+
   // The resume to attach for an application, as a file: the original upload, or the tailored one as a PDF in the
   // user's own resume layout. Used by the Android app's apply browser and for PDF downloads.
   app.get("/v1/applications/:id/resume-file", async (c) => {

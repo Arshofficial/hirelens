@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, Sparkles, Wand2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2, Send, Smartphone, Sparkles, Wand2 } from "lucide-react";
+import { useApplyDetails } from "@/components/apply-details";
+import { applyNowInApp } from "@/lib/direct-apply";
+import { appIntentUrl, isAndroidBrowser, nativeApplyBrowser } from "@/lib/native";
 import type { JobDto, PostingDetailDto } from "@hirelens/shared";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +51,23 @@ export function PostingDetail({
   // Flip to a busy state the instant the button is pressed, before the API answers.
   const [starting, setStarting] = useState(false);
   const fired = useRef(false);
+  // Where this runs: the Android app (Apply now opens the form in the app), an Android browser (send them to the app), or elsewhere.
+  const [where, setWhere] = useState<"app" | "android-browser" | "other">("other");
+  useEffect(() => setWhere(nativeApplyBrowser() ? "app" : isAndroidBrowser() ? "android-browser" : "other"), []);
+  const [details] = useApplyDetails();
+  const [direct, setDirect] = useState<"idle" | "busy" | "done">("idle");
+  const [directError, setDirectError] = useState<string | null>(null);
+  async function applyNow() {
+    if (!resumeId) return onNeedResume();
+    setDirect("busy");
+    setDirectError(null);
+    try {
+      setDirect((await applyNowInApp(auth, id, resumeId, details ?? {})) ? "done" : "idle");
+    } catch (e) {
+      setDirectError(e instanceof ApiError ? e.message : "Couldn't open the application page.");
+      setDirect("idle");
+    }
+  }
 
   useEffect(() => {
     if (!job) return;
@@ -116,9 +136,33 @@ export function PostingDetail({
         )}
       </header>
 
+      {where === "app" && onApplyAi && (
+        <div className="space-y-1.5">
+          <Button size="lg" className="w-full" onClick={() => void applyNow()} disabled={direct === "busy"} aria-busy={direct === "busy"}>
+            {direct === "busy" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />} Apply now
+          </Button>
+          <p className="text-xs text-zinc-400">
+            {direct === "done" ? "In your tracker as applied." : "Opens the employer's form here with your resume attached and your details filled in. You check it and submit."}
+          </p>
+          {directError && (
+            <p role="alert" className="text-xs text-red-300">
+              {directError}
+            </p>
+          )}
+        </div>
+      )}
+      {where === "android-browser" && onApplyAi && (
+        <a href={appIntentUrl(`/?job=${p.id}`)} className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-medium text-zinc-900">
+          <Smartphone className="size-4" aria-hidden="true" /> Apply in the Hirelens AI app
+        </a>
+      )}
       <div className="flex flex-wrap gap-2">
         {onApplyAi && (
-          <Button className="hl-rim rounded-md [--hl-r:6px] bg-white text-zinc-900 hover:bg-zinc-200" onClick={() => (resumeId ? onApplyAi() : onNeedResume())}>
+          <Button
+            variant={where === "app" ? "outline" : "default"}
+            className={where === "app" ? "" : "hl-rim rounded-md [--hl-r:6px] bg-white text-zinc-900 hover:bg-zinc-200"}
+            onClick={() => (resumeId ? onApplyAi() : onNeedResume())}
+          >
             <Wand2 aria-hidden="true" /> Apply with AI
           </Button>
         )}

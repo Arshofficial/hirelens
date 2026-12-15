@@ -81,3 +81,42 @@ describe("resume gaps from GitHub and LinkedIn", () => {
     expect((await t.app.request("/v1/profile/extras/linkedin", { method: "POST", headers: auth(USER_A), body: bad })).status).toBe(415);
   });
 });
+
+describe("Apply now (Android app): own resume, straight to the form", () => {
+  let t: Awaited<ReturnType<typeof setup>>;
+  let resumeId = "";
+  let postingId = "";
+  beforeAll(async () => {
+    t = await setup({});
+    const form = new FormData();
+    form.set("kind", "resume");
+    form.set("title", "Test Resume – Direct");
+    form.set("file", new File([makePdf(RESUME.split("\n"))], "r.pdf", { type: "application/pdf" }));
+    resumeId = (await (await t.app.request("/v1/documents", { method: "POST", headers: auth(USER_A), body: form })).json()).document.id;
+    const [row] = await t.db.query<{ id: string }>(
+      `insert into public.postings (job_code, source, external_id, title, company, location, remote, url, description, tags)
+       values ('HL-TESTDA1','test','test-da-1','Test Direct Role','Test Direct Co','Pune, India',false,'https://example.com/test-direct','Test posting.','{}') returning id`,
+    );
+    postingId = row!.id;
+    await t.drain();
+  });
+  afterAll(() => t.db.close());
+
+  it("hands over the resume file and text, then tracks the job as applied once; no free kit used", async () => {
+    const r = await t.app.request(`/v1/postings/${postingId}/direct-apply?resumeId=${resumeId}`, { headers: auth(USER_A) });
+    expect(r.status).toBe(200);
+    const d = await r.json();
+    expect(d).toMatchObject({ url: "https://example.com/test-direct", company: "Test Direct Co" });
+    expect(d.resume?.mimeType).toBe("application/pdf");
+    expect(d.text.length).toBeGreaterThan(50);
+    expect((await t.app.request(`/v1/postings/${postingId}/direct-apply?resumeId=${resumeId}`, { headers: auth(USER_B) })).status).toBe(409);
+
+    const a = await (await t.app.request(`/v1/postings/${postingId}/applied`, json("POST", auth(USER_A), {}))).json();
+    expect(a.application).toMatchObject({ status: "applied", company: "Test Direct Co" });
+    await t.app.request(`/v1/postings/${postingId}/applied`, json("POST", auth(USER_A), {}));
+    const [{ n } = { n: 0 }] = await t.db.query<{ n: number }>("select count(*)::int as n from public.applications where user_id = $1", [USER_A]);
+    expect(n).toBe(1);
+    const billing = await (await t.app.request("/v1/billing", { headers: auth(USER_A) })).json();
+    expect(billing.kitsUsed).toBe(0);
+  });
+});

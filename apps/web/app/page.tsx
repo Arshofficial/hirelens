@@ -407,6 +407,19 @@ export default function Home() {
     if (ready && !signedIn && !leaving.current) router.replace(`/login/?mode=${safeGet(window.localStorage, RETURNING_KEY) ? "signin" : "signup"}`);
   }, [ready, signedIn, router]);
 
+  // Links into the app (e.g. from an Android browser to the Android app): /?job=<postingId> opens the job,
+  // &apply=ai goes straight to Apply with AI. Handled once, after sign-in, then removed from the address.
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (!ready || !signedIn || deepLinked.current) return;
+    deepLinked.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const job = q.get("job");
+    if (!job || !/^[0-9a-f-]{36}$/i.test(job)) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    pushModal(q.get("apply") === "ai" ? { type: "applyAi", postingId: job } : { type: "posting", id: job });
+  }, [ready, signedIn, pushModal]);
+
   // Sign-up step: once the first resume is read, ask (on the start screen) for the details forms always need,
   // pre-filled from the resume. Shown until saved or skipped.
   const [details, setDetails] = useApplyDetails();

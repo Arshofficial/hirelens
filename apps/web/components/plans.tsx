@@ -134,7 +134,7 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
           <p className="text-xs text-zinc-400">
             {billing.pass
               ? `${billing.pass.plan === "year" ? "Yearly" : "Monthly"} pass, valid until ${new Date(billing.pass.validUntil).toLocaleDateString()}.`
-              : `${left} of ${billing.freeKits} free application kits left. A pass gives unlimited kits: Hirelens AI resume, cover note and answers for every job.`}
+              : `${left} of ${billing.freeKits} free application kits left. A pass gives unlimited kits: Hirelens AI resume, cover note and answers for every job, on any job site.`}
           </p>
         </div>
       </div>

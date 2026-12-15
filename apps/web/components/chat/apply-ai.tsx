@@ -3,7 +3,7 @@
 import { AppScenes } from "@/components/app-scenes";
 import { downloadsLabel, useApk } from "@/lib/apk";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+import { Check, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Smartphone, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
@@ -15,7 +15,7 @@ import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
 import { fillPayload, plainChanges, withDetails } from "@/lib/fill-payload";
 import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
-import { nativeApplyBrowser } from "@/lib/native";
+import { appIntentUrl, isAndroidBrowser, nativeApplyBrowser } from "@/lib/native";
 import { tellExtensionCurrent, useExtensionPresent } from "@/lib/extension";
 import { whenOnline } from "@/lib/network";
 import { chatGptPlusPrice } from "@/lib/plus-price";
@@ -101,6 +101,8 @@ export function ApplyWithAi({
   }, [auth, postingId, resumeId, applicationId, nonce]);
 
   const [jobOpened, setJobOpened] = useState(0);
+  const [androidWeb, setAndroidWeb] = useState(false);
+  useEffect(() => setAndroidWeb(isAndroidBrowser()), []);
   /** Score again after a failed or stuck score: the server gives the scoring a fresh start. */
   async function rescore() {
     if (!app) return;
@@ -232,7 +234,15 @@ export function ApplyWithAi({
         <Button size="lg" className="flex-1" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>
           <Download aria-hidden="true" /> Download new resume
         </Button>
-        {app.jobUrl && (
+        {app.jobUrl && androidWeb && (
+          // Android browser: applying happens in the app (it opens there at this job; the download page if not installed).
+          <Button size="lg" variant="outline" className="flex-1" asChild>
+            <a href={appIntentUrl(`/?job=${postingId}&apply=ai`)}>
+              Apply in the app <Smartphone aria-hidden="true" />
+            </a>
+          </Button>
+        )}
+        {app.jobUrl && !androidWeb && (
           <Button size="lg" variant="outline" className="flex-1" asChild>
             <a
               href={app.jobUrl}

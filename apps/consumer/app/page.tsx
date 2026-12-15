@@ -234,7 +234,7 @@ export default function Home() {
             {[
               { name: "Free", price: "$0", per: "", note: "To get started", items: ["Search and chat", "Fit scores and match reports", "First 3 AI applications"], cta: { href: links.signup, label: "Start free" }, featured: false },
               { name: "Monthly", price: "$1", per: "/month", note: "When paid plans launch", items: ["Everything in Free", "AI applications after the first 3", "Billed monthly"], cta: null, featured: false },
-              { name: "Yearly", price: "$6", per: "/year", note: "Launch offer · usually $12/year", items: ["Everything in Monthly", "Half the usual yearly price", "Billed yearly"], cta: null, featured: true },
+              { name: "Yearly", price: "$6", per: "/year", note: "Launch price", items: ["Everything in Monthly", "The lowest price per month", "Billed once a year"], cta: null, featured: true },
             ].map((p, k) => (
               <Reveal key={p.name} delay={k * 100} className={p.featured ? "hl-rim rounded-2xl [--hl-r:16px]" : ""}>
                 <div className="flex h-full flex-col rounded-2xl border border-border bg-card/80 p-6 backdrop-blur">
@@ -265,6 +265,20 @@ export default function Home() {
               </Reveal>
             ))}
           </div>
+          {/* One pass, wherever the job is posted. Stated about Hirelens AI only; no other service is named or compared. */}
+          <Reveal>
+            <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-border bg-card/60 p-6 text-left backdrop-blur">
+              <h3 className="font-medium">One pass, wherever the job is posted</h3>
+              <ul className="mt-4 grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+                <li>Company career pages, job boards and links people send you: open the job, and Hirelens AI prepares the application.</li>
+                <li>Your resume, cover note and answers are made for each job, from your own resume, in one place.</li>
+                <li>The Chrome extension and the Android app fill the employer&apos;s form on many applicant systems (Greenhouse, Lever, Ashby, SmartRecruiters and more). You check it and submit.</li>
+              </ul>
+              <p className="mt-4 text-xs text-muted-foreground">
+                Some job sites offer their own AI tools for jobs on their site. A Hirelens AI pass isn&apos;t tied to one site.
+              </p>
+            </div>
+          </Reveal>
         </section>
 
         {/* ---------- Invite & earn ---------- */}

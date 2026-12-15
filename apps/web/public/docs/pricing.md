@@ -20,6 +20,10 @@ After the free kits, a pass gives unlimited application kits for its period.
 - Buying again before a pass ends adds the new period on top of the time left.
 - Payments are processed by Lemon Squeezy, our merchant of record (cards, PayPal and local methods; it adds any sales tax due), and in India by Razorpay where offered. Hirelens AI never sees or stores your card or bank details.
 
+## Works on any job site
+
+A pass isn't tied to one job board. Open a job from a company's career page, a job board or a link someone sent you, and Hirelens AI prepares the application. The Chrome extension and the Android app fill the employer's form on many applicant systems (Greenhouse, Lever, Ashby, SmartRecruiters and more); you check it and submit.
+
 ## Refunds
 
 - **Charged but no pass?** If money left your account and your pass didn't appear within 24 hours, contact us and we'll add it or refund you in full.
