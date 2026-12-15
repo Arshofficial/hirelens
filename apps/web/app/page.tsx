@@ -35,6 +35,7 @@ import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
 import { getHomeChoice, setHomeChoice } from "@/lib/home";
 import { ContextBar } from "@/components/chat/context-bar";
 import { useBilling } from "@/components/plans";
+import { LANDING_URL } from "@/lib/landing";
 import { RETURNING_KEY, safeGet, useSession } from "@/lib/session";
 import { useLivePoolCount } from "@/lib/use-live-count";
 import { cn, uuid } from "@/lib/utils";
@@ -65,6 +66,7 @@ const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
   const [billing] = useBilling();
+  const leaving = useRef(false); // signing out: go to the landing page, not the sign-in screen
   useClaimPendingReferral(auth, ready);
   useClaimSignupSource(auth, ready);
   const router = useRouter();
@@ -400,7 +402,7 @@ export default function Home() {
 
   // Accounts only: send anyone without a session to sign-up.
   useEffect(() => {
-    if (ready && !signedIn) router.replace(`/login/?mode=${safeGet(window.localStorage, RETURNING_KEY) ? "signin" : "signup"}`);
+    if (ready && !signedIn && !leaving.current) router.replace(`/login/?mode=${safeGet(window.localStorage, RETURNING_KEY) ? "signin" : "signup"}`);
   }, [ready, signedIn, router]);
 
   // Poll while the attached resume is still being ingested.
@@ -543,7 +545,8 @@ export default function Home() {
           name: email ?? "Signed in",
           subtitle: planLabel,
           onSignOut: () => {
-            void signOut();
+            leaving.current = true;
+            void signOut().finally(() => window.location.replace(LANDING_URL));
           },
         }}
       />

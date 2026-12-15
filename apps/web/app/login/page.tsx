@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import { LANDING_URL } from "@/lib/landing";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { PasswordInput, passwordProblem } from "@/components/password-input";
@@ -194,9 +195,14 @@ function LoginForm() {
       <div className="hl-rim relative z-10 w-full max-w-sm rounded-2xl [--hl-r:16px]">
         <div className="space-y-5 rounded-2xl bg-card p-6">
           <div className="space-y-1">
-            <span className="flex items-center gap-2 text-sm font-medium text-zinc-400">
-              <BrandMark className="size-6" /> HireLens
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <a href={LANDING_URL} className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-200">
+                <BrandMark className="size-6" /> HireLens
+              </a>
+              <a href={LANDING_URL} className="text-xs text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline">
+                ← Back to home
+              </a>
+            </div>
             <h1 className="text-2xl font-semibold tracking-tight">{COPY[mode].title}</h1>
           </div>
 
