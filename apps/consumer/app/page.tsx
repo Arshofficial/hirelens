@@ -2,7 +2,6 @@ import { BrandMark, MoleculeBackdrop } from "@hirelens/ui";
 import {
   ArrowRight,
   BadgeCheck,
-  Bot,
   Briefcase,
   Check,
   FileText,
@@ -169,12 +168,13 @@ export default function Home() {
           <SectionHead eyebrow="Apply with AI" title="Your AI. Your application." sub="HireLens builds the apply kit for the job. You finish it with the assistant you already use." />
           <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-2">
             {[
-              { name: "ChatGPT", tag: "Recommended", body: "Connect once, then apply from your ChatGPT chat with your HireLens kit." },
-              { name: "Claude", tag: null, body: "Connect once, then apply from your Claude chat with your HireLens kit." },
+              { name: "ChatGPT", logo: "/brands/openai-blossom-white.svg", tag: null, body: "Connect once, then apply from your ChatGPT chat with your HireLens kit." },
+              { name: "Claude", logo: "/brands/claude-spark.svg", tag: null, body: "Connect once, then apply from your Claude chat with your HireLens kit." },
             ].map((a, k) => (
               <Reveal key={a.name} delay={k * 100} className="rounded-2xl border border-border bg-card/70 p-6 backdrop-blur">
                 <div className="flex items-center gap-3">
-                  <Bot className="size-5 text-muted-foreground" aria-hidden="true" />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- official mark from the owner's brand kit, unaltered */}
+                  <img src={a.logo} width={20} height={20} alt="" aria-hidden="true" />
                   <h3 className="text-lg font-semibold tracking-tight">{a.name}</h3>
                   {a.tag && <span className="rounded-full border border-success/40 px-2 py-0.5 text-[11px] text-success">{a.tag}</span>}
                 </div>
@@ -184,9 +184,9 @@ export default function Home() {
           </div>
           <Reveal className="mx-auto mt-6 flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-2"><FileText className="size-4" aria-hidden="true" /> Prefer manual? Download the PDF.</span>
-            <span className="inline-flex items-center gap-2">
-              Chrome extension <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider">Coming soon</span>
-            </span>
+            <a className="inline-flex items-center gap-2 hover:text-foreground" href="https://hirelens-web.onrender.com/extension/">
+              Chrome extension <span className="rounded-full border border-success/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-success">Recommended</span>
+            </a>
           </Reveal>
         </section>
 
@@ -379,7 +379,7 @@ export default function Home() {
             </ul>
           </nav>
         </div>
-        <p className="mx-auto mt-12 max-w-6xl text-xs text-muted-foreground">© 2026 Hirelens AI</p>
+        <p className="mx-auto mt-12 max-w-6xl text-xs text-muted-foreground">© 2026 Hirelens AI · ChatGPT is a trademark of OpenAI and Claude is a trademark of Anthropic; HireLens is not affiliated with or endorsed by either.</p>
       </footer>
     </div>
   );

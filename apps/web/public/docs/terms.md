@@ -35,6 +35,10 @@ AI can be wrong. Match scores are estimates. Check anything you send to an emplo
 
 Postings come from public job boards and company career pages, credited with a link back. We do not own them. Apply through the original link.
 
+## Other companies' names
+
+ChatGPT is a trademark of OpenAI and Claude is a trademark of Anthropic. HireLens works with them through their public connector features and is not affiliated with or endorsed by either.
+
 ## Plans and payments
 
 Every account gets 3 free application kits. After that, a one-time pass (a month or a year) gives unlimited kits. Prices, what's included and refunds are on the Pricing and refunds page. Passes never renew on their own. Referral rewards are 10% of a referred person's first payment, as described on the Invite & earn page.

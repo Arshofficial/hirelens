@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApplyDetailsCard, useApplyDetails } from "@/components/apply-details";
 import { PlansCard, useBilling } from "@/components/plans";
+import { AiLogo } from "@/components/ai-logo";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -92,7 +93,10 @@ function ConnectorPanel({ client }: { client: ConnectorClient }) {
   const link = data?.clients?.[client] ?? (client === "claude" ? data : undefined);
   return (
     <section aria-label={`${name} connector`} className="space-y-3 rounded-xl border bg-background/40 p-4">
-      <h4 className="font-medium">{name} connector</h4>
+      <h4 className="flex items-center gap-2 font-medium">
+        <AiLogo id={client === "chatgpt" ? "openai" : "anthropic"} />
+        {name} connector
+      </h4>
       <p className="text-sm text-muted-foreground">
         {client === "chatgpt"
           ? "ChatGPT reads the jobs you queue with Apply with AI, helps you through the employer's form, and marks them applied here. It asks before every change. Needs ChatGPT Plus or Pro on the web."

@@ -7,6 +7,7 @@ import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
 import { ErrorState } from "@/components/states";
 import { PlansCard, useBilling } from "@/components/plans";
+import { AiLogo } from "@/components/ai-logo";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, openDocumentFile } from "@/lib/api";
 import { detectDevice, detectPlatform, type DeviceKind, type Platform } from "@/lib/device";
@@ -420,6 +421,7 @@ function ApplyChoices({
       <Choice
         key={id}
         title={`Apply with ${a.name}`}
+        icon={<AiLogo id={id} />}
         featured={featured}
         badge={featured ? (on ? "Recommended · Connected" : "Recommended") : on ? "Connected" : undefined}
         body={`${a.name} reads this job from HireLens, helps you through the employer's form, and marks it applied here. It asks before every change. ${a.plan}`}
@@ -809,6 +811,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** One way to apply, laid out like a settings row: name and note on the left, the action on the right. */
 function Choice({
   title,
+  icon,
   badge,
   featured = false,
   body,
@@ -818,6 +821,8 @@ function Choice({
   children,
 }: {
   title: string;
+  /** A small mark shown before the title (the AI app's own logo). */
+  icon?: React.ReactNode;
   note?: string;
   badge?: string;
   /** The option we recommend: lifted card, accent hairline, brighter text. */
@@ -840,6 +845,7 @@ function Choice({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0 space-y-1">
           <p className={cn("flex flex-wrap items-center gap-2 font-medium", featured ? "text-[15px] text-white" : "text-sm text-zinc-200")}>
+            {icon}
             {title}
             {badge && (
               <span
