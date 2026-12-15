@@ -94,9 +94,9 @@ test("Apply with AI on an iPhone: apply yourself with copied details → 'Did yo
   const titles = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
   expect(titles.some((t) => t.startsWith("Apply yourself"))).toBe(true);
   expect(titles.some((t) => /Live Apply|Apply with (ChatGPT|Claude)/.test(t))).toBe(false);
-  await expect(flow.getByRole("link", { name: /Set up the “Fill with Hirelens AI” bookmark/ })).toHaveAttribute("href", "/fill/");
+  await expect(flow.getByText(/use Hirelens AI on Android or on a computer with Chrome/)).toBeVisible();
   await page.screenshot({ path: "test-results/apply-ai-phone.png", fullPage: true });
-  const [tab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
+  const [tab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Apply now/ }).click()]);
   await tab.close();
   await flow.getByRole("button", { name: "Yes, add to tracker" }).click();
   await expect(flow.getByText(/In your tracker as applied/)).toBeVisible();

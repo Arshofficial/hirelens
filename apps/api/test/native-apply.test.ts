@@ -54,6 +54,24 @@ describe("native Apply with AI + Hirelens AI connector", () => {
     expect((await (await t.app.request("/v1/applications", { headers: auth(USER_A) })).json()).applications).toEqual([expect.objectContaining({ status: "preparing", hasKit: true })]);
   });
 
+  it("a failed score gets a fresh start on 'Score again' (never stays blank)", async () => {
+    const before = (await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json()).application;
+    await t.db.query("delete from public.match_reports where resume_id = (select tailored_doc_id from public.applications where id = $1)", [appId]);
+    await t.db.query(
+      "update public.jobs set status = 'dead', last_error = 'Test AI busy' where type = 'match' and payload->>'resumeId' = (select tailored_doc_id::text from public.applications where id = $1)",
+      [appId],
+    );
+    const failed = (await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json()).application;
+    expect(failed).toMatchObject({ tailoredScore: null, rescoring: false });
+    const res = await t.app.request(`/v1/applications/${appId}/rescore`, post());
+    expect(res.status).toBe(202);
+    expect((await res.json()).application.rescoring).toBe(true);
+    await t.drain();
+    const again = (await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json()).application;
+    expect(again.tailoredScore).toEqual(expect.any(Number));
+    expect(again.score).toBe(before.score);
+  });
+
   it("queued jobs show in the tracker as waiting for Claude", async () => {
     const { application } = await (await t.app.request(`/v1/applications/${appId}/queue`, post())).json();
     expect(application.queuedAt).toBeTruthy();

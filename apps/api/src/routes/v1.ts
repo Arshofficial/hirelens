@@ -149,9 +149,12 @@ const toApp = (r: Record<string, unknown>): ApplicationDto => ({
 const APP_SELECT = `
   select a.*, po.job_code, po.url as job_url, b.id as base_report_id, coalesce(a.score, b.score) as base_score,
          t.id as t_report_id, t.score as t_score,
-         (a.tailored_doc_id is not null and t.id is null and exists (
+         (((a.tailored_doc_id is not null and t.id is null) or coalesce(a.score, b.score) is null) and exists (
             select 1 from public.jobs jb where jb.user_id = a.user_id and jb.type = 'match'
-               and jb.payload->>'resumeId' = a.tailored_doc_id::text and jb.status in ('queued', 'running'))) as rescoring
+               and jb.status in ('queued', 'running')
+               and (jb.payload->>'resumeId' = a.tailored_doc_id::text
+                    or (jb.payload->>'resumeId' = a.resume_id::text and exists (
+                          select 1 from public.documents jd where jd.id::text = jb.payload->>'jdId' and jd.posting_id = a.posting_id))))) as rescoring
     from public.applications a
     left join public.postings po on po.id = a.posting_id
     left join lateral (
@@ -1076,18 +1079,45 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       await q.query("update public.applications set tailored_doc_id = $2, tailored_score = null, tailored_report_id = null, updated_at = now() where id = $1", [id, docId]);
       await enqueue(q, { userId, type: "ingest", payload: { documentId: docId }, idempotencyKey: `ingest:${docId}`, maxAttempts: deps.env.JOB_MAX_ATTEMPTS });
       // The match waits for both documents to finish processing (NotReadyError), then scores.
-      for (const resumeId of [docId, String(appRow.resume_id)]) {
-        await enqueue(q, {
-          userId,
-          type: "match",
-          payload: { resumeId, jdId },
-          idempotencyKey: `match:${userId}:${resumeId}:${jdId}:${MATCH_PROMPT_VERSION}`,
-          maxAttempts: deps.env.JOB_MAX_ATTEMPTS,
-        });
-      }
+      for (const resumeId of [docId, String(appRow.resume_id)]) await ensureMatch(q, userId, resumeId, jdId);
     });
     deps.kickWorker();
   }
+
+  /** Queue a match of this resume against this job. One that failed earlier is given a fresh start, so a score never stays blank. */
+  async function ensureMatch(q: Queryable, userId: string, resumeId: string, jdId: string) {
+    const { job, created } = await enqueue(q, {
+      userId,
+      type: "match",
+      payload: { resumeId, jdId },
+      idempotencyKey: `match:${userId}:${resumeId}:${jdId}:${MATCH_PROMPT_VERSION}`,
+      maxAttempts: deps.env.JOB_MAX_ATTEMPTS,
+    });
+    if (!created && (job.status === "failed" || job.status === "dead")) {
+      await q.query(
+        `update public.jobs set status = 'queued', attempts = 0, run_at = now(), created_at = now(), last_error = null,
+                locked_at = null, locked_by = null, updated_at = now() where id = $1`,
+        [job.id],
+      );
+    }
+  }
+
+  // Score again: when a score failed (AI busy, a timeout), the user can ask for it once more.
+  app.post("/v1/applications/:id/rescore", async (c) => {
+    writable(c);
+    await llmLimit(c);
+    const { id } = parse(IdParam, c.req.param());
+    const userId = p(c).userId;
+    const appRow = await loadApp(c, id);
+    if (!appRow.posting_id || !appRow.resume_id) throw new AppError("CONFLICT", "Only Apply with AI jobs can be scored here");
+    const { jdId } = await postingToJd(deps, userId, String(appRow.posting_id));
+    const ids = [String(appRow.resume_id), ...(appRow.tailored_doc_id ? [String(appRow.tailored_doc_id)] : [])];
+    await asUser(c, async (q) => {
+      for (const resumeId of ids) await ensureMatch(q, userId, resumeId, jdId);
+    });
+    deps.kickWorker();
+    return c.json({ application: toApp(await loadApp(c, id)) }, 202);
+  });
 
   app.post("/v1/applications/:id/tailored", async (c) => {
     writable(c);

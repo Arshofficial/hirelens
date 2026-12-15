@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+import { Check, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
 import { scoreTone } from "@/components/score";
 import { LiveApply } from "@/components/chat/live-apply";
@@ -97,6 +97,14 @@ export function ApplyWithAi({
       cancelled = true;
     };
   }, [auth, postingId, resumeId, applicationId, nonce]);
+
+  const [jobOpened, setJobOpened] = useState(0);
+  /** Score again after a failed or stuck score: the server gives the scoring a fresh start. */
+  async function rescore() {
+    if (!app) return;
+    const r = await api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}/rescore`, { method: "POST", body: {} });
+    setApp(r.application);
+  }
 
   // Lost the connection while preparing: pick up again by itself once it's back (the kit is saved server-side).
   // Only for a dropped connection (no response at all), a few times, with a pause; server errors wait for "Try again".
@@ -215,8 +223,31 @@ export function ApplyWithAi({
       </header>
 
       <div className="grid grid-cols-2 gap-2 text-center">
-        <Stat label="Your resume" value={app.score} busy={app.rescoring && app.score === null} />
-        <Stat label="Tailored resume" value={app.tailoredScore} busy={app.rescoring} />
+        <Stat label="Your resume" value={app.score} busy={app.rescoring} onRetry={rescore} />
+        <Stat label="Tailored resume" value={app.tailoredScore} busy={app.rescoring} onRetry={rescore} />
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row" role="group" aria-label="Your next steps">
+        <Button size="lg" className="flex-1" onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>
+          <Download aria-hidden="true" /> Download new resume
+        </Button>
+        {app.jobUrl && (
+          <Button size="lg" variant="outline" className="flex-1" asChild>
+            <a
+              href={app.jobUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                tellExtensionCurrent(app.id, `${app.role} · ${app.company}`);
+                setJobOpened((n) => n + 1);
+              }}
+            >
+              Apply now <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        )}
+        <Button size="lg" variant="ghost" className="flex-1" onClick={() => downloadCoverLetter(kit.coverNote, `${app.role} ${app.company}`, kit.style)}>
+          <Download aria-hidden="true" /> Download cover letter
+        </Button>
       </div>
       {app.tailoredReportId && (
         <button className="text-sm underline underline-offset-2" onClick={() => onOpenReport(app.tailoredReportId!)}>
@@ -284,15 +315,8 @@ export function ApplyWithAi({
       </section>
 
       <div id="apply-choices" className="scroll-mt-4">
-        <ApplyChoices app={app} kit={kit} details={details ?? {}} device={device} onChange={setApp} onOpenTracker={onOpenTracker} />
+        <ApplyChoices app={app} kit={kit} details={details ?? {}} device={device} jobOpened={jobOpened} onChange={setApp} onOpenTracker={onOpenTracker} />
       </div>
-      {device !== "computer" && (
-        <div className="sticky bottom-2 z-10 flex justify-center pt-2">
-          <Button className="shadow-lg" onClick={() => document.getElementById("apply-choices")?.scrollIntoView({ behavior: "smooth" })}>
-            Apply now <ChevronDown aria-hidden="true" />
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
@@ -324,6 +348,7 @@ function ApplyChoices({
   kit,
   details,
   device,
+  jobOpened,
   onChange,
   onOpenTracker,
 }: {
@@ -331,6 +356,8 @@ function ApplyChoices({
   kit: KitDto;
   details: ApplyDetails;
   device: DeviceKind;
+  /** Counts "Apply now" presses at the top, so this section asks whether it went through. */
+  jobOpened: number;
   onChange: (a: ApplicationDto) => void;
   onOpenTracker: () => void;
 }) {
@@ -339,6 +366,9 @@ function ApplyChoices({
   const [setupFor, setSetupFor] = useState<AiId | null>(null);
   const [queuedFor, setQueuedFor] = useState<AiId | null>(app.queuedAt ? (app.provider === "openai" ? "openai" : "anthropic") : null);
   const [asked, setAsked] = useState<AiId | "self" | null>(queuedFor);
+  useEffect(() => {
+    if (jobOpened) setAsked("self");
+  }, [jobOpened]);
   const [live, setLive] = useState(false);
   const [copied, setCopied] = useState(false);
   const [inApp, setInApp] = useState<"idle" | "busy">("idle");
@@ -478,11 +508,6 @@ function ApplyChoices({
   const useOriginal = originalScoresHigher(app) && Boolean(app.resumeId);
   const openOriginal = () => app.resumeId && void openDocumentFile(auth, app.resumeId).catch((e: ApiError) => setError(e));
   const phone = device !== "computer";
-  const openJob = app.jobUrl ? (
-    <a className={dl} href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
-      Open the employer&apos;s site yourself
-    </a>
-  ) : null;
   // Live Apply: the one way to apply on a phone, and the first one on a computer.
   const self = (
     <Choice
@@ -510,7 +535,6 @@ function ApplyChoices({
           ) : (
             <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>
           )}
-          {openJob}
         </>
       }
     />
@@ -556,17 +580,12 @@ function ApplyChoices({
       key="yourself"
       title="Apply yourself"
       featured
-      body="Open the employer's site in Safari. Copy your details here, then tap the “Fill with Hirelens AI” bookmark on the form. Attach the resume PDF from Files, check everything and submit."
+      body="Press Apply now to open the employer's site in Safari. Copy your details here, then tap the “Fill with Hirelens AI” bookmark on the form. Attach the resume PDF from Files, check everything and submit."
       action={
         app.jobUrl ? (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => void copyText(fillPayload(app, kit, details)).then(() => setCopied(true))}>
               <ClipboardCopy aria-hidden="true" /> {copied ? "Details copied" : "Copy my details"}
-            </Button>
-            <Button size="sm" variant="outline" asChild>
-              <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAsked("self")}>
-                Open the job <ExternalLink aria-hidden="true" />
-              </a>
             </Button>
           </div>
         ) : null
@@ -574,10 +593,8 @@ function ApplyChoices({
       links={
         <>
           <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>
-          <a className={dl} href="/fill/" target="_blank" rel="noopener noreferrer">Set up the “Fill with Hirelens AI” bookmark</a>
         </>
       }
-      note="For one-tap filling with your resume attached, use Hirelens AI on a computer with Chrome."
     />
   );
   return (
@@ -602,25 +619,11 @@ function ApplyChoices({
             badge={extension ? "Installed · Recommended" : "Recommended"}
             body={
               extension
-                ? "Open the job and go to its application form, even if the site asks you to sign in first. Then click the Hirelens AI button in the toolbar (or press Alt+Shift+H) and “Fill this page”. You check it and submit."
+                ? "Press Apply now and go to its application form, even if the site asks you to sign in first. Then click the Hirelens AI button in the toolbar (or press Alt+Shift+H) and “Fill this page”. You check it and submit."
                 : "Fills the employer's form in your own browser, with your resume attached, in one click. You check it and submit."
             }
             action={
-              extension && app.jobUrl ? (
-                <Button size="sm" asChild>
-                  <a
-                    href={app.jobUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => {
-                      tellExtensionCurrent(app.id, `${app.role} · ${app.company}`);
-                      setAsked("self");
-                    }}
-                  >
-                    Open the job <ExternalLink aria-hidden="true" />
-                  </a>
-                </Button>
-              ) : (
+              extension ? null : (
                 <Button size="sm" asChild>
                   <a href="/extension/" target="_blank" rel="noopener noreferrer">
                     Get the extension
@@ -635,7 +638,12 @@ function ApplyChoices({
           {self}
         </div>
       ) : platform === "ios" ? (
-        <div className="space-y-2">{yourself}</div>
+        <div className="space-y-2">
+          {yourself}
+          <p className="w-full rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-center text-[11px] leading-snug text-zinc-400">
+            For one-tap filling with your resume attached, use Hirelens AI on Android or on a computer with Chrome.
+          </p>
+        </div>
       ) : platform === "android-app" ? (
         <div className="space-y-2">{appApply}</div>
       ) : (
@@ -968,15 +976,64 @@ function CopyBtn({ text, label, tone }: { text: string; label: string; tone?: "l
   );
 }
 
-function Stat({ label, value, busy }: { label: string; value: number | null; busy?: boolean }) {
+/** A score card. Scoring is shown for up to 90 seconds; after that, or when scoring failed, it offers "Score again". */
+function Stat({ label, value, busy, onRetry }: { label: string; value: number | null; busy?: boolean; onRetry?: () => Promise<void> }) {
+  const [slow, setSlow] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const waiting = value === null && busy && !slow;
+  useEffect(() => {
+    if (value !== null || !busy) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 90_000);
+    return () => clearTimeout(t);
+  }, [value, busy]);
+  async function retry() {
+    if (!onRetry) return;
+    setRetrying(true);
+    setFailed(false);
+    setSlow(false);
+    try {
+      await onRetry();
+    } catch {
+      setFailed(true);
+    } finally {
+      setRetrying(false);
+    }
+  }
   return (
-    <div className="rounded-xl border bg-background/40 p-3">
-      <div className={cn("text-2xl font-bold", value !== null && scoreTone(value))}>
-        {busy && value === null ? <Loader2 className="mx-auto size-6 animate-spin" aria-label="Scoring" /> : (value ?? "—")}
-      </div>
+    <div className="flex min-h-[92px] flex-col items-center justify-center rounded-xl border bg-background/40 p-3" aria-live="polite">
+      {value !== null ? (
+        <div className={cn("text-2xl font-bold", scoreTone(value))}>{value}</div>
+      ) : waiting || retrying ? (
+        <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Scoring…
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">{failed ? "Couldn't reach Hirelens AI." : slow ? "Taking longer than usual." : "Couldn't score this one."}</p>
+          {onRetry && (
+            <button className="text-xs font-medium underline underline-offset-2" onClick={() => void retry()}>
+              Score again
+            </button>
+          )}
+        </div>
+      )}
       <div className="mt-1 text-xs text-muted-foreground">{label}</div>
     </div>
   );
+}
+
+/** The cover letter as a printable page → "Save as PDF", in the resume's font. */
+function downloadCoverLetter(text: string, name: string, style?: ResumeStyle | null) {
+  const w = window.open("", "_blank");
+  if (!w) return;
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const font = style?.font ? `${esc(style.font)}, ` : "";
+  const body = text.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)} – cover letter</title>
+<style>@page{margin:22mm}body{font-family:${font}Georgia,serif;font-size:11.5pt;line-height:1.55;color:#111;max-width:170mm;margin:0 auto}p{margin:0 0 11pt}</style>
+</head><body>${body}<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body></html>`);
+  w.document.close();
 }
 
 /** Printable page → "Save as PDF" (works on phones too, through the share/print sheet). */

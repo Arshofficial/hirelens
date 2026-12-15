@@ -36,8 +36,8 @@ test("browser extension: connect from Hirelens AI, fill the employer form with r
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 45_000 });
   await expect(flow.getByText("Hirelens AI extension (Chrome, Edge)")).toBeVisible();
   await expect(flow.getByText("Installed · Recommended")).toBeVisible();
-  // "Open the job" tells the extension which job this is, so it's picked even on a different site.
-  const [jobTab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
+  // "Apply now" tells the extension which job this is, so it's picked even on a different site.
+  const [jobTab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Apply now/ }).click()]);
   await jobTab.close();
 
   // Connect this browser on /extension/.

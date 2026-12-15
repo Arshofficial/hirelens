@@ -100,20 +100,22 @@ dialog.hl-rim { overflow: visible; }
 .hl-rim {
   position: relative;
   isolation: isolate;
-  --hl-spectrum: conic-gradient(from var(--hl-angle), #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
-  --hl-head: conic-gradient(from var(--hl-angle), transparent 0deg 200deg, rgba(124, 58, 237, 0.6) 260deg, #06b6d4 320deg, #fff 352deg, transparent 360deg);
+  /* Softer, pastel spectrum with long blends (no hard colour bands), and a gentle travelling highlight. */
+  --hl-spectrum: conic-gradient(from var(--hl-angle), #a78bfa, #93c5fd 14%, #67e8f9 28%, #86efac 42%, #fde68a 56%, #fca5a5 70%, #f9a8d4 84%, #a78bfa);
+  --hl-head: conic-gradient(from var(--hl-angle), transparent 0deg 150deg, rgba(167, 139, 250, 0.25) 230deg, rgba(103, 232, 249, 0.55) 300deg, rgba(255, 255, 255, 0.8) 345deg, transparent 360deg);
 }
 .hl-rim::before {
   content: "";
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1.5px;
+  padding: 1px;
   background: var(--hl-spectrum);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
-  animation: hl-snake 5s linear infinite;
+  opacity: 0.55;
+  animation: hl-snake 10s linear infinite;
   z-index: -1;
   pointer-events: none;
 }
@@ -128,17 +130,17 @@ dialog.hl-rim { overflow: visible; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
-  opacity: 0.9;
-  animation: hl-snake 5s linear infinite, hl-hue-blur 9s linear infinite;
+  opacity: 0.5;
+  animation: hl-snake 10s linear infinite, hl-hue-blur 18s linear infinite;
   z-index: -2;
   pointer-events: none;
 }
 /* Subtle variant: only lights up on hover / keyboard focus (job cards). */
 .hl-rim-hover::before, .hl-rim-hover::after { opacity: 0; transition: opacity 200ms; }
-.hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 1; }
-.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.45; }
+.hl-rim-hover:hover::before, .hl-rim-hover:focus-visible::before { opacity: 0.55; }
+.hl-rim-hover:hover::after, .hl-rim-hover:focus-visible::after { opacity: 0.3; }
 /* Faster while the app is working */
-.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 1.6s, 4s; }
+.hl-rim.is-busy::before, .hl-rim.is-busy::after { animation-duration: 3.2s, 8s; }
 
 /* The same light framing the whole viewport: a thin spectrum border running around the screen
    edges with a soft glow spilling inward. Sits above content but never blocks clicks. */
@@ -147,13 +149,13 @@ dialog.hl-rim { overflow: visible; }
   content: "";
   position: absolute;
   inset: 0;
-  background: conic-gradient(from var(--hl-angle) at 50% 50%, #7c3aed, #2563eb, #06b6d4, #10b981, #f59e0b, #ef4444, #db2777, #7c3aed);
+  background: conic-gradient(from var(--hl-angle) at 50% 50%, #a78bfa, #93c5fd 14%, #67e8f9 28%, #86efac 42%, #fde68a 56%, #fca5a5 70%, #f9a8d4 84%, #a78bfa);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask-composite: exclude;
   animation: hl-snake 8s linear infinite;
 }
-.hl-frame::before { padding: 2px; opacity: 0.27; border-radius: var(--hl-frame-r); }
+.hl-frame::before { padding: 1px; opacity: 0.3; border-radius: var(--hl-frame-r); }
 .hl-frame-glow::before { border-radius: var(--hl-frame-r); }
 /* Blur on the element (not the pseudo) so the masked ring is softened AFTER masking: no hard inner edge. */
 .hl-frame-glow { filter: blur(30px); animation: hl-breathe-frame 6s ease-in-out infinite; }
@@ -162,7 +164,7 @@ dialog.hl-rim { overflow: visible; }
 
 @keyframes hl-snake { to { --hl-angle: 360deg; } }
 @keyframes hl-hue { to { filter: hue-rotate(360deg); } }
-@keyframes hl-hue-blur { from { filter: blur(8px) hue-rotate(0deg); } to { filter: blur(8px) hue-rotate(360deg); } }
+@keyframes hl-hue-blur { from { filter: blur(12px) hue-rotate(0deg); } to { filter: blur(12px) hue-rotate(360deg); } }
 @keyframes hl-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .hl-rise { animation: hl-rise 260ms ease-out both; }
 
