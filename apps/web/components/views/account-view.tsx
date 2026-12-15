@@ -84,7 +84,7 @@ export function AccountView({ hasResume = true, onNeedResume }: { hasResume?: bo
   );
 }
 
-/** HireLens connector links, one per AI app: status, new link (replaces the old one), disconnect. */
+/** Hirelens AI connector links, one per AI app: status, new link (replaces the old one), disconnect. */
 function ConnectorPanel({ client }: { client: ConnectorClient }) {
   const { auth } = useSession();
   const { data, reload } = useApi<ConnectorStatusDto>("/v1/connector");

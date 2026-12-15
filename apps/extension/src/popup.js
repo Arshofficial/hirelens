@@ -1,4 +1,4 @@
-// HireLens extension popup: see which form this is, pick the prepared application, fill it (every step of
+// Hirelens AI extension popup: see which form this is, pick the prepared application, fill it (every step of
 // multi-page forms), then record the outcome: submitted, or couldn't apply.
 const API = "https://hirelens-api-oop3.onrender.com";
 const WEB = "https://hirelens-web.onrender.com";
@@ -16,9 +16,9 @@ async function api(path, token, init = {}) {
 }
 
 function connectView() {
-  h(`<p>Connect this browser to your HireLens account to fill applications.</p>
-     <a class="btn primary" href="${WEB}/extension/" target="_blank">Connect in HireLens</a>
-     <p class="muted small">Opens HireLens. Sign in, then press “Connect this browser”.</p>`);
+  h(`<p>Connect this browser to your Hirelens AI account to fill applications.</p>
+     <a class="btn primary" href="${WEB}/extension/" target="_blank">Connect in Hirelens AI</a>
+     <p class="muted small">Opens Hirelens AI. Sign in, then press “Connect this browser”.</p>`);
 }
 
 const COMPANY = /\b(inc|ltd|llc|llp|gmbh|pvt|private limited|limited|corp(oration)?|technologies|labs|solutions|systems|software|group|bank|consulting|services)\b\.?/i;
@@ -140,8 +140,8 @@ async function main() {
     if (e.code === 401) { await chrome.storage.local.remove("token"); return connectView(); }
     return h(`<p class="status error">${esc(e.message)}</p>`);
   }
-  if (!list.length) return h(`<p>No prepared applications yet.</p><p class="muted">In HireLens, open a job and press Apply with AI. It appears here.</p><a class="btn" href="${WEB}/" target="_blank">Open HireLens</a>`);
-  // First choice: the job matching this page's site; next, the job last opened from HireLens (within 6 hours),
+  if (!list.length) return h(`<p>No prepared applications yet.</p><p class="muted">In Hirelens AI, open a job and press Apply with AI. It appears here.</p><a class="btn" href="${WEB}/" target="_blank">Open Hirelens AI</a>`);
+  // First choice: the job matching this page's site; next, the job last opened from Hirelens AI (within 6 hours),
   // since job boards and sign-ins often lead to an employer site with a different address.
   const { current, watch: watchPref } = await chrome.storage.local.get(["current", "watch"]);
   const recent = current && Date.now() - current.at < 6 * 3600_000 ? current.id : null;
@@ -153,10 +153,10 @@ async function main() {
   h(`<div id="site" class="site muted small">Checking this page…</div>
      <label>Application
        <select id="pick">${ranked.map((a) => `<option value="${esc(a.id)}">${esc(a.role)} · ${esc(a.company)}${tag(a)}</option>`).join("")}</select></label>
-     ${matched ? (best.id === recent && !closeness(best.jobUrl, tab?.url) ? `<p class="muted small">The job you opened from HireLens.</p>` : "") : `<p class="muted small">Pick the job this form is for.</p>`}
+     ${matched ? (best.id === recent && !closeness(best.jobUrl, tab?.url) ? `<p class="muted small">The job you opened from Hirelens AI.</p>` : "") : `<p class="muted small">Pick the job this form is for.</p>`}
      <div class="row"><button class="primary" id="fill">Fill this page</button><button id="open">Open job</button></div>
      <label class="check"><input type="checkbox" id="watch" ${watchPref === false ? "" : "checked"} /> Keep filling the next steps of this form</label>
-     <p id="status" class="muted small">HireLens fills and attaches; you check and submit. It never submits for you.</p>
+     <p id="status" class="muted small">Hirelens AI fills and attaches; you check and submit. It never submits for you.</p>
      <div class="outcome">
        <button id="applied">I submitted it</button>
        <button id="failed" class="ghost">Couldn't apply</button>
@@ -171,7 +171,7 @@ async function main() {
   detect(tab).then((d) => {
     site = d;
     const inFrame = d.frames.length ? ` · form from ${esc(new URL(d.frames[0].origin).hostname)}` : "";
-    $("site").innerHTML = d.blocked ? "HireLens can't read this page (browser page or store)."
+    $("site").innerHTML = d.blocked ? "Hirelens AI can't read this page (browser page or store)."
       : d.ats ? `<span class="dot"></span>${esc(d.ats)} form${d.fields ? ` · ${d.fields} field${d.fields === 1 ? "" : "s"}` : ""}${inFrame}`
       : d.fields ? `<span class="dot"></span>Application form · ${d.fields} fields${inFrame}`
       : d.frames.length ? `<span class="dot"></span>Form inside the page${inFrame}` : "No form fields on this page yet.";
@@ -187,7 +187,7 @@ async function main() {
   };
   $("applied").onclick = async (e) => {
     e.target.disabled = true;
-    try { await api(`/v1/applications/${pick.value}/applied`, token, { method: "POST", body: "{}" }); status.className = "status"; status.textContent = "Marked as applied in your HireLens tracker."; }
+    try { await api(`/v1/applications/${pick.value}/applied`, token, { method: "POST", body: "{}" }); status.className = "status"; status.textContent = "Marked as applied in your Hirelens AI tracker."; }
     catch (err) { status.className = "status error"; status.textContent = err.message; e.target.disabled = false; }
   };
   $("failed").onclick = () => { $("why").hidden = false; };

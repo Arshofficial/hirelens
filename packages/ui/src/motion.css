@@ -1,4 +1,4 @@
-/* Shared HireLens light and motion. Copied verbatim from apps/web/app/globals.css so both apps
+/* Shared Hirelens AI light and motion. Copied verbatim from apps/web/app/globals.css so both apps
    look identical; the user app will switch to importing this file in a later, separate change.
    Ring knobs (optional): --hl-frame-r (corner radius), --hl-frame-opacity, --hl-frame-glow-min/max. */
 :root { --hl-frame-r: 14px; }

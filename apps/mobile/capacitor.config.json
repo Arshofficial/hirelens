@@ -1,6 +1,6 @@
 {
   "appId": "com.hirelens.app",
-  "appName": "HireLens",
+  "appName": "Hirelens AI",
   "webDir": "www",
   "server": {
     "url": "https://hirelens-web.onrender.com",

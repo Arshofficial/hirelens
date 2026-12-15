@@ -70,7 +70,7 @@ export function DocsView({ initial = "how-it-works", tabs = true }: { initial?: 
       <aside className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-zinc-300">
         <Bot className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
-          Asking an AI about HireLens? Give it <a className="underline" href="/llms-full.txt" target="_blank" rel="noreferrer">/llms-full.txt</a>: every page here in one file.
+          Asking an AI about Hirelens AI? Give it <a className="underline" href="/llms-full.txt" target="_blank" rel="noreferrer">/llms-full.txt</a>: every page here in one file.
           Index for AI tools: <a className="underline" href="/llms.txt" target="_blank" rel="noreferrer">/llms.txt</a>.
         </p>
       </aside>

@@ -12,7 +12,7 @@ export function detectDevice(): DeviceKind {
   return "computer";
 }
 
-/** Which apply flow fits: desktop browser, the HireLens Android app, Android in a browser, or iPhone/iPad. */
+/** Which apply flow fits: desktop browser, the Hirelens AI Android app, Android in a browser, or iPhone/iPad. */
 export type Platform = "computer" | "android-app" | "android" | "ios";
 
 export function detectPlatform(): Platform {

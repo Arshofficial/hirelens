@@ -32,7 +32,7 @@ export async function adminAlerts(q: Queryable): Promise<AdminAlertDto[]> {
       level: "warning",
       title: "Terabox session expired",
       detail:
-        "New job texts are going to Supabase Storage instead. Log in to the HireLens Terabox account, copy fresh ndus, jsToken and bdstoken, and update TERABOX_NDUS, TERABOX_JSTOKEN and TERABOX_BDSTOKEN on Render (hirelens-api → Environment).",
+        "New job texts are going to Supabase Storage instead. Log in to the Hirelens AI Terabox account, copy fresh ndus, jsToken and bdstoken, and update TERABOX_NDUS, TERABOX_JSTOKEN and TERABOX_BDSTOKEN on Render (hirelens-api → Environment).",
     });
   }
   const sbFail = state.storeFailures.get("sb");

@@ -70,7 +70,7 @@ export function ApplyDetailsCard({ details, onSaved, compact }: { details: Apply
         <div>
           <p className="text-sm font-medium">Your details for application forms</p>
           <p className="text-xs text-zinc-500">
-            {missing ? `${missing} of ${NEEDED.length} missing. Forms ask for these; add them once and HireLens uses them every time.` : "Used to answer form questions. Never added to your resume."}
+            {missing ? `${missing} of ${NEEDED.length} missing. Forms ask for these; add them once and Hirelens AI uses them every time.` : "Used to answer form questions. Never added to your resume."}
           </p>
         </div>
         {!open && (

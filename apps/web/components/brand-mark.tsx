@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 /**
- * HireLens mark: two lenses overlapping, you and the job; the bright overlap is the fit.
+ * Hirelens AI mark: two lenses overlapping, you and the job; the bright overlap is the fit.
  * Monochrome on a graphite tile, so it sits quietly next to the wordmark.
  */
 export function BrandMark({ className = "size-7" }: { className?: string }) {

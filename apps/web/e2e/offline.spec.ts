@@ -12,7 +12,7 @@ test("offline: banner, kept message, queued delete that syncs when back online",
   const page = await ctx.newPage();
   await signIn(page);
   const title = "Test offline: backend engineer jobs";
-  await page.getByLabel("Message HireLens").fill(title);
+  await page.getByLabel("Message Hirelens AI").fill(title);
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("button", { name: title }).first()).toBeVisible();
   await page.waitForTimeout(1000); // saved on the server
@@ -22,7 +22,7 @@ test("offline: banner, kept message, queued delete that syncs when back online",
   await expect(page.getByText(/You're offline\. Your chats and work are saved on this device/)).toBeVisible();
 
   // A message sent now stays in the box instead of vanishing.
-  const box = page.getByLabel("Message HireLens");
+  const box = page.getByLabel("Message Hirelens AI");
   await box.fill("Test offline: remote roles please");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(box).toHaveValue("Test offline: remote roles please");
@@ -58,7 +58,7 @@ test("the message being typed survives a reload", async ({ page }) => {
   await page.getByLabel("Email").fill("test.draft@example.com");
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.waitForURL(/localhost:3000\/$/);
-  await page.getByLabel("Message HireLens").fill("Test draft: data analyst roles in Pune");
+  await page.getByLabel("Message Hirelens AI").fill("Test draft: data analyst roles in Pune");
   await page.reload();
-  await expect(page.getByLabel("Message HireLens")).toHaveValue("Test draft: data analyst roles in Pune");
+  await expect(page.getByLabel("Message Hirelens AI")).toHaveValue("Test draft: data analyst roles in Pune");
 });

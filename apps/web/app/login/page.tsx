@@ -30,7 +30,7 @@ function friendly(message: string): string {
   if (/rate limit|too many/i.test(message)) return "Too many attempts. Wait a minute and try again.";
   if (/password/i.test(message) && /(short|weak|least|characters)/i.test(message)) return message;
   // Anything else (timeouts, HTTP 5xx, "Database error…") is on our side: never show raw server text.
-  if (/fetch|network|load failed/i.test(message)) return "Can't reach HireLens right now. Check your connection and try again.";
+  if (/fetch|network|load failed/i.test(message)) return "Can't reach Hirelens AI right now. Check your connection and try again.";
   return "Sign-in is taking a break on our side. Give it a minute and try again — your account is safe.";
 }
 
@@ -78,7 +78,7 @@ function LoginForm() {
   }
 
   const googleOn = process.env.NEXT_PUBLIC_GOOGLE_SIGNIN === "true";
-  /** Fallback: Google sign-in through Supabase's redirect (Google then names the Supabase domain, not HireLens). */
+  /** Fallback: Google sign-in through Supabase's redirect (Google then names the Supabase domain, not Hirelens AI). */
   async function google() {
     if (!sb) return;
     if (ref.trim() && refState === "valid") setPendingReferral(normalizeReferralCode(ref));
@@ -91,7 +91,7 @@ function LoginForm() {
     }
   }
   // Google's own button (Google Identity Services): the sign-in happens on this page, so Google shows the
-  // HireLens app and this site's address instead of the database's. The ID token is handed to Supabase.
+  // Hirelens AI app and this site's address instead of the database's. The ID token is handed to Supabase.
   const gsiBox = useRef<HTMLDivElement>(null);
   const [gsi, setGsi] = useState<"loading" | "ready" | "failed">("loading");
   const refOk = useRef<string | null>(null);
@@ -197,7 +197,7 @@ function LoginForm() {
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <a href={LANDING_URL} className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-200">
-                <BrandMark className="size-6" /> HireLens
+                <BrandMark className="size-6" /> Hirelens AI
               </a>
               <a href={LANDING_URL} className="text-xs text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline">
                 ← Back to home
@@ -349,7 +349,7 @@ function LoginForm() {
           By continuing you agree to the{" "}
           <a href="/terms/" className="underline underline-offset-2 hover:text-zinc-300">Terms</a> and{" "}
           <a href="/privacy/" className="underline underline-offset-2 hover:text-zinc-300">Privacy policy</a>.{" "}
-          <a href="/docs/" className="underline underline-offset-2 hover:text-zinc-300">How HireLens works</a>
+          <a href="/docs/" className="underline underline-offset-2 hover:text-zinc-300">How Hirelens AI works</a>
         </p>
         <p className="mt-2 text-center text-[11px] text-zinc-600">
           Early access from a small pre-seed team. <a href="/docs/#a-note-from-the-founders" className="underline underline-offset-2 hover:text-zinc-400">A note from the founders</a>
@@ -367,7 +367,7 @@ export default function Login() {
   );
 }
 
-/** HireLens's Google OAuth client (public; the secret lives only in Supabase). */
+/** Hirelens AI's Google OAuth client (public; the secret lives only in Supabase). */
 const GOOGLE_CLIENT_ID = "674855685013-m5ieeqas0gohfa42sim9nm13ceeru5ge.apps.googleusercontent.com";
 type Gsi = { initialize: (o: Record<string, unknown>) => void; renderButton: (el: HTMLElement, o: Record<string, unknown>) => void };
 function loadGsi(): Promise<Gsi> {

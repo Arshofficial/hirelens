@@ -8,7 +8,7 @@ import { ApiError, api } from "@/lib/api";
 import { sendTokenToExtension, useExtensionPresent } from "@/lib/extension";
 import { useSession } from "@/lib/session";
 
-/** Install and connect the HireLens browser extension (Chrome and Edge on a computer). */
+/** Install and connect the Hirelens AI browser extension (Chrome and Edge on a computer). */
 export function ExtensionSetup() {
   const { ready, auth } = useSession();
   const present = useExtensionPresent();
@@ -30,12 +30,12 @@ export function ExtensionSetup() {
   return (
     <main id="main" className="mx-auto max-w-2xl space-y-6 px-4 py-10">
       <Link href="/" className="text-sm font-semibold">
-        HireLens
+        Hirelens AI
       </Link>
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">HireLens browser extension</h1>
+        <h1 className="text-2xl font-semibold">Hirelens AI browser extension</h1>
         <p className="text-sm text-zinc-400">
-          For Chrome and Edge on a computer. On an employer&apos;s application form, click the HireLens button: it fills your details, cover note and answers
+          For Chrome and Edge on a computer. On an employer&apos;s application form, click the Hirelens AI button: it fills your details, cover note and answers
           and attaches your resume. You check everything, complete any step the site asks for, and submit. It never submits for you.
         </p>
       </header>
@@ -54,7 +54,7 @@ export function ExtensionSetup() {
             Open <code className="rounded bg-white/10 px-1">chrome://extensions</code> (Edge: <code className="rounded bg-white/10 px-1">edge://extensions</code>) and turn on
             Developer mode.
           </li>
-          <li>Click “Load unpacked” and choose the unzipped folder. Pin HireLens to the toolbar.</li>
+          <li>Click “Load unpacked” and choose the unzipped folder. Pin Hirelens AI to the toolbar.</li>
         </ol>
         <p className="text-xs text-zinc-500">It will be on the Chrome Web Store and Edge Add-ons soon, with one-click install.</p>
       </section>
@@ -77,7 +77,7 @@ export function ExtensionSetup() {
               {state === "busy" ? <Loader2 className="animate-spin" aria-hidden="true" /> : state === "done" ? <Check aria-hidden="true" /> : <PlugZap aria-hidden="true" />}
               {state === "done" ? "Connected" : "Connect this browser"}
             </Button>
-            {state === "done" && <p className="text-sm text-emerald-300">Done. Open a job you prepared with Apply with AI and click the HireLens button.</p>}
+            {state === "done" && <p className="text-sm text-emerald-300">Done. Open a job you prepared with Apply with AI and click the Hirelens AI button.</p>}
             {state === "no-ext" && <p className="text-sm text-amber-300">The extension didn&apos;t answer. Reload this page and try again.</p>}
             {error && <p className="text-sm text-red-300">{error}</p>}
           </>

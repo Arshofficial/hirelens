@@ -1,4 +1,4 @@
-# HireLens — public launch audit
+# Hirelens AI — public launch audit
 
 Date: 13 Dec 2026 · Build checked: `3966505` (live) plus fixes in this commit.
 Method: code review of every API route, production config (render.yaml), live probes of the public API, dependency audit, full test runs (API 211 tests, browser 8 flows at phone/tablet/desktop).
@@ -15,7 +15,7 @@ Legend: 🔴 blocker before going public · 🟠 fix soon after launch · 🟢 f
 | F2 | No per-account storage limits | One account could fill the free 500 MB database or 1 GB file storage (unlimited chats up to 600 KB each, unlimited uploads) | Caps: 300 chats, 300 documents, 25 uploaded files per account (`MAX_CHATS_PER_USER`, `MAX_DOCUMENTS_PER_USER`, `MAX_UPLOADS_PER_USER`). |
 | F3 | No way to delete an account | Required by India's DPDP Act (erasure) and GDPR; users expect it | New **Account** page: type your email → deletes all files, documents, reports, chats, tracker, referral data and the Supabase sign-in. |
 | F4 | Job text from outside sources went into the Apply-with-AI prompt unfiltered | A posting could carry hidden instructions to the user's AI, which may control their browser | Instruction-like lines are stripped from job text before it goes into the prompt (same guard used for uploads). |
-| F5 | `@hono/node-server` advisory (path decoding in static serving) | Low (HireLens doesn't serve static files from the API) | Upgraded to 2.1.11; all tests pass, server boots. |
+| F5 | `@hono/node-server` advisory (path decoding in static serving) | Low (Hirelens AI doesn't serve static files from the API) | Upgraded to 2.1.11; all tests pass, server boots. |
 
 ---
 
@@ -29,7 +29,7 @@ Legend: 🔴 blocker before going public · 🟠 fix soon after launch · 🟢 f
 ### B2. Resumes go to Gemini's free tier
 - On the free (unpaid) Gemini API, Google may use submitted content and responses to improve its products, and human reviewers may read them. Google's terms say not to send personal or sensitive information to the unpaid service.
 - The free tier also can't be used for apps offered to users in the EU, Switzerland or the UK.
-- HireLens sends resumes (names, contact details, work history) to Gemini.
+- Hirelens AI sends resumes (names, contact details, work history) to Gemini.
 - Options:
   1. Turn on billing for the Google Cloud project (paid tier: prompts not used for training; pay per use, very small at this scale). Set a budget alert.
   2. Remove contact details before sending resume text to the AI.
@@ -58,7 +58,7 @@ Legend: 🔴 blocker before going public · 🟠 fix soon after launch · 🟢 f
 | S1 | No bot protection on sign-up | Turn on Supabase's free CAPTCHA (Cloudflare Turnstile or hCaptcha) for sign-up and password reset. |
 | S2 | Admin access is by email (`ADMIN_EMAILS`) | Safe while the admin account exists and email confirmation is on. Harden: admin by user id, require confirmed email. |
 | S3 | Only one AI provider in production | Add free Groq or OpenRouter keys in Render so chat keeps working when Gemini's daily quota runs out. |
-| S4 | Next.js 15 depends on a PostCSS version with advisories | Build-time only for HireLens (static export). Plan the Next 16 upgrade. |
+| S4 | Next.js 15 depends on a PostCSS version with advisories | Build-time only for Hirelens AI (static export). Plan the Next 16 upgrade. |
 | S5 | Email/time-zone/location sent as headers are trusted | Only affects ranking for that user; no fix needed, noted. |
 | S6 | Job-URL fetch reads the whole page before checking size when no length header is sent | Stream with a 2 MB cut-off. |
 | S7 | No error monitoring or alerts beyond the daily feed check | Free Sentry plan, or Render log alerts. |

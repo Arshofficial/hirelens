@@ -254,7 +254,7 @@ export function TrackerView({
                         {a.score ?? "—"}
                       </span>
                       {a.tailoredScore !== null && (
-                        <span title="HireLens score for the tailored resume">
+                        <span title="Hirelens AI score for the tailored resume">
                           {" "}
                           →{" "}
                           <span

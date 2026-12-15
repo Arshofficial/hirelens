@@ -115,7 +115,7 @@ public class ApplyActivity extends Activity {
         root.addView(status);
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         TextView foot = new TextView(this);
-        foot.setText("HireLens never submits for you. Check every field, complete any step the site asks for, then submit.");
+        foot.setText("Hirelens AI never submits for you. Check every field, complete any step the site asks for, then submit.");
         foot.setTextColor(Color.parseColor("#a1a1aa"));
         foot.setTextSize(11);
         foot.setPadding(dp(12), dp(6), dp(12), dp(8));
@@ -191,7 +191,7 @@ public class ApplyActivity extends Activity {
         });
     }
 
-    /** A file field was tapped: offer the HireLens resume first, or the phone's own picker. */
+    /** A file field was tapped: offer the Hirelens AI resume first, or the phone's own picker. */
     private void chooseFile(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams params) {
         pendingChooser = cb;
         if (resumeFile == null || !resumeFile.exists()) {
@@ -200,7 +200,7 @@ public class ApplyActivity extends Activity {
         }
         new AlertDialog.Builder(this)
             .setTitle("Attach a file")
-            .setItems(new CharSequence[] { "Your HireLens resume (" + resumeFile.getName() + ")", "Choose another file" }, (d, which) -> {
+            .setItems(new CharSequence[] { "Your Hirelens AI resume (" + resumeFile.getName() + ")", "Choose another file" }, (d, which) -> {
                 if (which == 0) {
                     Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", resumeFile);
                     pendingChooser.onReceiveValue(new Uri[] { uri });

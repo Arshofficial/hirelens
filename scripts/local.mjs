@@ -62,7 +62,7 @@ const procs = [
   spawn("npm", ["run", "dev", "-w", "@hirelens/web"], { stdio: "inherit", env }),
 ];
 const lan = Object.values(networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address;
-console.log(`\n  HireLens → http://localhost:3000   (API http://localhost:8787)${lan ? `\n  Same Wi-Fi → http://${lan}:3000` : ""}\n`);
+console.log(`\n  Hirelens AI → http://localhost:3000   (API http://localhost:8787)${lan ? `\n  Same Wi-Fi → http://${lan}:3000` : ""}\n`);
 const stop = () => procs.forEach((p) => p.kill("SIGTERM"));
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);

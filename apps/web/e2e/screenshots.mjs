@@ -5,7 +5,7 @@ const out = process.env.OUT ?? "../../docs/screenshots";
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const ask = async (t) => {
-  await page.getByLabel("Message HireLens").fill(t);
+  await page.getByLabel("Message Hirelens AI").fill(t);
   await page.getByRole("button", { name: "Send" }).click();
 };
 await page.goto("http://localhost:3000/login/");

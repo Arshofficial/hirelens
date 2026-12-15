@@ -215,7 +215,7 @@ export default function Home() {
       /* ignore */
     }
   }, [chatKey]);
-  // HireLens needs a resume to work: actions that need one bring the user back to the start screen,
+  // Hirelens AI needs a resume to work: actions that need one bring the user back to the start screen,
   // with the "Start with your resume" card showing (even if they chose "Just chat for now" earlier).
   const needResume = () => {
     closeAllModals();
@@ -705,7 +705,7 @@ export default function Home() {
                 {uploading ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <Plus className="size-5" aria-hidden="true" />}
               </button>
               <label htmlFor="chat-input" className="sr-only">
-                Message HireLens
+                Message Hirelens AI
               </label>
               <textarea
                 id="chat-input"
@@ -838,7 +838,7 @@ function AssistantMessage({
   const [open, setOpen] = useState(false);
   return (
     <div className="group space-y-3" data-open={open} onClick={() => setOpen((o) => !o)}>
-      <span className="sr-only">HireLens answered: </span>
+      <span className="sr-only">Hirelens AI answered: </span>
       {m.postings && m.postings.postings.length > 0 && (
         <section aria-label={m.postings.title} className="space-y-2">
           <h2 className="text-xs font-medium tracking-wide text-zinc-400 uppercase">{m.postings.title}</h2>

@@ -11,8 +11,8 @@ type Field = { value: string; multiline: boolean; secret: boolean } | null;
 type Phase = { kind: "starting" } | { kind: "live" } | { kind: "ended"; reason: string } | { kind: "error"; message: string };
 
 /**
- * Live Apply: the employer's form, opened and filled in HireLens's cloud browser, shown live here.
- * Taps and typing go to that page; HireLens never presses Submit — the user does.
+ * Live Apply: the employer's form, opened and filled in Hirelens AI's cloud browser, shown live here.
+ * Taps and typing go to that page; Hirelens AI never presses Submit — the user does.
  */
 export function LiveApply({ applicationId, company, onClose, onApplied }: { applicationId: string; company: string; onClose: () => void; onApplied: () => void }) {
   const { auth } = useSession();
@@ -186,7 +186,7 @@ export function LiveApply({ applicationId, company, onClose, onApplied }: { appl
           <div className="max-w-xs space-y-3 text-center text-sm">
             <p className="text-zinc-200">{phase.kind === "error" ? phase.message : `Live Apply ended: ${phase.reason}.`}</p>
             <Button size="sm" variant="outline" onClick={onClose}>
-              Back to HireLens
+              Back to Hirelens AI
             </Button>
           </div>
         )}
@@ -251,7 +251,7 @@ export function LiveApply({ applicationId, company, onClose, onApplied }: { appl
       )}
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2">
-        <p className="min-w-0 flex-1 text-[11px] leading-snug text-zinc-400">HireLens never submits for you. Check every field, then tap the site&apos;s Submit button.</p>
+        <p className="min-w-0 flex-1 text-[11px] leading-snug text-zinc-400">Hirelens AI never submits for you. Check every field, then tap the site&apos;s Submit button.</p>
         {phase.kind === "live" && (
           <Button size="sm" onClick={onApplied}>
             <Check aria-hidden="true" /> I submitted it

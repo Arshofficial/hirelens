@@ -10,7 +10,7 @@ export function PublicDoc({ id }: { id: DocId }) {
     <main id="main" className="mx-auto max-w-3xl px-4 py-10">
       <nav aria-label="Docs" className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <Link href="/" className="font-semibold">
-          HireLens
+          Hirelens AI
         </Link>
         <span className="text-zinc-600">/</span>
         {DOC_PAGES.map((p) => (

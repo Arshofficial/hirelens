@@ -12,7 +12,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 
 /**
- * ApplyBrowser.open({ url, fill }) from the HireLens web app: opens the employer's application page inside the app,
+ * ApplyBrowser.open({ url, fill }) from the Hirelens AI web app: opens the employer's application page inside the app,
  * fills it from the user's kit and attaches their resume. The user checks it, completes any step the site asks for
  * and submits. Resolves with { applied: true } when they tap "I submitted it".
  */

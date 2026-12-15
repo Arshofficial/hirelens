@@ -1,8 +1,8 @@
 import { detailForQuestion, type ApplicationDto, type ApplyDetails, type KitDto } from "@hirelens/shared";
 
 /**
- * What the "Fill with HireLens" bookmark reads from the clipboard: contact details from the tailored resume,
- * the cover note and the answers. Marked so the bookmark only acts on HireLens data.
+ * What the "Fill with Hirelens AI" bookmark reads from the clipboard: contact details from the tailored resume,
+ * the cover note and the answers. Marked so the bookmark only acts on Hirelens AI data.
  */
 export function fillPayload(app: ApplicationDto, kit: KitDto, details: ApplyDetails = {}): string {
   const text = kit.resume;

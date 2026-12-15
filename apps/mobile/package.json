@@ -2,7 +2,7 @@
   "name": "@hirelens/mobile",
   "version": "0.1.0",
   "private": true,
-  "description": "HireLens Android app: the HireLens web app plus an in-app apply browser that fills employer forms.",
+  "description": "Hirelens AI Android app: the Hirelens AI web app plus an in-app apply browser that fills employer forms.",
   "scripts": {
     "sync": "cap sync android",
     "open": "cap open android"

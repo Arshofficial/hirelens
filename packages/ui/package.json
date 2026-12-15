@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared HireLens look and motion: wallpaper backdrop, viewport ring, brand mark, keyframes. Source-only; apps compile it via Next transpilePackages.",
+  "description": "Shared Hirelens AI look and motion: wallpaper backdrop, viewport ring, brand mark, keyframes. Source-only; apps compile it via Next transpilePackages.",
   "exports": {
     ".": "./src/index.ts",
     "./motion.css": "./src/motion.css"

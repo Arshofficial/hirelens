@@ -1,4 +1,4 @@
-# HireLens — one-page plan
+# Hirelens AI — one-page plan
 
 ## Architecture
 

@@ -94,8 +94,8 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
           order_id: order.orderId,
           amount: order.amount,
           currency: order.currency,
-          name: "HireLens",
-          description: plan === "year" ? "HireLens pass · 1 year" : "HireLens pass · 1 month",
+          name: "Hirelens AI",
+          description: plan === "year" ? "Hirelens AI pass · 1 year" : "Hirelens AI pass · 1 month",
           prefill: order.email ? { email: order.email } : {},
           theme: { color: "#7c3aed" },
           modal: { ondismiss: () => reject(new Error("dismissed")) },
@@ -123,11 +123,11 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
   }
 
   return (
-    <section aria-label="HireLens plans" className="space-y-3 rounded-xl border border-violet-400/30 bg-violet-500/[0.06] p-4 text-left">
+    <section aria-label="Hirelens AI plans" className="space-y-3 rounded-xl border border-violet-400/30 bg-violet-500/[0.06] p-4 text-left">
       <div className="flex items-start gap-2">
         <Sparkles className="mt-0.5 size-4 shrink-0 text-violet-300" aria-hidden="true" />
         <div>
-          <p className="font-medium">{billing.pass ? "Your HireLens pass is active" : reason ?? "Keep applying with HireLens"}</p>
+          <p className="font-medium">{billing.pass ? "Your Hirelens AI pass is active" : reason ?? "Keep applying with Hirelens AI"}</p>
           <p className="text-xs text-zinc-400">
             {billing.pass
               ? `${billing.pass.plan === "year" ? "Yearly" : "Monthly"} pass, valid until ${new Date(billing.pass.validUntil).toLocaleDateString()}.`

@@ -1,4 +1,4 @@
-# How HireLens works
+# How Hirelens AI works
 
 Last updated: 13 December 2026
 
@@ -6,13 +6,13 @@ Technical documentation for curious users, reviewers and AI assistants. Plain fa
 
 ## A note from the founders
 
-HireLens is a small, pre-seed team. You may see us marked "unverified" in a few places, like a sign-in screen or a business badge on a messaging app. Those checks take time and money, and right now we're putting both into the product.
+Hirelens AI is a small, pre-seed team. You may see us marked "unverified" in a few places, like a sign-in screen or a business badge on a messaging app. Those checks take time and money, and right now we're putting both into the product.
 
-What we promise instead: we never sell your data, you can delete everything at any time, HireLens never invents anything on your resume, and nothing is sent to an employer without you. We read every piece of feedback, and we deeply value the people who join us this early.
+What we promise instead: we never sell your data, you can delete everything at any time, Hirelens AI never invents anything on your resume, and nothing is sent to an employer without you. We read every piece of feedback, and we deeply value the people who join us this early.
 
-## 1. What HireLens is
+## 1. What Hirelens AI is
 
-An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am I qualified for this?", "switch from QA to data engineering"). HireLens searches a pool of live job postings, ranks them against your resume, explains the match, writes application material from your real experience, and tracks where you applied.
+An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am I qualified for this?", "switch from QA to data engineering"). Hirelens AI searches a pool of live job postings, ranks them against your resume, explains the match, writes application material from your real experience, and tracks where you applied.
 
 ## 2. Architecture
 
@@ -26,7 +26,7 @@ An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am
 
 ## 3. The job pool
 
-- HireLens does not scrape job sites. It reads **public, allowed feeds**: company boards on Greenhouse, Lever and Ashby; Himalayas; Remote OK; Adzuna and Jooble (keyed APIs); plus an admin import.
+- Hirelens AI does not scrape job sites. It reads **public, allowed feeds**: company boards on Greenhouse, Lever and Ashby; Himalayas; Remote OK; Adzuna and Jooble (keyed APIs); plus an admin import.
 - A refresh runs every 2 minutes, a few sources at a time, plus one older page from a paginated source to fill history.
 - Postings older than 45 days are skipped and pruned. The pool is capped at 20,000 postings.
 - Each posting keeps its source and original apply link. Himalayas and Remote OK postings are credited with a link back, as their terms require.
@@ -36,7 +36,7 @@ An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am
 
 - **Job ID:** exact match.
 - **Keywords:** Postgres full-text search ranked by relevance, title hits boosted, then recency.
-- **With a resume:** HireLens extracts skills from your resume and scores each candidate posting on skill overlap (the **fit** score, 0-100). Keyword relevance decides which postings qualify; fit decides the order.
+- **With a resume:** Hirelens AI extracts skills from your resume and scores each candidate posting on skill overlap (the **fit** score, 0-100). Keyword relevance decides which postings qualify; fit decides the order.
 - **Location:** postings you can take from your country come first; others are marked.
 - The chat router reads your message and picks an action: find jobs, rank for your resume, explain a posting, answer about your own documents, compare career options, or just talk.
 
@@ -52,22 +52,22 @@ An AI job-match copilot. You chat in plain language ("backend jobs in Pune", "am
 
 - Retrieval: the question is embedded and compared with your document chunks (pgvector, cosine). If the daily embedding quota is used up, a keyword search takes over.
 - Answers cite the chunks they used, inline as [S1], [S2].
-- Tailored resumes written by HireLens are excluded from retrieval, so answers come from what you uploaded.
+- Tailored resumes written by Hirelens AI are excluded from retrieval, so answers come from what you uploaded.
 
 ## 7. Apply with AI
 
-1. HireLens writes an **application kit**: tailored resume, short cover note, and answers to common questions, using only your resume and the job description.
+1. Hirelens AI writes an **application kit**: tailored resume, short cover note, and answers to common questions, using only your resume and the job description.
 2. Any skill in the tailored resume that is not in your original is flagged as a warning. You decide.
-3. HireLens scores the tailored resume with the same matcher, so you see before/after.
+3. Hirelens AI scores the tailored resume with the same matcher, so you see before/after.
 4. You choose how to apply:
-   - **ChatGPT (recommended):** connect ChatGPT once through the HireLens connector (below). Then the job goes to your queue, and ChatGPT reads it, helps you through the employer's form, and marks it applied. ChatGPT asks before every change. Needs ChatGPT Plus or Pro on the web (developer mode). On any other plan, HireLens copies the job, link and resume and opens ChatGPT for you.
+   - **ChatGPT (recommended):** connect ChatGPT once through the Hirelens AI connector (below). Then the job goes to your queue, and ChatGPT reads it, helps you through the employer's form, and marks it applied. ChatGPT asks before every change. Needs ChatGPT Plus or Pro on the web (developer mode). On any other plan, Hirelens AI copies the job, link and resume and opens ChatGPT for you.
    - **Claude:** connect Claude once through the same connector. Then the job goes to your queue, and Claude reads it, helps you through the employer's form, and marks it applied. Works on Claude's free plan (one custom connector); filling the form in your browser needs Claude in Chrome on a paid Claude plan.
    - **Yourself:** open the job, download the resume as PDF.
 5. "Did you apply?" adds it to your tracker.
 
 Rules any connected AI is given: use only true information; you handle sign-ins, CAPTCHAs and verification; you attach files; get your clear OK before pressing Submit; then mark it applied.
 
-## 8. The HireLens connector (MCP)
+## 8. The Hirelens AI connector (MCP)
 
 - A personal link (`/mcp/hlc_…`) created in Account, one per AI app (ChatGPT, Claude), each replaceable or removable on its own. It speaks the Model Context Protocol over HTTP (JSON-RPC, stateless).
 - Only a hash of the link is stored. Anyone with the link can read your queue and kits: keep it private, replace it if it leaks, or disconnect.
@@ -81,7 +81,7 @@ Rules any connected AI is given: use only true information; you handle sign-ins,
 
 ## 8b. Vic (WhatsApp)
 
-- Vic is HireLens's AI assistant on WhatsApp. It replies only to people who message it first, says it's an AI in its first reply, answers questions about HireLens, and can share a sign-up link.
+- Vic is Hirelens AI's AI assistant on WhatsApp. It replies only to people who message it first, says it's an AI in its first reply, answers questions about Hirelens AI, and can share a sign-up link.
 - Send STOP and Vic goes silent until you send START. Vic answers at most 30 messages per person per day.
 - Accounts created from Vic's link are counted (no numbers attached) so we can stop at our early-access limit.
 - Built on the WhatsApp Cloud API; every incoming request is checked against Meta's signature.
@@ -123,7 +123,7 @@ All routes need a signed-in session unless noted. Errors share one shape: `{ err
 | Referrals | `GET /v1/referrals/me`, `POST /v1/referrals/claim`, `GET /public/referral/:code` (public) |
 | Metrics | `GET /v1/metrics` |
 
-## 12. What HireLens will not do
+## 12. What Hirelens AI will not do
 
 - Invent experience, skills or metrics.
 - Submit an application without you.

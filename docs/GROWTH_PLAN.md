@@ -1,4 +1,4 @@
-# HireLens — growth plan (planning only, nothing built yet)
+# Hirelens AI — growth plan (planning only, nothing built yet)
 
 Logged 13 Dec 2026. Status: planning; referral and pricing rules decided (sections 2 and 5); nothing built yet.
 
@@ -25,20 +25,20 @@ What 10% means in money (before payment-provider fees):
 | Yearly | $12 / year | $1.20 per year | about 17 yearly orders |
 | Yearly on offer | $6 / year | $0.60 per year | about 34 yearly orders |
 
-## 3. HireLens Business Development Partner roles (commission-based)
-- List HireLens's own roles on the market, modelled on commission-only partner roles like this one seen in the pool:
+## 3. Hirelens AI Business Development Partner roles (commission-based)
+- List Hirelens AI's own roles on the market, modelled on commission-only partner roles like this one seen in the pool:
   "Independent Business Development Partner", Sakinatou Agency, Zürich, remote, freelance, commission only (HL-TVK3EXV via Arbeitnow).
 - Roles to consider:
   - Campus Ambassador (per university): runs sign-up drives, earns per qualified student sign-up.
   - Community Partner (forums, professional groups): earns per qualified experienced sign-up.
   - Business Development Partner: brings employers or placement cells, earns a share of revenue they bring.
 - Needs before launch: a contractor agreement, a commission schedule, a tracking link per partner (referral codes), a payout method. State clearly that it is commission-only with no fixed pay.
-- Post these roles as HireLens postings in the pool, labelled as HireLens's own.
+- Post these roles as Hirelens AI postings in the pool, labelled as Hirelens AI's own.
 
 ## 4. Community outreach assistant (disclosed, human-approved)
-- An agent that watches public groups and forums the team has joined, finds threads where someone asks for job-search help, and drafts a reply that mentions HireLens.
-- A person reviews and posts each reply, from an account that says it is from or affiliated with HireLens, and only where the group's rules allow promotion.
-- Not planned: bots that post on their own, or that drop the link while hiding the affiliation. That breaks most groups' rules, gets accounts banned, and would damage trust in HireLens.
+- An agent that watches public groups and forums the team has joined, finds threads where someone asks for job-search help, and drafts a reply that mentions Hirelens AI.
+- A person reviews and posts each reply, from an account that says it is from or affiliated with Hirelens AI, and only where the group's rules allow promotion.
+- Not planned: bots that post on their own, or that drop the link while hiding the affiliation. That breaks most groups' rules, gets accounts banned, and would damage trust in Hirelens AI.
 
 ## 5. Pricing — decided 13 Dec 2026
 - First 3 Apply-with-AI jobs free.
@@ -48,7 +48,7 @@ What 10% means in money (before payment-provider fees):
 
 ## 5b. Payment options (future, nothing built)
 - Status: no payments exist yet. No checkout, no paywall; the "3 free jobs" limit isn't enforced (only a 20-per-day safety cap).
-- Idea: accept USDT (TRC20). The user pastes their transaction ID; HireLens checks it on the Tron blockchain (right address, USDT, amount, confirmed, used once).
+- Idea: accept USDT (TRC20). The user pastes their transaction ID; Hirelens AI checks it on the Tron blockchain (right address, USDT, amount, confirmed, used once).
 - Use a unique amount per order (e.g. 12.000317) so nobody can claim someone else's payment.
 - USDT only for the yearly plans: a TRC20 transfer costs the sender about $2–4.50, more than the $1 monthly plan.
 - Receive into a self-custody wallet, not an exchange deposit address (exchanges can freeze many small deposits from strangers).

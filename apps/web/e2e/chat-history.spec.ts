@@ -12,7 +12,7 @@ test("chat history follows the account to another browser", async ({ browser }) 
   const first = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await first.newPage();
   await signIn(a);
-  await a.getByLabel("Message HireLens").fill("Test history: platform engineer jobs");
+  await a.getByLabel("Message Hirelens AI").fill("Test history: platform engineer jobs");
   await a.getByRole("button", { name: "Send" }).click();
   await expect(a.getByRole("button", { name: /Job ID/ }).first()).toBeVisible();
   await expect(a.getByRole("button", { name: "Test history: platform engineer jobs" }).first()).toBeVisible();
@@ -40,7 +40,7 @@ test("a chat deleted on the computer disappears from the phone and never comes b
   const title = "Test delete: data engineer jobs";
   const pc = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await signIn(pc);
-  await pc.getByLabel("Message HireLens").fill(title);
+  await pc.getByLabel("Message Hirelens AI").fill(title);
   await pc.getByRole("button", { name: "Send" }).click();
   await expect(pc.getByRole("button", { name: title }).first()).toBeVisible();
   await pc.waitForTimeout(1000);
@@ -78,7 +78,7 @@ test("messages: time, copy and edit on hover; copy on replies", async ({ page, c
   await page.getByLabel("Email").fill("test.actions@example.com");
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.waitForURL(/localhost:3000\/$/);
-  await page.getByLabel("Message HireLens").fill("Test actions: react developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("Test actions: react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("button", { name: /Job ID/ }).first()).toBeVisible();
 

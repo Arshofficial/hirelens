@@ -332,9 +332,9 @@ export type ApplicationDto = {
   postingId: string | null;
   jobCode: string | null;
   jobUrl: string | null;
-  /** The user's AI's own estimate for the tailored resume (not verified by HireLens). */
+  /** The user's AI's own estimate for the tailored resume (not verified by Hirelens AI). */
   aiEstimate: number | null;
-  /** HireLens's own score for the tailored resume, once re-scored. */
+  /** Hirelens AI's own score for the tailored resume, once re-scored. */
   tailoredScore: number | null;
   tailoredReportId: string | null;
   /** A tailored resume was pasted back for re-scoring. */
@@ -342,7 +342,7 @@ export type ApplicationDto = {
   /** True while that tailored resume is being re-scored. */
   rescoring: boolean;
   appliedAt: string | null;
-  /** Waiting in the user's Claude queue (HireLens connector). */
+  /** Waiting in the user's Claude queue (Hirelens AI connector). */
   queuedAt: string | null;
   hasKit: boolean;
 };
@@ -412,7 +412,7 @@ export type AdminAlertDto = { id: string; level: "warning" | "error"; title: str
 
 export const DEMO_HEADER = "x-hirelens-demo";
 
-/** HireLens scored the tailored resume lower than the user's own: suggest applying with the original. */
+/** Hirelens AI scored the tailored resume lower than the user's own: suggest applying with the original. */
 export function originalScoresHigher(a: Pick<ApplicationDto, "score" | "tailoredScore">): boolean {
   return a.score !== null && a.tailoredScore !== null && a.tailoredScore < a.score;
 }

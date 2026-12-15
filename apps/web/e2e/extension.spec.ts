@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { chromium, expect, test } from "@playwright/test";
 import { makePdf } from "./helpers";
 
-// The HireLens extension, loaded into a real Chrome: connect it from /extension/, then fill an employer form with one click.
-test("browser extension: connect from HireLens, fill the employer form with resume attached, mark applied", async () => {
+// The Hirelens AI extension, loaded into a real Chrome: connect it from /extension/, then fill an employer form with one click.
+test("browser extension: connect from Hirelens AI, fill the employer form with resume attached, mark applied", async () => {
   test.setTimeout(150_000);
   const ext = join(process.cwd(), "../extension/dist-test");
   execSync("node build.mjs --test", { cwd: join(process.cwd(), "../extension") });
@@ -28,13 +28,13 @@ test("browser extension: connect from HireLens, fill the employer form with resu
     buffer: makePdf(["Test Extensioncandidate", "test.extension@example.com | +91 90000 33333", "- Built React apps with Node.js and PostgreSQL."]),
   });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Message HireLens").fill("react developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Job ID/ }).first().click();
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 45_000 });
-  await expect(flow.getByText("HireLens extension (Chrome, Edge)")).toBeVisible();
+  await expect(flow.getByText("Hirelens AI extension (Chrome, Edge)")).toBeVisible();
   await expect(flow.getByText("Installed · Recommended")).toBeVisible();
   // "Open the job" tells the extension which job this is, so it's picked even on a different site.
   const [jobTab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
@@ -54,7 +54,7 @@ test("browser extension: connect from HireLens, fill the employer form with resu
   const formTabId = await helper.evaluate(async () => (await chrome.tabs.query({ url: "http://localhost:3000/e2e-test-form.html" }))[0]!.id!);
   await helper.goto(`chrome-extension://${id}/popup.html?tab=${formTabId}`);
   await expect(helper.getByLabel("Application")).toBeVisible({ timeout: 15_000 });
-  await expect(helper.getByText("The job you opened from HireLens.")).toBeVisible();
+  await expect(helper.getByText("The job you opened from Hirelens AI.")).toBeVisible();
   await helper.getByRole("button", { name: "Fill this page" }).click();
   await expect(helper.getByText(/Filled \d+ fields? · resume attached/)).toBeVisible({ timeout: 60_000 });
   await expect(form.locator("#fn")).toHaveValue("Test");
@@ -85,6 +85,6 @@ test("browser extension: connect from HireLens, fill the employer form with resu
   await helper.getByRole("button", { name: "Save to tracker" }).click();
   await expect(helper.getByText("Saved as “Couldn't apply” in your tracker.")).toBeVisible();
   await helper.getByRole("button", { name: "I submitted it" }).click();
-  await expect(helper.getByText("Marked as applied in your HireLens tracker.")).toBeVisible();
+  await expect(helper.getByText("Marked as applied in your Hirelens AI tracker.")).toBeVisible();
   await ctx.close();
 });

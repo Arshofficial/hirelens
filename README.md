@@ -1,6 +1,6 @@
-# HireLens
+# Hirelens AI
 
-**A job-match copilot that shows its receipts.** One chat window over a live pool of public job postings (refreshed every 2 minutes) — search by keywords or Job ID, attach a resume, and open any job in a modal to score the match. Upload a resume and job descriptions; HireLens scores the fit, cites the exact resume lines behind every claim, suggests resume bullets it can prove from your own words, and lets you chat with your documents — run like a production LLM system: background queue, cache, rate limits, token budgets, cost tracking, evals in CI.
+**A job-match copilot that shows its receipts.** One chat window over a live pool of public job postings (refreshed every 2 minutes) — search by keywords or Job ID, attach a resume, and open any job in a modal to score the match. Upload a resume and job descriptions; Hirelens AI scores the fit, cites the exact resume lines behind every claim, suggests resume bullets it can prove from your own words, and lets you chat with your documents — run like a production LLM system: background queue, cache, rate limits, token budgets, cost tracking, evals in CI.
 
 - **Live app:** _add after first deploy_ — `https://hirelens-web.onrender.com`
 - **API:** _add after first deploy_ — `https://hirelens-api-oop3.onrender.com/health`
@@ -10,7 +10,7 @@
 
 ## The problem
 
-Candidates and recruiters paste resumes into chatbots and get confident scores with no evidence — and "tailored" bullets that quietly invent tools, numbers and titles. HireLens makes every claim checkable: scores come with verbatim quotes tied to resume chunks, and suggested bullets are refused unless a source chunk supports them.
+Candidates and recruiters paste resumes into chatbots and get confident scores with no evidence — and "tailored" bullets that quietly invent tools, numbers and titles. Hirelens AI makes every claim checkable: scores come with verbatim quotes tied to resume chunks, and suggested bullets are refused unless a source chunk supports them.
 
 ## Screenshots
 
@@ -125,7 +125,7 @@ Deploying: see [`HANDOFF.md`](HANDOFF.md).
 - **Static frontend.** No SSR or middleware, but free, never sleeps, and keeps auth logic in one place (the API).
 - **Fixed-window rate limit.** Simple and race-free with `INSERT … ON CONFLICT`. It allows bursts at window edges.
 - **Lexical grounding checks.** Verbatim quotes plus word overlap are cheap and explainable. They can refuse a fair paraphrase, which is deliberate: a false refusal costs less than an invented claim.
-- **`gemini-embedding-001`, not `text-embedding-004`.** Google retired `text-embedding-004` on 14 Jan 2026. HireLens truncates to 768 dims and re-normalises.
+- **`gemini-embedding-001`, not `text-embedding-004`.** Google retired `text-embedding-004` on 14 Jan 2026. Hirelens AI truncates to 768 dims and re-normalises.
 
 ## What's next
 

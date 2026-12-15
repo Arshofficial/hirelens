@@ -53,7 +53,7 @@ export default function ResetPassword() {
             <LoadingState label="Checking your reset link…" rows={1} />
           ) : done ? (
             <p role="status" className="text-emerald-300">
-              Password updated. Taking you to HireLens…
+              Password updated. Taking you to Hirelens AI…
             </p>
           ) : (
             <form onSubmit={submit} className="space-y-3">

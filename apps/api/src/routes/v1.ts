@@ -145,7 +145,7 @@ const toApp = (r: Record<string, unknown>): ApplicationDto => ({
   hasKit: Boolean(r.kit),
 });
 
-/** Applications with live scores: the original-resume match and HireLens's re-score of the tailored resume. */
+/** Applications with live scores: the original-resume match and Hirelens AI's re-score of the tailored resume. */
 const APP_SELECT = `
   select a.*, po.job_code, po.url as job_url, b.id as base_report_id, coalesce(a.score, b.score) as base_score,
          t.id as t_report_id, t.score as t_score,
@@ -351,7 +351,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       // The original file isn't in this server's storage (e.g. uploaded from a local dev server):
       // show the text we extracted from it rather than an error.
       c.get("log").warn({ documentId: id }, "document_file_missing");
-      const note = `${doc.title}\n(The original file isn't stored on this server — showing the text HireLens extracted from it. Re-upload the file to restore the original.)\n\n`;
+      const note = `${doc.title}\n(The original file isn't stored on this server — showing the text Hirelens AI extracted from it. Re-upload the file to restore the original.)\n\n`;
       return new Response(note + (doc.raw_text ?? ""), {
         headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": `inline; filename="${name}.txt"`, "cache-control": "private, no-store", "x-hirelens-fallback": "text" },
       });
@@ -962,7 +962,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
   });
 
   // ---------- Apply with AI ----------
-  // HireLens writes a job-specific prompt; the user runs it in their own Claude/ChatGPT. Their AI tailors the
+  // Hirelens AI writes a job-specific prompt; the user runs it in their own Claude/ChatGPT. Their AI tailors the
   // resume and returns a one-time code; pasting the code back links the application to the tracker.
   const publicBase = (c: C) => {
     if (deps.env.PUBLIC_API_URL) return deps.env.PUBLIC_API_URL.replace(/\/$/, "");
@@ -1041,7 +1041,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     const body = parse(ConfirmApplyAiInput, await jsonBody(c.req));
     const userId = p(c).userId;
     const { code, estimate } = parseConfirmation(body.text);
-    if (!code) throw new AppError("BAD_REQUEST", "No HireLens code found. Copy the whole block that starts “HireLens application link” and paste it here.");
+    if (!code) throw new AppError("BAD_REQUEST", "No Hirelens AI code found. Copy the whole block that starts “Hirelens AI application link” and paste it here.");
     const [row] = await asUser(c, (q) => q.query<{ id: string; status: string }>("select id, status from public.applications where user_id = $1 and ai_code = $2", [userId, code]));
     if (!row) throw new AppError("NOT_FOUND", "That code doesn't match any of your Apply with AI jobs. Check it was copied in full.");
     if (body.applicationId && body.applicationId !== row.id)
@@ -1058,8 +1058,8 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ application: toApp(await loadApp(c, row.id)) });
   });
 
-  // HireLens's own check of the tailored resume: same matcher, same job, so the two scores compare fairly.
-  /** Save a tailored resume for an application and have HireLens score it (and the original) against the job. */
+  // Hirelens AI's own check of the tailored resume: same matcher, same job, so the two scores compare fairly.
+  /** Save a tailored resume for an application and have Hirelens AI score it (and the original) against the job. */
   async function rescoreTailored(c: C, id: string, text: string) {
     const userId = p(c).userId;
     const appRow = await loadApp(c, id);
@@ -1116,7 +1116,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return style;
   };
 
-  // ---------- native Apply with AI: HireLens writes the kit; the user's Claude can apply via the connector ----------
+  // ---------- native Apply with AI: Hirelens AI writes the kit; the user's Claude can apply via the connector ----------
   app.post("/v1/apply-ai/kit", async (c) => {
     writable(c);
     const body = parse(KitInput, await jsonBody(c.req));
@@ -1184,7 +1184,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       await save({ ...parts, note: await writeKitNote(deps, ctx, args, parts.resume!.resume) });
       if (body.step) return c.json({ application: toApp(await loadApp(c, id)), progress: progress() }, 202);
     }
-    // Last step: put the kit together, then HireLens scores the tailored resume (and the original, if not scored yet).
+    // Last step: put the kit together, then Hirelens AI scores the tailored resume (and the original, if not scored yet).
     const kit = assembleKit(resume.raw_text, parts.resume!, parts.note!);
     await asUser(c, (q) => q.query("update public.applications set kit = $2, kit_model = $3, updated_at = now() where id = $1", [id, JSON.stringify(kit), kit.model]));
     await rescoreTailored(c, id, kit.resume).catch((e: Error) => c.get("log").warn({ err: e.message }, "kit_rescore_failed"));
@@ -1199,7 +1199,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ application: toApp(row), kit: { ...(row.kit as KitDto), style } });
   });
 
-  // Hand a prepared application to the user's own Claude (it reads the queue through the HireLens connector).
+  // Hand a prepared application to the user's own Claude (it reads the queue through the Hirelens AI connector).
   app.post("/v1/applications/:id/queue", async (c) => {
     writable(c);
     const { id } = parse(IdParam, c.req.param());
@@ -1261,7 +1261,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ which: "tailored", name: file.name, mimeType: "application/pdf", base64: Buffer.from(pdf).toString("base64") });
   });
 
-  // Live Apply: open the employer's form in HireLens's cloud browser, filled in, streamed to the user's screen.
+  // Live Apply: open the employer's form in Hirelens AI's cloud browser, filled in, streamed to the user's screen.
   app.post("/v1/applications/:id/live", async (c) => {
     writable(c);
     const { id } = parse(IdParam, c.req.param());
@@ -1279,7 +1279,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
       ),
     );
     const original = doc?.raw_text ?? "";
-    // Same choice as "Apply myself": the original when HireLens scored it higher, else the tailored one.
+    // Same choice as "Apply myself": the original when Hirelens AI scored it higher, else the tailored one.
     const useOriginal = body.resume === "original" || (body.resume !== "tailored" && originalScoresHigher(toApp(row)));
     let resume: LiveRequest["resume"];
     if (useOriginal && doc?.storage_path) {
@@ -1334,7 +1334,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ application: toApp(await loadApp(c, id)) });
   });
 
-  // ---------- HireLens connector (MCP) for the user's own Claude ----------
+  // ---------- Hirelens AI connector (MCP) for the user's own Claude ----------
   const clientOf = (v: unknown): ConnectorClient => (v === "chatgpt" ? "chatgpt" : "claude");
   app.get("/v1/connector", async (c) => {
     const rows = await deps.db.query<{ client: string; created_at: Date; last_used_at: Date | null }>(
@@ -1391,7 +1391,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ details: clean });
   });
 
-  // ---------- HireLens browser extension ----------
+  // ---------- Hirelens AI browser extension ----------
   /** A key for this user's browser extension (replaces any old one). Shown once, handed to the extension directly. */
   app.post("/v1/extension/token", async (c) => {
     writable(c);
@@ -1436,7 +1436,7 @@ export function registerRoutes(app: Hono<AppEnv>, deps: Deps) {
         where a.share_token = $1 and a.share_expires_at > now()`,
       [token],
     );
-    if (!doc) throw new AppError("NOT_FOUND", "This resume link has expired. Start Apply with AI again in HireLens for a new one.");
+    if (!doc) throw new AppError("NOT_FOUND", "This resume link has expired. Start Apply with AI again in Hirelens AI for a new one.");
     const headers = { "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
     const name = doc.title.replace(/[^\w .-]+/g, "_").slice(0, 120) || "resume";
     if (doc.storage_path) {

@@ -75,7 +75,7 @@ async function toError(res: Response): Promise<ApiError> {
   }
 }
 
-const OFFLINE_MSG = "You're offline. Your work is saved on this device; HireLens will continue when you're back online.";
+const OFFLINE_MSG = "You're offline. Your work is saved on this device; Hirelens AI will continue when you're back online.";
 
 /**
  * JSON API call. If the network drops: reads wait for the connection (up to a minute) and retry by
@@ -103,7 +103,7 @@ export async function api<T>(
       return undefined as T;
     }
     if (method === "GET" && attempt < 2 && (await whenOnline(60_000))) return api<T>(auth, path, init, attempt + 1);
-    throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach HireLens right now. Check your connection and try again.", 0);
+    throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach Hirelens AI right now. Check your connection and try again.", 0);
   }
   reportNetworkOk();
   if (res.status === 401 && auth.token && attempt < 3) {
@@ -138,7 +138,7 @@ export async function apiStream(
   }).catch((e: Error) => {
     if (e.name === "AbortError") throw e;
     reportNetworkFailure();
-    throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach HireLens right now. Check your connection and try again.", 0);
+    throw new ApiError("NETWORK", typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG : "Can't reach Hirelens AI right now. Check your connection and try again.", 0);
   });
   reportNetworkOk();
   if (res.status === 401 && auth.token && !retried) {

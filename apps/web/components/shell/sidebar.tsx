@@ -66,7 +66,7 @@ export function Sidebar({
           {open ? (
             <span className="flex items-center gap-2 px-2 font-semibold tracking-tight">
               <BrandMark className="size-7" />
-              HireLens
+              Hirelens AI
             </span>
           ) : null}
           <div className={cn("flex items-center gap-1", !open && "flex-col")}>

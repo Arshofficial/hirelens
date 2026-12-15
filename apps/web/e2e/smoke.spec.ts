@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 async function ask(page: Page, text: string) {
   // Pop-ups fade out before they close; the chat behind is usable once they're gone.
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  await page.getByLabel("Message HireLens").fill(text);
+  await page.getByLabel("Message Hirelens AI").fill(text);
   await page.getByRole("button", { name: "Send" }).click();
 }
 

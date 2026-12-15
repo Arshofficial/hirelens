@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">HireLens</string>
-    <string name="title_activity_main">HireLens</string>
+    <string name="app_name">Hirelens AI</string>
+    <string name="title_activity_main">Hirelens AI</string>
     <string name="package_name">com.hirelens.app</string>
     <string name="custom_url_scheme">com.hirelens.app</string>
 </resources>

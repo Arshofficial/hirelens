@@ -108,7 +108,7 @@ mkdirSync(resolve(root, "evals/results"), { recursive: true });
 writeFileSync(resolve(root, "evals/results/latest.json"), JSON.stringify(result, null, 2));
 
 const summary = [
-  `### HireLens evals — ${passed ? "PASSED" : "FAILED"} (${result.provider}/${result.model}, ${result.mode})`,
+  `### Hirelens AI evals — ${passed ? "PASSED" : "FAILED"} (${result.provider}/${result.model}, ${result.mode})`,
   "",
   "| metric | value | threshold |",
   "|---|---|---|",

@@ -1,4 +1,4 @@
-/** The HireLens Android app's native apply browser (a Capacitor plugin), when running inside the app. */
+/** The Hirelens AI Android app's native apply browser (a Capacitor plugin), when running inside the app. */
 type ApplyBrowser = { open(opts: { url: string; title: string; fill: string }): Promise<{ applied: boolean }> };
 
 export function nativeApplyBrowser(): ApplyBrowser | null {

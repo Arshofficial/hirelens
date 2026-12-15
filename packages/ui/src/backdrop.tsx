@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 /**
- * The HireLens wallpaper: four softly glowing atoms joined like a molecule, slowly turning in 3D
+ * The Hirelens AI wallpaper: four softly glowing atoms joined like a molecule, slowly turning in 3D
  * while their colours drift. Kept dim and behind everything; it never takes clicks, is hidden from
  * screen readers, pauses when the tab is hidden, and holds still for reduced-motion users.
  *

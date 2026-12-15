@@ -163,7 +163,7 @@ export class MockProvider implements LlmProvider, EmbeddingProvider {
     const h = req.hint as MatchHint | TailorHint | ConverseHint | KitHint | undefined;
     const out =
       (h as { task?: string } | undefined)?.task === "vic"
-        ? { reply: "Test Vic reply: HireLens finds live jobs, ranks them against your resume and helps you apply.", shareLink: true }
+        ? { reply: "Test Vic reply: Hirelens AI finds live jobs, ranks them against your resume and helps you apply.", shareLink: true }
         : h?.task === "kit"
         ? mockKit(h)
         : h?.task === "match"

@@ -10,7 +10,7 @@ test("no resume: job actions and connectors lead to adding a resume", async ({ p
   await page.getByRole("button", { name: "Just chat for now" }).click();
   await expect(page.getByRole("region", { name: "Add your resume" })).toHaveCount(0);
 
-  await page.getByLabel("Message HireLens").fill("react developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   const tabs = context.pages().length;
   // Match and employer-site buttons are hidden for now (SHOW_EXTRA_ACTIONS); only Apply with AI shows.
@@ -18,7 +18,7 @@ test("no resume: job actions and connectors lead to adding a resume", async ({ p
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await page.getByRole("tab", { name: "Chat" }).click();
     if (!(await page.getByRole("button", { name: /Job ID/ }).first().isVisible())) {
-      await page.getByLabel("Message HireLens").fill("react developer jobs");
+      await page.getByLabel("Message Hirelens AI").fill("react developer jobs");
       await page.getByRole("button", { name: "Send" }).click();
     }
     await page.getByRole("button", { name: /Job ID/ }).first().click();

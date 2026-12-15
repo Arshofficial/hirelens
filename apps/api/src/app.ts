@@ -137,7 +137,7 @@ export function createApp(deps: Deps) {
   app.use("/v1/*", async (c, next) => {
     const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
     const bearer = c.req.header("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
-    // The HireLens browser extension signs in with its own key, limited to reading prepared applications and marking them applied.
+    // The Hirelens AI browser extension signs in with its own key, limited to reading prepared applications and marking them applied.
     const principal = bearer.startsWith("hle_") ? await extensionPrincipal(deps, bearer, c.req.method, new URL(c.req.url).pathname) : await authenticate(c.req.raw.headers, ip);
     c.set("principal", principal);
     await hitRateLimit(deps.db, principal.subject, "api", deps.env.RATE_LIMIT_PER_MINUTE);
@@ -160,12 +160,12 @@ const EXT_ALLOWED: [string, RegExp][] = [
 
 /** A browser extension key (hle_…): who it belongs to, and only the few routes the extension needs. */
 async function extensionPrincipal(deps: Deps, token: string, method: string, path: string): Promise<Principal> {
-  if (!/^hle_[\w-]{20,64}$/.test(token)) throw new AppError("UNAUTHORIZED", "Connect the extension again from HireLens");
+  if (!/^hle_[\w-]{20,64}$/.test(token)) throw new AppError("UNAUTHORIZED", "Connect the extension again from Hirelens AI");
   const [row] = await deps.db.query<{ user_id: string }>(
     "update public.connector_keys set last_used_at = now() where token_hash = $1 and client = 'extension' returning user_id",
     [sha256(token)],
   );
-  if (!row) throw new AppError("UNAUTHORIZED", "Connect the extension again from HireLens");
+  if (!row) throw new AppError("UNAUTHORIZED", "Connect the extension again from Hirelens AI");
   if (!EXT_ALLOWED.some(([m, re]) => m === method && re.test(path))) throw new AppError("FORBIDDEN", "Not available to the extension");
   return { userId: row.user_id, email: null, demo: false, isAdmin: false, subject: row.user_id, budget: deps.env.DAILY_TOKEN_BUDGET };
 }

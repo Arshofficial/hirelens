@@ -1,4 +1,4 @@
-# HireLens: public pages may be crawled; the app itself sits behind sign-in.
+# Hirelens AI: public pages may be crawled; the app itself sits behind sign-in.
 User-agent: *
 Allow: /
 Disallow: /auth/

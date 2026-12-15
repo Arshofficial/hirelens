@@ -54,6 +54,6 @@ export async function assertGlobalBudget(db: Queryable, budget: number, estimate
   );
   const used = Number(rows[0]?.tokens ?? 0);
   if (used + estimate > budget) {
-    throw new AppError("BUDGET_EXCEEDED", "HireLens has reached today's AI capacity. It resets at 05:30 IST (00:00 UTC).", { used, budget, scope: "global" });
+    throw new AppError("BUDGET_EXCEEDED", "Hirelens AI has reached today's AI capacity. It resets at 05:30 IST (00:00 UTC).", { used, budget, scope: "global" });
   }
 }

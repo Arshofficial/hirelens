@@ -1,4 +1,4 @@
-/* HireLens offline shell. Pages: network first, falling back to the last copy (so the app still opens
+/* Hirelens AI offline shell. Pages: network first, falling back to the last copy (so the app still opens
    offline). Built assets under /_next/static never change once built: cache first. API calls are never
    touched here — the app itself handles those (and keeps your unsent work on this device). */
 const CACHE = "hirelens-shell-v1";

@@ -26,9 +26,9 @@ export function Header() {
   return (
     <header className={clsx("fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-300", scrolled ? "border-b border-border bg-[var(--glass)] backdrop-blur-xl" : "border-b border-transparent")}>
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-5 sm:px-8">
-        <a href="#top" className="flex items-center gap-2.5 font-semibold tracking-tight" aria-label="HireLens home">
+        <a href="#top" className="flex items-center gap-2.5 font-semibold tracking-tight" aria-label="Hirelens AI home">
           <BrandMark className="size-7" />
-          HireLens
+          Hirelens AI
         </a>
         <nav aria-label="Sections" className="hidden items-center gap-1 text-sm text-muted-foreground lg:flex">
           {NAV.map(([label, href]) => (

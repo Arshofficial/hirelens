@@ -8,10 +8,10 @@ test("docs and legal pages are public, and open inside the app", async ({ page, 
   await page.getByRole("link", { name: "Terms" }).click();
   await expect(page.getByRole("heading", { name: "Terms of use" })).toBeVisible();
   await page.goto("/docs/");
-  await expect(page.getByRole("heading", { name: "8. The HireLens connector (MCP)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "8. The Hirelens AI connector (MCP)" })).toBeVisible();
 
   // Files for AI tools.
-  expect((await (await request.get("/llms.txt")).text())).toContain("# HireLens");
+  expect((await (await request.get("/llms.txt")).text())).toContain("# Hirelens AI");
   expect((await (await request.get("/llms-full.txt")).text())).toContain("Terms of use");
 
   // Sign-up links to them.
@@ -28,7 +28,7 @@ test("docs and legal pages are public, and open inside the app", async ({ page, 
   await expect(page.getByRole("heading", { name: /Test.* Which job are we chasing today\?$/ })).toBeVisible();
   await page.getByRole("button", { name: "Docs & legal" }).first().click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "1. What HireLens is" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "1. What Hirelens AI is" })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "A note from the founders" })).toBeVisible();
   await dialog.getByRole("tab", { name: "Privacy" }).click();
   await expect(dialog.getByRole("heading", { name: "Your rights and controls" })).toBeVisible();

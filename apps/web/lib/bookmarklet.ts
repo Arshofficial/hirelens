@@ -1,6 +1,6 @@
 /**
- * "Fill with HireLens": a bookmark the user taps on an employer's application form. It reads the details the user
- * copied in HireLens (clipboard, HireLens-marked JSON only), fills empty text fields, and never submits.
+ * "Fill with Hirelens AI": a bookmark the user taps on an employer's application form. It reads the details the user
+ * copied in Hirelens AI (clipboard, HireLens-marked JSON only), fills empty text fields, and never submits.
  * It runs only when the user taps it, in their own browser, on the page they opened.
  */
 function fill() {
@@ -11,7 +11,7 @@ function fill() {
     } catch {
       d = {};
     }
-    if (d.hirelens !== 1) return alert("Copy your details in HireLens first (Copy my details), then tap this bookmark again.");
+    if (d.hirelens !== 1) return alert("Copy your details in Hirelens AI first (Copy my details), then tap this bookmark again.");
     const f = d.fields || {};
     const rules: [RegExp, string][] = [
       [/e-?mail/, "email"],
@@ -62,10 +62,10 @@ function fill() {
       const nm = (el.getAttribute("name") || el.id || "").toLowerCase();
       if (f.fullName && (/^(full |your |candidate )?name$/.test(own.replace(/[*:]/g, " ").replace(/\s+/g, " ").trim().toLowerCase()) || /(^|[_-])(full_?)?name$/.test(nm))) return set(el, f.fullName);
     });
-    alert(`HireLens filled ${n} field${n === 1 ? "" : "s"}. Attach your resume, check everything, then submit.`);
+    alert(`Hirelens AI filled ${n} field${n === 1 ? "" : "s"}. Attach your resume, check everything, then submit.`);
   };
-  if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(go, () => go(prompt("Paste your HireLens details here") || ""));
-  else go(prompt("Paste your HireLens details here") || "");
+  if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(go, () => go(prompt("Paste your Hirelens AI details here") || ""));
+  else go(prompt("Paste your Hirelens AI details here") || "");
 }
 
 /** The bookmark's address: the function above as a javascript: URL. */

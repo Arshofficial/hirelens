@@ -1,4 +1,4 @@
-# Builds the HireLens Android app (APK) for testing. Free on GitHub-hosted runners.
+# Builds the Hirelens AI Android app (APK) for testing. Free on GitHub-hosted runners.
 # Run it from the Actions tab ("Android APK" › Run workflow), or it runs when apps/mobile changes on main.
 name: Android APK
 on:
@@ -43,6 +43,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: HireLens for Android (latest test build)
+          name: Hirelens AI for Android (latest test build)
           prerelease: true
           files: apps/mobile/HireLens.apk

@@ -4,34 +4,34 @@ import { SessionProvider } from "@/lib/session";
 import { SplashGate } from "@/components/splash";
 import "./globals.css";
 
-const TITLE = "HireLens — find jobs that fit your resume";
+const TITLE = "Hirelens AI — find jobs that fit your resume";
 const DESCRIPTION =
-  "Search live job postings ranked by how well they fit your resume. Get a tailored resume, cover note and answers for each job, and fill the application with the HireLens extension, Claude or ChatGPT. 3 free application kits.";
+  "Search live job postings ranked by how well they fit your resume. Get a tailored resume, cover note and answers for each job, and fill the application with the Hirelens AI extension, Claude or ChatGPT. 3 free application kits.";
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hirelens-web.onrender.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: TITLE,
   description: DESCRIPTION,
-  applicationName: "HireLens",
+  applicationName: "Hirelens AI",
   keywords: ["job search", "resume match", "tailored resume", "cover letter", "job application", "ATS resume", "remote jobs", "AI job application"],
   authors: [{ name: "Hirelens AI" }],
   alternates: { canonical: "/" },
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/", locale: "en_GB", images: [{ url: "/og.png", width: 1200, height: 630, alt: "HireLens — find jobs that fit your resume" }] },
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "Hirelens AI", type: "website", url: "/", locale: "en_GB", images: [{ url: "/og.png", width: 1200, height: 630, alt: "Hirelens AI — find jobs that fit your resume" }] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
   robots: { index: true, follow: true },
 };
 
-/** Structured data for search engines: who runs HireLens and what it costs (matches the Pricing page). */
+/** Structured data for search engines: who runs Hirelens AI and what it costs (matches the Pricing page). */
 const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
     { "@type": "Organization", name: "Hirelens AI", url: SITE, logo: `${SITE}/icon-512.png`, email: "utkarsh4621@gmail.com" },
     {
       "@type": "WebApplication",
-      name: "HireLens",
+      name: "Hirelens AI",
       url: SITE,
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web, Android, Chrome",
@@ -53,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
         {/* Plain HTML so it paints before any script loads; SplashGate fades it out. */}
-        <div id="hl-splash" role="status" aria-label="Loading HireLens">
+        <div id="hl-splash" role="status" aria-label="Loading Hirelens AI">
           <div className="hl-splash-inner">
             <svg viewBox="0 0 64 40" width="96" height="60" aria-hidden="true">
               <defs>
@@ -67,7 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <circle className="hl-lens hl-lens-l" cx="25" cy="20" r="14" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
               <circle className="hl-lens hl-lens-r" cx="39" cy="20" r="14" fill="none" stroke="#ffffff" strokeWidth="2" />
             </svg>
-            <div className="hl-splash-word">HireLens</div>
+            <div className="hl-splash-word">Hirelens AI</div>
             <div className="hl-splash-bar" />
             <p id="hl-splash-msg" aria-live="polite" />
           </div>

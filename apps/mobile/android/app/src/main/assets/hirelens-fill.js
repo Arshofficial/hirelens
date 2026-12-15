@@ -1,6 +1,6 @@
-// HireLens form filler (v2), shared by the Android app and the browser extension. It never submits.
+// Hirelens AI form filler (v2), shared by the Android app and the browser extension. It never submits.
 //
-// It knows the common applicant systems found behind HireLens listings (Greenhouse, Lever, Ashby, SmartRecruiters,
+// It knows the common applicant systems found behind Hirelens AI listings (Greenhouse, Lever, Ashby, SmartRecruiters,
 // Workday, Workable and smaller European ones), reads each field's real label (labels, ARIA, web-component hosts,
 // fieldset legends, Lever cards), decides what the field asks for, and fills it in the shape the site expects:
 // plain text, numbers only, a dropdown option, a radio choice, or a search-as-you-type pick (city, country).
@@ -222,7 +222,7 @@
     if (key === "country") { if (f.country) return f.country; var ph = String(f.phone || "").replace(/\s/g, ""); for (var i = 0; i < DIAL.length; i++) if (ph.indexOf(DIAL[i][0]) === 0) return DIAL[i][1]; return ""; }
     if (key === "relocate" || key === "sponsorship") return yesNo(key, f);
     if (key === "workAuthorization") return el && /^(select|radio|combo)/.test(el.__hlKind || "") ? yesNo(key, f) : f.workAuthorization;
-    if (key === "howHeard") return "HireLens";
+    if (key === "howHeard") return "Hirelens AI";
     return shape(key, f[key], el, lab);
   }
   function words(s) { return String(s).toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(function (w) { return w.length > 3; }); }
@@ -237,7 +237,7 @@
   }
 
   // ---------- writing to the page ----------
-  var mine = new WeakMap(); // element → value HireLens put there (to re-apply once if a framework wipes it)
+  var mine = new WeakMap(); // element → value Hirelens AI put there (to re-apply once if a framework wipes it)
   function setValue(el, v) {
     var proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
     var d = Object.getOwnPropertyDescriptor(proto, "value");
@@ -262,7 +262,7 @@
     var w = norm(want); if (!w && key !== "howHeard") return -1;
     var score = function (t) {
       t = norm(t); if (!t || /^(select|choose|please select|--)/.test(t)) return 0;
-      // HireLens is a job board: pick that, else a general online option, else "Other". Never "referral" or the company's own site.
+      // Hirelens AI is a job board: pick that, else a general online option, else "Other". Never "referral" or the company's own site.
       if (key === "howHeard") return /company|career|referr|employee|friend|recruiter/.test(t) ? 0 : /job ?boards?|job portal|job search|aggregator|hirelens/.test(t) ? 4 : /online|internet|website|web search/.test(t) ? 3 : /^other\b/.test(t) ? 2 : 0;
       if (t === w) return 10;
       if (w === "yes" || w === "no") return new RegExp("^" + w + "\\b").test(t) ? 8 : 0;
@@ -374,7 +374,7 @@
           return report.left(el, lab);
         }
         if (el.value) {
-          // A value HireLens set that the page wiped (Angular, React re-render) is set again, once.
+          // A value Hirelens AI set that the page wiped (Angular, React re-render) is set again, once.
           return;
         }
         if (mine.has(el)) { if (!el.__hlRetried) { el.__hlRetried = true; setValue(el, mine.get(el)); done(el); } return; }

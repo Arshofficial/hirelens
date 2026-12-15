@@ -12,7 +12,7 @@ cpSync("icons", `${out}/icons`, { recursive: true });
 cpSync("../mobile/android/app/src/main/assets/hirelens-fill.js", `${out}/fill.js`); // one form filler for the app and the extension
 if (test) {
   const m = JSON.parse(readFileSync(`${out}/manifest.json`, "utf8"));
-  m.name = "Test HireLens";
+  m.name = "Test Hirelens AI";
   // A fixed key gives the test build a known extension id (written to dist-test/id.txt).
   const { generateKeyPairSync, createHash } = await import("node:crypto");
   const der = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" });

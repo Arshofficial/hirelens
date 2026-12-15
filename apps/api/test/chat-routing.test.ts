@@ -4,7 +4,7 @@ import { careerMap } from "../src/pool/suggest.js";
 import { conversePrompt } from "../src/services/prompts.js";
 import { setup } from "./helpers.js";
 
-// Open-ended chat is the main way people use HireLens: every phrasing below must land on the right path.
+// Open-ended chat is the main way people use Hirelens AI: every phrasing below must land on the right path.
 // job_code / help / find_jobs (search) / jobs_for_resume (rank pool by resume) / ask_documents (cited answer from their files) / converse (AI advice)
 const CASES: [string, string][] = [
 // job searches (find_jobs)

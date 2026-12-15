@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { makePdf } from "./helpers";
 
-test("Apply with AI: HireLens writes the kit; Claude (via the connector) or the user applies; tracker updates", async ({ page, context, request }) => {
+test("Apply with AI: Hirelens AI writes the kit; Claude (via the connector) or the user applies; tracker updates", async ({ page, context, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await context.route(/https:\/\/(claude\.ai|chatgpt\.com)\/.*/, (r) => r.fulfill({ contentType: "text/html", body: "<title>Test AI chat</title>Test AI chat" }));
 
@@ -16,21 +16,21 @@ test("Apply with AI: HireLens writes the kit; Claude (via the connector) or the 
   });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
 
-  await page.getByLabel("Message HireLens").fill("full-stack node developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("full-stack node developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Full-Stack Developer.*Job ID/ }).first().click();
   const pages = context.pages().length;
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
 
-  // HireLens prepares everything in the app; nothing opens by itself.
+  // Hirelens AI prepares everything in the app; nothing opens by itself.
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
   expect(context.pages().length).toBe(pages);
   await expect(flow.getByText("How do you want to apply?")).toBeVisible();
-  // On a computer: the HireLens extension first, then Claude, ChatGPT, and Live Apply last.
+  // On a computer: the Hirelens AI extension first, then Claude, ChatGPT, and Live Apply last.
   const order = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
   const at = (name: string) => order.findIndex((t) => t.startsWith(name));
-  expect(at("HireLens extension")).toBe(0);
+  expect(at("Hirelens AI extension")).toBe(0);
   expect(at("Apply with Claude")).toBeGreaterThan(0);
   expect(at("Apply with Claude")).toBeLessThan(at("Apply with ChatGPT"));
   expect(at("Apply with ChatGPT")).toBeLessThan(at("Live Apply"));
@@ -84,17 +84,17 @@ test("Apply with AI on an iPhone: apply yourself with copied details → 'Did yo
   await page.waitForURL(/localhost:3000\/$/);
   await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({ name: "Test Resume - Phone.pdf", mimeType: "application/pdf", buffer: makePdf(["Test Resume - Phone", "- Built React apps with Node.js and PostgreSQL."]) });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Message HireLens").fill("react developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Job ID/ }).first().click();
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
   const flow = page.getByRole("dialog", { name: "Apply with AI" });
   await expect(flow.getByText("Your application is ready")).toBeVisible({ timeout: 30_000 });
-  // On an iPhone: "Apply yourself" with copied details for the Fill with HireLens bookmark; no Live Apply, no ChatGPT/Claude.
+  // On an iPhone: "Apply yourself" with copied details for the Fill with Hirelens AI bookmark; no Live Apply, no ChatGPT/Claude.
   const titles = await flow.locator("div.rounded-xl p.font-medium").allTextContents();
   expect(titles.some((t) => t.startsWith("Apply yourself"))).toBe(true);
   expect(titles.some((t) => /Live Apply|Apply with (ChatGPT|Claude)/.test(t))).toBe(false);
-  await expect(flow.getByRole("link", { name: /Set up the “Fill with HireLens” bookmark/ })).toHaveAttribute("href", "/fill/");
+  await expect(flow.getByRole("link", { name: /Set up the “Fill with Hirelens AI” bookmark/ })).toHaveAttribute("href", "/fill/");
   await page.screenshot({ path: "test-results/apply-ai-phone.png", fullPage: true });
   const [tab] = await Promise.all([ctx.waitForEvent("page"), flow.getByRole("link", { name: /Open the job/ }).click()]);
   await tab.close();
@@ -116,7 +116,7 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   await page.waitForURL(/localhost:3000\/$/);
   await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({ name: "Test Resume - GPT.pdf", mimeType: "application/pdf", buffer: makePdf(["Test Resume - GPT Candidate", "- Developed Node.js REST APIs with Express and PostgreSQL."]) });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Message HireLens").fill("node developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("node developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Job ID/ }).first().click();
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();
@@ -132,7 +132,7 @@ test("Apply with ChatGPT (Plus/Pro): connect once, queue, ChatGPT marks it appli
   await expect(flow.getByText(/ChatGPT Plus \(₹1,999 a month, billed by OpenAI\).*If you already have Plus or Pro, you can connect it right away/)).toBeVisible();
   // "How it works" pop-up: why, how to get Plus, come back, connect, docs.
   await flow.getByRole("button", { name: "How it works" }).click();
-  const guide = flow.getByRole("dialog", { name: "Using HireLens with ChatGPT" });
+  const guide = flow.getByRole("dialog", { name: "Using Hirelens AI with ChatGPT" });
   await expect(guide.getByText(/Get ChatGPT Plus at/)).toBeVisible();
   await expect(guide.getByRole("link", { name: /Full guide in the docs/ })).toHaveAttribute("href", "/docs/#8-the-hirelens-connector-mcp");
   await page.screenshot({ path: "test-results/apply-ai-plus-guide.png" });
@@ -172,7 +172,7 @@ test("Apply with AI: a failed step pauses with finished steps kept; Try again co
   await page.waitForURL(/localhost:3000\/$/);
   await page.getByLabel("Attach resume (PDF or DOCX)").setInputFiles({ name: "Test Resume - Steps.pdf", mimeType: "application/pdf", buffer: makePdf(["Test Resume - Steps Candidate", "- Developed Node.js REST APIs with Express and PostgreSQL."]) });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Message HireLens").fill("node developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("node developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Job ID/ }).first().click();
 

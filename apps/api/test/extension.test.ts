@@ -8,7 +8,7 @@ const json = (method: string, headers: Record<string, string>, body?: unknown) =
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 
-describe("HireLens browser extension key", () => {
+describe("Hirelens AI browser extension key", () => {
   let t: Awaited<ReturnType<typeof setup>>;
   let appId: string;
   beforeAll(async () => {

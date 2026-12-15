@@ -1,5 +1,5 @@
 /**
- * Official marks for the AI apps HireLens connects to, from each company's own brand kit (OpenAI brand page, Anthropic
+ * Official marks for the AI apps Hirelens AI connects to, from each company's own brand kit (OpenAI brand page, Anthropic
  * press kit), used unaltered and small, only to name the app the person applies with. They belong to their owners.
  */
 const SRC = { openai: "/brands/openai-blossom-white.svg", anthropic: "/brands/claude-spark.svg" } as const;

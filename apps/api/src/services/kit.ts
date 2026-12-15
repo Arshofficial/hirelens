@@ -7,7 +7,7 @@ import type { Deps } from "../deps.js";
 import { DATA_NOT_INSTRUCTIONS, stripInjections } from "../lib/guard.js";
 import { detectSkills, displaySkill } from "../pool/suggest.js";
 
-/** HireLens's own application kit: tailored resume, cover note and answers, written for one job. */
+/** Hirelens AI's own application kit: tailored resume, cover note and answers, written for one job. */
 export const KIT_PROMPT_VERSION = "kit-v3";
 
 export const KIT_SYSTEM = `You are an expert career advisor. You prepare one person's application for one job.

@@ -1,6 +1,6 @@
-# HireLens Consumer
+# Hirelens AI Consumer
 
-Public, theme-based landing site for HireLens. Lives in the same monorepo as the user app
+Public, theme-based landing site for Hirelens AI. Lives in the same monorepo as the user app
 (`apps/web`) and shares its look through `packages/ui` (`@hirelens/ui`).
 
 - `npm run dev -w @hirelens/consumer` → http://localhost:3001

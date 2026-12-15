@@ -2,16 +2,16 @@ import type { Metadata, Viewport } from "next";
 import { ViewportRing } from "@hirelens/ui";
 import "./globals.css";
 
-const TITLE = "HireLens — find jobs that fit your resume";
+const TITLE = "Hirelens AI — find jobs that fit your resume";
 const DESCRIPTION =
-  "Upload your resume once. HireLens ranks live job postings by how well they fit, explains every score with quotes from your resume, and helps you apply with your own AI.";
+  "Upload your resume once. Hirelens AI ranks live job postings by how well they fit, explains every score with quotes from your resume, and helps you apply with your own AI.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://hirelens-consumer.onrender.com"),
   title: TITLE,
   description: DESCRIPTION,
-  applicationName: "HireLens",
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "HireLens", type: "website", url: "/", images: [{ url: "/og.png", width: 1200, height: 630 }] },
+  applicationName: "Hirelens AI",
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "Hirelens AI", type: "website", url: "/", images: [{ url: "/og.png", width: 1200, height: 630 }] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
   alternates: { canonical: "/" },
 };

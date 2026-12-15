@@ -5,7 +5,7 @@ import { detectSkills } from "./suggest.js";
 const COLS = "job_code, source, external_id, title, company, location, remote, country, url, description, tags, posted_at, fetched_at";
 
 /**
- * Copy job postings from one HireLens database to another (e.g. a recovered old project into a new one).
+ * Copy job postings from one Hirelens AI database to another (e.g. a recovered old project into a new one).
  * Only postings within `maxAgeDays` are copied; the same Job IDs are kept; existing postings are left as they are.
  * Vectors are copied too (text form works for vector → halfvec). Batched to keep the target's write log small.
  */

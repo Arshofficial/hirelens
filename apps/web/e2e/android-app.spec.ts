@@ -35,7 +35,7 @@ test("Android app: Apply with AI opens the in-app apply browser with details and
     buffer: makePdf(["Test Androidcandidate", "test.android@example.com | +91 90000 22222", "- Built React apps with Node.js and PostgreSQL."]),
   });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Message HireLens").fill("react developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Job ID/ }).first().click();
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();

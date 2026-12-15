@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Live Apply: a cloud browser that opens the employer's form, fills it from HireLens, and streams it to the user's phone.",
+  "description": "Live Apply: a cloud browser that opens the employer's form, fills it from Hirelens AI, and streams it to the user's phone.",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",

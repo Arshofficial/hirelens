@@ -27,12 +27,12 @@ const STEPS: { id: KitStep; label: string }[] = [
   { id: "note", label: "Writing your cover note and answers" },
   { id: "fit", label: "Checking your fit" },
 ];
-const CLAUDE_ASK = "Use the HireLens connector to open my application queue and help me apply to those jobs, one at a time.";
-const CHATGPT_ASK = "Use the HireLens app to open my application queue and help me apply to those jobs, one at a time.";
+const CLAUDE_ASK = "Use the Hirelens AI connector to open my application queue and help me apply to those jobs, one at a time.";
+const CHATGPT_ASK = "Use the Hirelens AI app to open my application queue and help me apply to those jobs, one at a time.";
 
 /**
- * Apply with AI, inside HireLens: HireLens writes the application kit (tailored resume, cover note, answers)
- * from the user's real resume. Then the user applies with ChatGPT or Claude (through the HireLens connector, which can
+ * Apply with AI, inside Hirelens AI: Hirelens AI writes the application kit (tailored resume, cover note, answers)
+ * from the user's real resume. Then the user applies with ChatGPT or Claude (through the Hirelens AI connector, which can
  * fill the form and mark it applied), with ChatGPT, or themselves.
  */
 export function ApplyWithAi({
@@ -133,7 +133,7 @@ export function ApplyWithAi({
     return () => clearInterval(t);
   }, [error]);
 
-  // Poll while HireLens scores the tailored resume.
+  // Poll while Hirelens AI scores the tailored resume.
   useEffect(() => {
     if (!app?.rescoring) return;
     const t = setTimeout(() => api<{ application: ApplicationDto }>(auth, `/v1/applications/${app.id}`).then((r) => setApp(r.application)).catch(() => undefined), 2500);
@@ -197,7 +197,7 @@ export function ApplyWithAi({
             {doneCount > 0 && <p className="text-center text-xs text-muted-foreground">Finished steps are saved. Trying again continues from where it stopped.</p>}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">HireLens uses only what&apos;s in your resume. This takes about half a minute.</p>
+          <p className="text-xs text-muted-foreground">Hirelens AI uses only what&apos;s in your resume. This takes about half a minute.</p>
         )}
       </div>
     );
@@ -364,7 +364,7 @@ function ApplyChoices({
     );
   }
 
-  // Connected AI app: queue the job; the app reads it through the HireLens connector.
+  // Connected AI app: queue the job; the app reads it through the Hirelens AI connector.
   async function queueFor(id: AiId) {
     setError(null);
     setBusy(id);
@@ -424,7 +424,7 @@ function ApplyChoices({
         icon={<AiLogo id={id} />}
         featured={featured}
         badge={featured ? (on ? "Recommended · Connected" : "Recommended") : on ? "Connected" : undefined}
-        body={`${a.name} reads this job from HireLens, helps you through the employer's form, and marks it applied here. It asks before every change. ${a.plan}`}
+        body={`${a.name} reads this job from Hirelens AI, helps you through the employer's form, and marks it applied here. It asks before every change. ${a.plan}`}
         action={
           !connector ? spin : on && setupFor !== id ? (
             <Button size="sm" variant={featured ? "default" : "outline"} onClick={() => void queueFor(id)} disabled={busy !== null} aria-busy={busy === id}>
@@ -449,14 +449,14 @@ function ApplyChoices({
       >
         {id === "openai" && !on && (
           <div className="text-xs leading-5 text-zinc-500">
-            If you&apos;re applying to a number of roles, ChatGPT Plus ({chatGptPlusPrice()}, billed by OpenAI) lets ChatGPT pick up your applications from HireLens and walk through each form with you. If you already have Plus or Pro, you can connect it right away. You can cancel anytime.{" "}
+            If you&apos;re applying to a number of roles, ChatGPT Plus ({chatGptPlusPrice()}, billed by OpenAI) lets ChatGPT pick up your applications from Hirelens AI and walk through each form with you. If you already have Plus or Pro, you can connect it right away. You can cancel anytime.{" "}
             <PlusGuide />
           </div>
         )}
         {connector && on && setupFor !== id && queuedFor === id && (
           <div className="space-y-2 rounded-lg bg-white/[0.04] p-3 text-[13px] text-zinc-300">
             <p>
-              Added to your {a.name} queue. Open {a.name}: the request is already typed in, just send it. If {a.name} doesn&apos;t use HireLens, ask it to use the HireLens connector.
+              Added to your {a.name} queue. Open {a.name}: the request is already typed in, just send it. If {a.name} doesn&apos;t use Hirelens AI, ask it to use the Hirelens AI connector.
             </p>
             <div className="flex flex-wrap gap-2">
               {a.links(a.ask).map((l, i) => (
@@ -515,7 +515,7 @@ function ApplyChoices({
       }
     />
   );
-  // Android app: the employer's form opens inside HireLens, filled, with the resume attached; the user submits.
+  // Android app: the employer's form opens inside Hirelens AI, filled, with the resume attached; the user submits.
   async function applyInApp() {
     const browser = nativeApplyBrowser();
     if (!browser || !app.jobUrl) return setLive(true);
@@ -550,13 +550,13 @@ function ApplyChoices({
     />
   );
 
-  // iPhone: the employer's site opens in Safari; the HireLens fill button (bookmarklet) fills it from the copied kit.
+  // iPhone: the employer's site opens in Safari; the Hirelens AI fill button (bookmarklet) fills it from the copied kit.
   const yourself = (
     <Choice
       key="yourself"
       title="Apply yourself"
       featured
-      body="Open the employer's site in Safari. Copy your details here, then tap the “Fill with HireLens” bookmark on the form. Attach the resume PDF from Files, check everything and submit."
+      body="Open the employer's site in Safari. Copy your details here, then tap the “Fill with Hirelens AI” bookmark on the form. Attach the resume PDF from Files, check everything and submit."
       action={
         app.jobUrl ? (
           <div className="flex flex-wrap gap-2">
@@ -574,10 +574,10 @@ function ApplyChoices({
       links={
         <>
           <button className={dl} onClick={() => downloadPdf(kit.resume, `${app.role} ${app.company}`, kit.style)}>Download resume PDF</button>
-          <a className={dl} href="/fill/" target="_blank" rel="noopener noreferrer">Set up the “Fill with HireLens” bookmark</a>
+          <a className={dl} href="/fill/" target="_blank" rel="noopener noreferrer">Set up the “Fill with Hirelens AI” bookmark</a>
         </>
       }
-      note="For one-tap filling with your resume attached, use HireLens on a computer with Chrome."
+      note="For one-tap filling with your resume attached, use Hirelens AI on a computer with Chrome."
     />
   );
   return (
@@ -597,12 +597,12 @@ function ApplyChoices({
         <div className="space-y-2">
           <Choice
             key="extension"
-            title="HireLens extension (Chrome, Edge)"
+            title="Hirelens AI extension (Chrome, Edge)"
             featured
             badge={extension ? "Installed · Recommended" : "Recommended"}
             body={
               extension
-                ? "Open the job and go to its application form, even if the site asks you to sign in first. Then click the HireLens button in the toolbar (or press Alt+Shift+H) and “Fill this page”. You check it and submit."
+                ? "Open the job and go to its application form, even if the site asks you to sign in first. Then click the Hirelens AI button in the toolbar (or press Alt+Shift+H) and “Fill this page”. You check it and submit."
                 : "Fills the employer's form in your own browser, with your resume attached, in one click. You check it and submit."
             }
             action={
@@ -696,12 +696,12 @@ function PlusGuide() {
         <span
           id="plus-guide"
           role="dialog"
-          aria-label="Using HireLens with ChatGPT"
+          aria-label="Using Hirelens AI with ChatGPT"
           className="absolute top-full left-0 z-30 mt-2 block w-[min(20rem,80vw)] space-y-2 rounded-xl border border-white/10 bg-zinc-900 p-3 text-left text-xs leading-relaxed text-zinc-300 shadow-xl"
         >
           <span className="block font-medium text-zinc-100">Why connect ChatGPT</span>
           <span className="block">
-            HireLens writes your application. ChatGPT reads it from HireLens, helps fill in the employer&apos;s form, and marks it applied here. You approve every step.
+            Hirelens AI writes your application. ChatGPT reads it from Hirelens AI, helps fill in the employer&apos;s form, and marks it applied here. You approve every step.
           </span>
           <span className="block font-medium text-zinc-100">How</span>
           <ol className="list-decimal space-y-1 pl-4">
@@ -712,7 +712,7 @@ function PlusGuide() {
               </a>{" "}
               ({chatGptPlusPrice()}, billed by OpenAI). If you already have Plus or Pro, you can skip this step.
             </li>
-            <li>Come back here. HireLens is free during early access.</li>
+            <li>Come back here. Hirelens AI is free during early access.</li>
             <li>Choose “Connect ChatGPT” on this card (or in Account) and follow the steps.</li>
           </ol>
           <a className="inline-flex items-center gap-1 text-zinc-100 underline" href="/docs/#8-the-hirelens-connector-mcp" target="_blank" rel="noopener">
@@ -734,11 +734,11 @@ function linked(s: ConnectorStatusDto | null, client: ConnectorClient): Connecto
 }
 
 const SETUP_STEPS: Record<ConnectorClient, React.ReactNode[]> = {
-  claude: ["In Claude, open Settings → Connectors.", "Choose “Add custom connector”.", "Name it HireLens, paste the link, then Add."],
+  claude: ["In Claude, open Settings → Connectors.", "Choose “Add custom connector”.", "Name it Hirelens AI, paste the link, then Add."],
   chatgpt: [
     "On ChatGPT on the web (Plus or Pro), turn on Developer mode in Settings if it isn't on.",
     "Open chatgpt.com/plugins, press +, then “Add custom MCP server”.",
-    "Name it HireLens, paste the link as Server URL, Authentication: No authentication.",
+    "Name it Hirelens AI, paste the link as Server URL, Authentication: No authentication.",
     "Confirm the warning, create it, then install it.",
   ],
 };
@@ -768,7 +768,7 @@ export function ConnectorSetup({ connected, onDone, client = "claude" }: { conne
           <p className="text-muted-foreground">
             {connected
               ? "Replacing the link stops the old one from working."
-              : `One-time setup: connect ${client === "chatgpt" ? "ChatGPT" : "Claude"} to your HireLens account.`}
+              : `One-time setup: connect ${client === "chatgpt" ? "ChatGPT" : "Claude"} to your Hirelens AI account.`}
           </p>
           <Button size="sm" onClick={() => void create()} disabled={busy} aria-busy={busy}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />} {connected ? "Create a new connector link" : client === "chatgpt" ? "Connect ChatGPT" : "Connect Claude"}
@@ -874,8 +874,8 @@ function Choice({
 function GetAndroidApp() {
   return (
     <Choice
-      title="Get the HireLens Android app"
-      body="The app opens the employer's form inside HireLens, fills it in and attaches your resume. You check it, clear any “I'm human” step and submit, all without leaving the app."
+      title="Get the Hirelens AI Android app"
+      body="The app opens the employer's form inside Hirelens AI, fills it in and attaches your resume. You check it, clear any “I'm human” step and submit, all without leaving the app."
       action={
         <Button size="sm" variant="outline" asChild>
           <a href="/android/">

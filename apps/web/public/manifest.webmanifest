@@ -1,6 +1,6 @@
 {
-  "name": "HireLens",
-  "short_name": "HireLens",
+  "name": "Hirelens AI",
+  "short_name": "Hirelens AI",
   "description": "Find jobs that fit your resume, then apply with a tailored resume and cover note.",
   "start_url": "/",
   "display": "standalone",

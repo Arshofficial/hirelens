@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { API_URL } from "./api-url";
 
 /**
- * Is the device (and the HireLens API) reachable? Combines the browser's online/offline events with what
+ * Is the device (and the Hirelens AI API) reachable? Combines the browser's online/offline events with what
  * our own requests see: a failed request marks us offline, and we check /health every few seconds until
  * it answers again. Everything that needs the network can wait for `whenOnline()`.
  */

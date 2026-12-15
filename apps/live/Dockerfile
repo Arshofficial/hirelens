@@ -1,4 +1,4 @@
-# HireLens Live Apply: Chromium (from the Playwright image) + a small Node service.
+# Hirelens AI Live Apply: Chromium (from the Playwright image) + a small Node service.
 FROM mcr.microsoft.com/playwright:v1.66.0-noble
 WORKDIR /app
 COPY apps/live/package.json ./

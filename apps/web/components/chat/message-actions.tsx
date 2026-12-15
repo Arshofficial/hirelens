@@ -162,7 +162,7 @@ export function UserMessage({
   );
 }
 
-/** Under a HireLens reply: copy (without citation markers), time, and retry when it failed. */
+/** Under a Hirelens AI reply: copy (without citation markers), time, and retry when it failed. */
 export function AssistantActions({ text, at, alwaysVisible, onRetry }: { text: string; at?: number; alwaysVisible?: boolean; onRetry?: () => void }) {
   const now = useNow();
   const plain = text.replace(/\s?\[S\d+\]/g, "").trim();

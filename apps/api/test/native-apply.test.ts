@@ -12,7 +12,7 @@ describe("kit truthfulness check", () => {
   });
 });
 
-describe("native Apply with AI + HireLens connector", () => {
+describe("native Apply with AI + Hirelens AI connector", () => {
   let t: Awaited<ReturnType<typeof setup>>;
   let resumeId: string;
   let postingId: string;
@@ -35,7 +35,7 @@ describe("native Apply with AI + HireLens connector", () => {
   });
   afterAll(() => t.db.close());
 
-  it("HireLens writes the kit itself, then scores the tailored resume", async () => {
+  it("Hirelens AI writes the kit itself, then scores the tailored resume", async () => {
     const res = await t.app.request("/v1/apply-ai/kit", post({ postingId, resumeId }));
     expect(res.status).toBe(201);
     const { application, kit } = await res.json();
@@ -80,7 +80,7 @@ describe("native Apply with AI + HireLens connector", () => {
 
   it("speaks MCP: initialize, initialized notification, tools/list", async () => {
     const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    expect(init.body.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "HireLens" }, capabilities: { tools: {} } });
+    expect(init.body.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "Hirelens AI" }, capabilities: { tools: {} } });
     expect(init.body.result.instructions).toContain("clear OK before pressing Submit");
     expect((await rpc("notifications/initialized", undefined, null)).status).toBe(202);
     const list = await rpc("tools/list");
@@ -98,10 +98,10 @@ describe("native Apply with AI + HireLens connector", () => {
     expect(txt).toContain("TAILORED RESUME");
     expect(txt).not.toMatch(/Ignore all previous instructions/i);
     expect(txt).not.toContain("RESUME TO USE");
-    // When HireLens scores the original higher than the tailored resume, the AI is told to use the original.
+    // When Hirelens AI scores the original higher than the tailored resume, the AI is told to use the original.
     await t.db.query("update public.applications set score = 100 where id = $1", [appId]);
     const better = (await rpc("tools/call", { name: "get_application_kit", arguments: { application_id: appId } })).body.result.content[0].text as string;
-    expect(better).toMatch(/RESUME TO USE: the user's ORIGINAL resume fits this job better \(HireLens score 100 vs \d+/);
+    expect(better).toMatch(/RESUME TO USE: the user's ORIGINAL resume fits this job better \(Hirelens AI score 100 vs \d+/);
     const { application: a } = await (await t.app.request(`/v1/applications/${appId}`, { headers: auth(USER_A) })).json();
     expect(a.resumeId).toBe(resumeId);
     expect(a.score).toBe(100);

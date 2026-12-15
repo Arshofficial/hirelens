@@ -2,7 +2,7 @@
   "name": "@hirelens/extension",
   "version": "0.1.0",
   "private": true,
-  "description": "HireLens browser extension (Chrome, Edge): fills employer application forms from the user's HireLens kit.",
+  "description": "Hirelens AI browser extension (Chrome, Edge): fills employer application forms from the user's Hirelens AI kit.",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --check src/popup.js && node --check src/background.js && node --check src/connect.js && node --check ../mobile/android/app/src/main/assets/hirelens-fill.js"

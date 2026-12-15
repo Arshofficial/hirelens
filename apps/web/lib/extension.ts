@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/** Whether the HireLens browser extension is installed in this browser (its content script answers a ping). */
+/** Whether the Hirelens AI browser extension is installed in this browser (its content script answers a ping). */
 export function useExtensionPresent(): boolean {
   const [present, setPresent] = useState(false);
   useEffect(() => {

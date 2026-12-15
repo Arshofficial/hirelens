@@ -7,7 +7,7 @@ import { LiveSession } from "./session.js";
 import { isShared, openBrowser, providersFromEnv } from "./providers.js";
 
 /**
- * HireLens Live Apply service. Only the HireLens API (holding LIVE_SECRET) can open a session;
+ * Hirelens AI Live Apply service. Only the Hirelens AI API (holding LIVE_SECRET) can open a session;
  * the user's browser then connects to that one session with its own token.
  */
 const PORT = Number(process.env.PORT ?? 8790);

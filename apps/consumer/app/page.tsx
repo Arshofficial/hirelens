@@ -38,7 +38,7 @@ function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: React.Re
 }
 
 const STEPS = [
-  { n: "01 / UPLOAD", icon: FileText, title: "Add your resume once.", body: "HireLens reads it once and uses it everywhere: ranking, answers and reports." },
+  { n: "01 / UPLOAD", icon: FileText, title: "Add your resume once.", body: "Hirelens AI reads it once and uses it everywhere: ranking, answers and reports." },
   { n: "02 / MATCH", icon: Gauge, title: "See fit scores, with reasons.", body: "Every job gets a score, and every claim quotes the line of your resume it came from." },
   { n: "03 / APPLY", icon: Sparkles, title: "Tailor and apply with AI.", body: "Get a tailored kit for the job, then finish it with ChatGPT or Claude, or on your own." },
 ];
@@ -57,12 +57,12 @@ const FEATURES = [
 const SOURCES = ["Adzuna", "Jooble", "Himalayas", "Remote OK", "Arbeitnow", "Remotive", "Jobicy", "Greenhouse boards", "Lever boards", "Ashby boards"];
 
 const FAQ: [string, string][] = [
-  ["Is HireLens free to try?", "Yes. Searching, matching, match reports and chat are free. Your first 3 AI applications are free too."],
-  ["Do I need ChatGPT or Claude?", "Only to finish an application with AI. Everything else happens inside HireLens, and you can always download your tailored resume as a PDF and apply yourself."],
+  ["Is Hirelens AI free to try?", "Yes. Searching, matching, match reports and chat are free. Your first 3 AI applications are free too."],
+  ["Do I need ChatGPT or Claude?", "Only to finish an application with AI. Everything else happens inside Hirelens AI, and you can always download your tailored resume as a PDF and apply yourself."],
   ["Where do the jobs come from?", "Public job boards such as Adzuna, Jooble, Himalayas, Remote OK and Arbeitnow, plus company career boards on Greenhouse, Lever and Ashby. Every job shows its source. Postings older than 45 days are removed."],
-  ["How is the fit score calculated?", "HireLens compares the skills each job asks for with the skills in your resume, and also how close their meaning is, not just matching keywords. A match report then checks each requirement and quotes your resume as proof."],
+  ["How is the fit score calculated?", "Hirelens AI compares the skills each job asks for with the skills in your resume, and also how close their meaning is, not just matching keywords. A match report then checks each requirement and quotes your resume as proof."],
   ["Is my resume shared anywhere?", "No. It's private to your account and used only to rank jobs, answer your questions and tailor your applications. Delete your account at any time and it goes with it."],
-  ["Which countries are covered?", "Jobs come from many countries, including remote roles. Tell HireLens where you work from and it flags jobs you can't take from there."],
+  ["Which countries are covered?", "Jobs come from many countries, including remote roles. Tell Hirelens AI where you work from and it flags jobs you can't take from there."],
   ["How does Invite & earn work?", "Share your HLR- code or link. When paid plans launch, you earn 10% of every payment made by people who joined with your code, and you can cash out from $20."],
 ];
 
@@ -115,7 +115,7 @@ export default function Home() {
           </div>
           <Reveal className="mx-auto mt-10 max-w-2xl text-center">
             <p className="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
-              HireLens reads both sides: <span className="font-serif font-normal italic">your resume and the job.</span>
+              Hirelens AI reads both sides: <span className="font-serif font-normal italic">your resume and the job.</span>
             </p>
           </Reveal>
         </section>
@@ -142,7 +142,7 @@ export default function Home() {
           <SectionHead
             eyebrow="Walkthrough"
             title="A quick tour of the app."
-            sub="Real screens from HireLens. Follow the hands to see what to press, and the arrows for what to read."
+            sub="Real screens from Hirelens AI. Follow the hands to see what to press, and the arrows for what to read."
           />
           <Reveal className="mx-auto max-w-6xl">
             <Walkthrough />
@@ -165,11 +165,11 @@ export default function Home() {
 
         {/* ---------- Apply with AI ---------- */}
         <section id="apply" className="px-5 py-24 sm:px-8">
-          <SectionHead eyebrow="Apply with AI" title="Your AI. Your application." sub="HireLens builds the apply kit for the job. You finish it with the assistant you already use." />
+          <SectionHead eyebrow="Apply with AI" title="Your AI. Your application." sub="Hirelens AI builds the apply kit for the job. You finish it with the assistant you already use." />
           <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-2">
             {[
-              { name: "ChatGPT", logo: "/brands/openai-blossom-white.svg", tag: null, body: "Connect once, then apply from your ChatGPT chat with your HireLens kit." },
-              { name: "Claude", logo: "/brands/claude-spark.svg", tag: null, body: "Connect once, then apply from your Claude chat with your HireLens kit." },
+              { name: "ChatGPT", logo: "/brands/openai-blossom-white.svg", tag: null, body: "Connect once, then apply from your ChatGPT chat with your Hirelens AI kit." },
+              { name: "Claude", logo: "/brands/claude-spark.svg", tag: null, body: "Connect once, then apply from your Claude chat with your Hirelens AI kit." },
             ].map((a, k) => (
               <Reveal key={a.name} delay={k * 100} className="rounded-2xl border border-border bg-card/70 p-6 backdrop-blur">
                 <div className="flex items-center gap-3">
@@ -212,7 +212,7 @@ export default function Home() {
             {[
               { icon: GraduationCap, title: "Students & freshers", body: "Your first role, matched to what you've actually done.", soon: false },
               { icon: Briefcase, title: "Experienced", body: "Your next move, faster, with gaps spotted before you apply.", soon: false },
-              { icon: Plus, title: "Businesses", body: "Post jobs on HireLens and reach matched candidates.", soon: true },
+              { icon: Plus, title: "Businesses", body: "Post jobs on Hirelens AI and reach matched candidates.", soon: true },
             ].map(({ icon: Icon, title, body, soon }, k) => (
               <Reveal key={title} delay={k * 100} className="rounded-2xl border border-border bg-card/70 p-6 backdrop-blur">
                 <div className="flex items-center justify-between">
@@ -272,7 +272,7 @@ export default function Home() {
             <div className="grid gap-8 p-8 md:grid-cols-[1.3fr_1fr] md:items-center md:p-12">
               <div>
                 <p className="eyebrow">Invite & earn</p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em]">Share HireLens. Earn 10%.</h2>
+                <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em]">Share Hirelens AI. Earn 10%.</h2>
                 <p className="mt-3 text-muted-foreground">Of every paid order from people who join with your code, in real cash. Cash out from $20. Payouts start when paid plans launch.</p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Cta href={links.open("referrals")}>Get your code</Cta>
@@ -306,7 +306,7 @@ export default function Home() {
           <Reveal className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
             <a className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={links.privacy}>Privacy policy</a>
             <a className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={links.terms}>Terms</a>
-            <a className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={links.docs}>How HireLens works</a>
+            <a className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={links.docs}>How Hirelens AI works</a>
           </Reveal>
         </section>
 
@@ -347,7 +347,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <a href="#top" className="flex items-center gap-2.5 font-semibold tracking-tight">
-              <BrandMark className="size-7" /> HireLens
+              <BrandMark className="size-7" /> Hirelens AI
             </a>
             <p className="mt-3 max-w-xs text-sm text-muted-foreground">Find jobs that fit your resume.</p>
             <ThemeSwitch className="mt-5" />
@@ -379,7 +379,7 @@ export default function Home() {
             </ul>
           </nav>
         </div>
-        <p className="mx-auto mt-12 max-w-6xl text-xs text-muted-foreground">© 2026 Hirelens AI · ChatGPT is a trademark of OpenAI and Claude is a trademark of Anthropic; HireLens is not affiliated with or endorsed by either.</p>
+        <p className="mx-auto mt-12 max-w-6xl text-xs text-muted-foreground">© 2026 Hirelens AI · ChatGPT is a trademark of OpenAI and Claude is a trademark of Anthropic; Hirelens AI is not affiliated with or endorsed by either.</p>
       </footer>
     </div>
   );

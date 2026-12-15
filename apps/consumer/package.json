@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "HireLens Consumer: the public, theme-based landing site. Links into the user app (apps/web).",
+  "description": "Hirelens AI Consumer: the public, theme-based landing site. Links into the user app (apps/web).",
   "scripts": {
     "dev": "next dev -p 3001",
     "build": "next build",

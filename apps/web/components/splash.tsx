@@ -103,8 +103,8 @@ export function DownScreen({ kind, onRetry }: { kind: "offline" | "server"; onRe
           </h1>
           <p className="text-sm leading-relaxed text-zinc-400">
             {offline
-              ? "Connect to the internet and HireLens picks up right where you left off. Nothing you saved is lost."
-              : "HireLens can't reach its servers right now. We're retrying on our own — your resume, chats and applications are safe."}
+              ? "Connect to the internet and Hirelens AI picks up right where you left off. Nothing you saved is lost."
+              : "Hirelens AI can't reach its servers right now. We're retrying on our own — your resume, chats and applications are safe."}
           </p>
         </div>
         <button

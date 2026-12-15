@@ -1,6 +1,6 @@
-# Applicant systems behind HireLens listings (survey, Dec 2026)
+# Applicant systems behind Hirelens AI listings (survey, Dec 2026)
 
-Source: the HireLens job pool (16,312 postings). Links and mentions by system:
+Source: the Hirelens AI job pool (16,312 postings). Links and mentions by system:
 Himalayas 5,098 · Arbeitnow 4,644 · Ashby 1,177 (+1,126 mentions) · Greenhouse 741 direct + embedded on
 stripe.com, mongodb.com, databricks.com, elastic.co, okta.com… (804 mentions) · Jobicy 543 · Adzuna ~2,000 ·
 Jooble 245 · Remote OK 106 · mentions of Workday 98, Lever 95, Dover 45, Pinpoint 28, SuccessFactors 24,

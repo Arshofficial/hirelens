@@ -2,14 +2,14 @@
 
 Last updated: 13 December 2026 · Draft, not yet reviewed by a lawyer
 
-HireLens is run by Hirelens AI, a sole proprietorship of Utkarsh Upadhyay, India. This page says what we collect, why, who else handles it, and how to remove it. We follow India's Digital Personal Data Protection Act, 2023.
+Hirelens AI is run by Hirelens AI, a sole proprietorship of Utkarsh Upadhyay, India. This page says what we collect, why, who else handles it, and how to remove it. We follow India's Digital Personal Data Protection Act, 2023.
 
 ## What we collect
 
 - **Account:** your email address and a login session. Sign-in is handled by Supabase Auth.
 - **Resumes and documents:** files you upload (PDF or DOCX), the text we read from them, and searchable pieces of that text (embeddings).
-- **Chats:** your messages and HireLens's replies, so your history follows you across devices.
-- **Applications:** jobs you track, their status, application kits HireLens writes for you, and which AI you applied with.
+- **Chats:** your messages and Hirelens AI's replies, so your history follows you across devices.
+- **Applications:** jobs you track, their status, application kits Hirelens AI writes for you, and which AI you applied with.
 - **Referrals:** the code you signed up with and who signed up with yours.
 - **Usage counters:** how many AI tokens your account used each day, to enforce fair-use limits. No advertising trackers.
 - **If you message Vic on WhatsApp:** your WhatsApp number, your last few messages with Vic (up to 10), and whether you sent STOP. Vic only replies to people who message it first. Deleted after 90 days without messages.
@@ -33,7 +33,7 @@ We do not sell your data and do not use it for advertising.
 | Meta (WhatsApp), only if you message Vic | Delivers messages between you and Vic | Your number and the messages |
 | ChatGPT or Claude (only if you connect them) | Helps you apply | Only what your connector link exposes: your application queue and kits |
 
-**Important while HireLens is free:** we use Google's free Gemini tier. On that tier Google may use the text sent to it to improve its products. Avoid uploading anything you would not share that way. We will move to the paid tier (where Google does not use it) before charging anyone.
+**Important while Hirelens AI is free:** we use Google's free Gemini tier. On that tier Google may use the text sent to it to improve its products. Avoid uploading anything you would not share that way. We will move to the paid tier (where Google does not use it) before charging anyone.
 
 ## How long we keep it
 
@@ -55,7 +55,7 @@ Data is encrypted in transit (HTTPS). Database access is limited per account. Co
 
 ## Children
 
-HireLens is for people 18 and over.
+Hirelens AI is for people 18 and over.
 
 ## Contact
 

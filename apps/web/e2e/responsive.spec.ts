@@ -58,7 +58,7 @@ for (const size of SIZES) {
     });
     await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
 
-    await page.getByLabel("Message HireLens").fill("platform engineer jobs");
+    await page.getByLabel("Message Hirelens AI").fill("platform engineer jobs");
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("button", { name: /Job ID/ }).first()).toBeVisible();
     await page.waitForTimeout(500);

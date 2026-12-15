@@ -40,7 +40,7 @@ export async function requireKitAllowance(deps: Deps, q: Queryable, userId: stri
   if (!deps.env.PAYWALL || isAdmin) return;
   const e = await entitlement(q, userId); // same transaction as the caller (one connection in tests)
   if (e.pass || e.kitsUsed < deps.env.FREE_KITS) return;
-  throw new AppError("PAYMENT_REQUIRED", `You've used your ${deps.env.FREE_KITS} free application kits. Get a pass to keep applying with HireLens.`, {
+  throw new AppError("PAYMENT_REQUIRED", `You've used your ${deps.env.FREE_KITS} free application kits. Get a pass to keep applying with Hirelens AI.`, {
     freeKits: deps.env.FREE_KITS,
     kitsUsed: e.kitsUsed,
   });
@@ -139,7 +139,7 @@ export function registerBilling(app: Hono<AppEnv>, deps: Deps) {
     return c.json({ pass: e.pass });
   });
 
-  // Razorpay → HireLens: a payment captured even if the person closed the tab before /verify.
+  // Razorpay → Hirelens AI: a payment captured even if the person closed the tab before /verify.
   app.post("/webhooks/razorpay", async (c) => {
     if (!env.RAZORPAY_WEBHOOK_SECRET) return c.text("Not configured", 404);
     const raw = await c.req.text();

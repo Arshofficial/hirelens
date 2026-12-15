@@ -31,7 +31,7 @@ export const STEPS: Step[] = [
     action: "Type a role, a skill or a Job ID.",
     body: "Your resume and your region sit right above the box, so every answer is about you.",
     img: "/walkthrough/chat.webp",
-    alt: "HireLens chat screen with a search box, resume and region chips, and suggestion chips below",
+    alt: "Hirelens AI chat screen with a search box, resume and region chips, and suggestion chips below",
     markers: [
       { ...on("chat")(1100, 396), kind: "tap", label: "Ask in plain words", side: "tr" },
       { ...on("chat")(720, 443), kind: "tap", label: "One tap: best matches for your resume", side: "br" },
@@ -46,7 +46,7 @@ export const STEPS: Step[] = [
     action: "Search by keyword, city or Job ID.",
     body: "Fresh postings from public job boards and company career pages. Every job shows where it came from.",
     img: "/walkthrough/jobs.webp",
-    alt: "HireLens jobs tab showing pool stats, a search bar and a grid of job cards",
+    alt: "Hirelens AI jobs tab showing pool stats, a search bar and a grid of job cards",
     markers: [
       { ...on("jobs")(830, 143), kind: "tap", label: "Search the whole pool", side: "bl" },
       { ...on("jobs")(1250, 143), kind: "tap", label: "Remote roles only", side: "tl" },
@@ -89,7 +89,7 @@ export const STEPS: Step[] = [
     n: "05",
     title: "Apply with AI",
     action: "Open a job, press Apply with AI.",
-    body: "HireLens prepares a tailored kit for that job. Finish it with ChatGPT or Claude, or download a PDF and apply yourself.",
+    body: "Hirelens AI prepares a tailored kit for that job. Finish it with ChatGPT or Claude, or download a PDF and apply yourself.",
     img: "/walkthrough/posting.webp",
     alt: "Job posting panel with tags, a job ID and the Apply with AI button",
     markers: [

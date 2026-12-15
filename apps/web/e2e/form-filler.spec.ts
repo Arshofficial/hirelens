@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-// The shared form filler (extension + Android app) against stand-ins for the applicant systems behind HireLens
+// The shared form filler (extension + Android app) against stand-ins for the applicant systems behind Hirelens AI
 // listings: Greenhouse, Lever and SmartRecruiters, modelled on their live forms. No backend needed.
 const FILLER = readFileSync(join(process.cwd(), "../mobile/android/app/src/main/assets/hirelens-fill.js"), "utf8");
 const PDF = Buffer.from("%PDF-1.4\n% Test resume\n").toString("base64");

@@ -53,10 +53,10 @@ describe("Vic, the WhatsApp assistant", () => {
   });
 
   it("first reply says it's an AI, explains, and shares the sign-up link marked as Vic's", async () => {
-    expect((await inbound("Hi, what is HireLens?")).status).toBe(200);
+    expect((await inbound("Hi, what is Hirelens AI?")).status).toBe(200);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe(WA);
-    expect(sent[0]!.body).toMatch(/^Hi, I'm Vic, an AI assistant from HireLens Labs \(not a person\)/);
+    expect(sent[0]!.body).toMatch(/^Hi, I'm Vic, an AI assistant from Hirelens AI \(not a person\)/);
     expect(sent[0]!.body).toContain("Reply STOP");
     expect(sent[0]!.body).toContain("https://test.hirelens.example/login/?mode=signup&src=vic");
     // Next message: no repeated disclosure.

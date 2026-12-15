@@ -8,7 +8,7 @@ test("rename and delete a chat from the menu on a phone", async ({ browser }) =>
   await page.getByLabel("Email").fill(`test.chatmenu.${Date.now()}@example.com`);
   await page.getByRole("button", { name: /sign in \(dev\)/i }).click();
   await page.waitForURL(/localhost:3000\/$/);
-  await page.getByLabel("Message HireLens").fill("Test platform engineer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("Test platform engineer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText(/Results for/i).first()).toBeVisible({ timeout: 30_000 });
 

@@ -1,4 +1,4 @@
-# HireLens — handoff to production
+# Hirelens AI — handoff to production
 
 For the job-application agent that takes this repo from tested to live. Every step stays on free tiers. If any step asks for a card or a paid plan, **stop**: the free alternative is listed beside each step.
 
@@ -178,7 +178,7 @@ Results go to `evals/results/latest.json` and the CI job summary. With `EVAL_DAT
 
 ## Job sources by region (legal feeds only)
 
-HireLens only uses official APIs and public feeds. It does **not** scrape Naukri, Indeed, Monster,
+Hirelens AI only uses official APIs and public feeds. It does **not** scrape Naukri, Indeed, Monster,
 LinkedIn, Rozee, Bdjobs, Bayt, GulfTalent, Zhaopin and similar sites: their terms prohibit automated
 collection or commercial reuse, and they block bots.
 
@@ -209,9 +209,9 @@ display API that needs each end user's IP, not meant for storing postings).
 - GitHub turns off scheduled workflows in a repo with no commits for 60 days. Re-enable it from the Actions tab if that happens.
 
 ## Apply with AI
-- Job posting → "Apply with AI" → pick Claude or ChatGPT. HireLens opens it in a new tab and copies a job-specific prompt (never shown in HireLens).
-- The user's own AI tailors the resume (truthful only) and returns a one-time code `HLA-XXXX-XXXX`. Pasting it in HireLens marks the job applied and adds it to the tracker.
-- Optional: paste the tailored resume back; HireLens re-scores it with its own matcher (`/v1/applications/:id/tailored`).
+- Job posting → "Apply with AI" → pick Claude or ChatGPT. Hirelens AI opens it in a new tab and copies a job-specific prompt (never shown in Hirelens AI).
+- The user's own AI tailors the resume (truthful only) and returns a one-time code `HLA-XXXX-XXXX`. Pasting it in Hirelens AI marks the job applied and adds it to the tracker.
+- Optional: paste the tailored resume back; Hirelens AI re-scores it with its own matcher (`/v1/applications/:id/tailored`).
 - The prompt has strict session rules (one application per chat, no restating the setup, no other codes). A pasted prompt can't be enforced 100%: the server-side limits are the real guard — codes tied to one job and account, resume links expire in 7 days (`/share/resume/:token`), `APPLY_AI_DAILY_LIMIT` new jobs per 24 h (default 20).
 - Migration `0007_apply_with_ai.sql` runs in the Render build step.
 
@@ -228,19 +228,19 @@ display API that needs each end user's IP, not meant for storing postings).
 - See docs/LAUNCH_AUDIT.md for what's still open before going public.
 
 ## More job sources (13 Dec 2026)
-- Himalayas (`himalayas`, `HIMALAYAS_COUNTRIES`, default IN): free, no key; ~7.7K remote jobs open to India. Terms: visible credit with a link (shown on the job page), Apply uses their link unchanged, jobs shown only on HireLens, expired jobs dropped.
+- Himalayas (`himalayas`, `HIMALAYAS_COUNTRIES`, default IN): free, no key; ~7.7K remote jobs open to India. Terms: visible credit with a link (shown on the job page), Apply uses their link unchanged, jobs shown only on Hirelens AI, expired jobs dropped.
 - Remote OK (`remoteok`): free, no key; ~100 latest remote jobs. Terms: link back to the job on Remote OK and name it as the source.
 - 37 more company boards (Greenhouse/Lever/Ashby), each checked to exist on 13 Dec 2026.
 - If Render doesn't pick up render.yaml changes automatically, copy JOB_SOURCES, GREENHOUSE_BOARDS, LEVER_COMPANIES, ASHBY_ORGS, POOL_SOURCES_PER_TICK, HIMALAYAS_COUNTRIES from render.yaml into the service's Environment.
 
 ## Keyed free job APIs: limits (13 Dec 2026)
-- Adzuna free key: 250 calls/day, 1,000/week, 2,500/month, meant for evaluation; larger use needs an agreement with Adzuna. HireLens paces ~75 calls/day and stops at 240/day, 950/week, 2,400/30 days (`ADZUNA_MAX_PER_*`).
-- Jooble free key: a small fixed number of requests (reported as 500 in total). HireLens searches 7 locations every 3 days and stops at `JOOBLE_MAX_CALLS` (450).
+- Adzuna free key: 250 calls/day, 1,000/week, 2,500/month, meant for evaluation; larger use needs an agreement with Adzuna. Hirelens AI paces ~75 calls/day and stops at 240/day, 950/week, 2,400/30 days (`ADZUNA_MAX_PER_*`).
+- Jooble free key: a small fixed number of requests (reported as 500 in total). Hirelens AI searches 7 locations every 3 days and stops at `JOOBLE_MAX_CALLS` (450).
 - When a cap is reached the source is skipped quietly (not shown as failing) and checked again next interval. Jobs already in the pool stay until they're 45 days old.
 
 ## Apply with AI (native, 13 Dec 2026)
-- HireLens writes the application kit itself (`POST /v1/apply-ai/kit`): tailored resume, cover note, answers, from the user's real resume only. New skills not in the original are flagged as warnings. HireLens then scores the tailored resume.
-- Apply with Claude: the job goes into the user's queue; their own Claude reads it through the HireLens connector (`/mcp/<private link>`, MCP over HTTP) and marks it applied. Link created on the Account page (stored as a hash). Form filling needs Claude in Chrome (paid Claude plans); on free plans Claude guides step by step.
+- Hirelens AI writes the application kit itself (`POST /v1/apply-ai/kit`): tailored resume, cover note, answers, from the user's real resume only. New skills not in the original are flagged as warnings. Hirelens AI then scores the tailored resume.
+- Apply with Claude: the job goes into the user's queue; their own Claude reads it through the Hirelens AI connector (`/mcp/<private link>`, MCP over HTTP) and marks it applied. Link created on the Account page (stored as a hash). Form filling needs Claude in Chrome (paid Claude plans); on free plans Claude guides step by step.
 - Apply with ChatGPT: copies job + tailored resume, opens ChatGPT; "Did you apply?" marks it in the tracker.
 - Apply myself: open the job, resume as PDF (browser print), "Did you apply?".
 - Migration `0010_native_apply.sql`. The older prompt/code endpoints remain but the UI no longer uses them.

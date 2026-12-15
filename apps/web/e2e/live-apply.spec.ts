@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { makePdf } from "./helpers";
 
-// Live Apply on a phone: HireLens's cloud browser opens the (test) employer form, fills it, streams it here.
+// Live Apply on a phone: Hirelens AI's cloud browser opens the (test) employer form, fills it, streams it here.
 test("Live Apply: the filled form streams to the phone, the user types a field and confirms they submitted", async ({ browser }) => {
   test.setTimeout(120_000);
   const ctx = await browser.newContext({
@@ -21,7 +21,7 @@ test("Live Apply: the filled form streams to the phone, the user types a field a
     buffer: makePdf(["Test Livecandidate", "test.livecandidate@example.com | +91 90000 11111", "- Built React apps with Node.js and PostgreSQL."]),
   });
   await expect(page.getByText(/Resume: .* ready/)).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel("Message HireLens").fill("react developer jobs");
+  await page.getByLabel("Message Hirelens AI").fill("react developer jobs");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: /Job ID/ }).first().click();
   await page.getByRole("dialog", { name: "Job posting" }).getByRole("button", { name: "Apply with AI" }).click();

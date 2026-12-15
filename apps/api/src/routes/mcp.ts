@@ -8,31 +8,31 @@ import { stripInjections } from "../lib/guard.js";
 import { sha256 } from "../lib/text.js";
 
 /**
- * HireLens connector: a minimal MCP server (Streamable HTTP, JSON responses, stateless) that a user adds to
+ * Hirelens AI connector: a minimal MCP server (Streamable HTTP, JSON responses, stateless) that a user adds to
  * their own AI app (ChatGPT developer-mode app, Claude custom connector). The secret link identifies the user (one link
  * per AI app); it's created and revoked on the Account page. The AI reads queued applications and kits, then marks them applied.
  */
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS = `HireLens prepares job applications; you help the user submit them.
+const INSTRUCTIONS = `Hirelens AI prepares job applications; you help the user submit them.
 - Use list_application_queue to see the jobs the user queued, then get_application_kit for one job.
 - Apply on the employer's site using ONLY the kit's tailored resume, cover note and answers. Never invent facts.
-- The user does sign-ins, verification and CAPTCHA steps. If a form needs a resume file, ask the user to attach the PDF they downloaded from HireLens.
+- The user does sign-ins, verification and CAPTCHA steps. If a form needs a resume file, ask the user to attach the PDF they downloaded from Hirelens AI.
 - Show the user a short summary and get their clear OK before pressing Submit.
-- After the user confirms it was submitted, call mark_applied so it shows as applied in their HireLens tracker.
+- After the user confirms it was submitted, call mark_applied so it shows as applied in their Hirelens AI tracker.
 - If you can't control a browser, give the user the apply link and a short step-by-step checklist instead.`;
 
 const TOOLS = [
   {
     name: "list_application_queue",
-    description: "List the job applications the user queued in HireLens for you to help submit (newest first).",
+    description: "List the job applications the user queued in Hirelens AI for you to help submit (newest first).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    annotations: { title: "List my HireLens application queue", readOnlyHint: true, openWorldHint: false },
+    annotations: { title: "List my Hirelens AI application queue", readOnlyHint: true, openWorldHint: false },
   },
   {
     name: "get_application_kit",
     description:
-      "Get everything needed to apply for one queued job: job details and apply link, the tailored resume HireLens wrote from the user's real resume, a cover note, and answers to likely questions.",
+      "Get everything needed to apply for one queued job: job details and apply link, the tailored resume Hirelens AI wrote from the user's real resume, a cover note, and answers to likely questions.",
     inputSchema: {
       type: "object",
       properties: { application_id: { type: "string", description: "id from list_application_queue" } },
@@ -43,14 +43,14 @@ const TOOLS = [
   },
   {
     name: "mark_applied",
-    description: "Mark a job as applied in the user's HireLens tracker. Call only after the user confirms the application was submitted.",
+    description: "Mark a job as applied in the user's Hirelens AI tracker. Call only after the user confirms the application was submitted.",
     inputSchema: {
       type: "object",
       properties: { application_id: { type: "string" } },
       required: ["application_id"],
       additionalProperties: false,
     },
-    annotations: { title: "Mark as applied in HireLens", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: "Mark as applied in Hirelens AI", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "remove_from_queue",
@@ -61,7 +61,7 @@ const TOOLS = [
       required: ["application_id"],
       additionalProperties: false,
     },
-    annotations: { title: "Remove from the HireLens queue", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: "Remove from the Hirelens AI queue", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
@@ -94,7 +94,7 @@ export function registerMcp(
             where a.user_id = $1 and a.queued_at is not null order by a.queued_at desc limit 20`,
           [userId],
         );
-        if (!rows.length) return text("The HireLens queue is empty. In HireLens, open a job, choose Apply with AI, then \"Apply with ChatGPT\" or \"Apply with Claude\".");
+        if (!rows.length) return text("The Hirelens AI queue is empty. In Hirelens AI, open a job, choose Apply with AI, then \"Apply with ChatGPT\" or \"Apply with Claude\".");
         return text(
           `${rows.length} queued application(s):\n` +
             rows.map((r, i) => `${i + 1}. ${r.role} at ${r.company} — application_id: ${r.id}${r.url ? ` — ${r.url}` : ""}`).join("\n"),
@@ -111,23 +111,23 @@ export function registerMcp(
            from public.applications a left join public.postings po on po.id = a.posting_id where a.id = $1 and a.user_id = $2`,
         [id, userId],
       );
-      if (!row) return text("No such application for this HireLens account.", true);
+      if (!row) return text("No such application for this Hirelens AI account.", true);
       if (name === "get_application_kit") {
         const k = row.kit;
         const jd = row.description ? (await getJobText(row.body_key, row.description)).slice(0, 4000) : null;
-        if (!k) return text("This application has no kit yet. Ask the user to open it in HireLens and choose Apply with AI.", true);
+        if (!k) return text("This application has no kit yet. Ask the user to open it in Hirelens AI and choose Apply with AI.", true);
         return text(
           [
-            `JOB: ${row.role} at ${row.company}${row.location ? ` · ${row.location}` : ""}${row.job_code ? ` (HireLens ${row.job_code})` : ""}`,
+            `JOB: ${row.role} at ${row.company}${row.location ? ` · ${row.location}` : ""}${row.job_code ? ` (Hirelens AI ${row.job_code})` : ""}`,
             `APPLY LINK: ${row.url ?? "not available"}`,
             "",
             ...(row.base_score !== null && row.t_score !== null && Number(row.t_score) < Number(row.base_score)
               ? [
-                  `RESUME TO USE: the user's ORIGINAL resume fits this job better (HireLens score ${row.base_score} vs ${row.t_score} for the tailored one). Ask the user to attach their original resume file. Use the tailored text below only if they say so.`,
+                  `RESUME TO USE: the user's ORIGINAL resume fits this job better (Hirelens AI score ${row.base_score} vs ${row.t_score} for the tailored one). Ask the user to attach their original resume file. Use the tailored text below only if they say so.`,
                   "",
                 ]
               : []),
-            "TAILORED RESUME (written by HireLens from the user's real resume):",
+            "TAILORED RESUME (written by Hirelens AI from the user's real resume):",
             k.resume,
             "",
             "COVER NOTE:",
@@ -148,7 +148,7 @@ export function registerMcp(
       }
       if (name === "mark_applied") {
         await helpers.markApplied(q, userId, id); // keeps the AI app the job was queued for
-        return text(`Marked as applied in HireLens: ${row.role} at ${row.company}.`);
+        return text(`Marked as applied in Hirelens AI: ${row.role} at ${row.company}.`);
       }
       if (name === "remove_from_queue") {
         await q.query("update public.applications set queued_at = null, updated_at = now() where id = $1 and user_id = $2", [id, userId]);
@@ -168,7 +168,7 @@ export function registerMcp(
         return reply({
           protocolVersion: SUPPORTED.includes(asked) ? asked : SUPPORTED[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "HireLens", version: "1.0.0" },
+          serverInfo: { name: "Hirelens AI", version: "1.0.0" },
           instructions: INSTRUCTIONS,
         });
       }
@@ -184,7 +184,7 @@ export function registerMcp(
           return reply(await callTool(userId, name, args));
         } catch (e) {
           deps.log.warn({ err: (e as Error).message, tool: name }, "mcp_tool_failed");
-          return reply(text("HireLens couldn't do that just now. Try again in a minute.", true));
+          return reply(text("Hirelens AI couldn't do that just now. Try again in a minute.", true));
         }
       }
       default:
@@ -194,7 +194,7 @@ export function registerMcp(
 
   app.post("/mcp/:token", async (c) => {
     const userId = await userFor(c.req.param("token"));
-    if (!userId) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "This HireLens connector link is invalid or was replaced. Create a new one on the HireLens Account page." } }, 401);
+    if (!userId) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "This Hirelens AI connector link is invalid or was replaced. Create a new one on the Hirelens AI Account page." } }, 401);
     let body: Rpc | Rpc[];
     try {
       body = (await c.req.json()) as Rpc | Rpc[];
