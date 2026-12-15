@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { PasswordInput, passwordProblem } from "@/components/password-input";
@@ -77,7 +77,7 @@ function LoginForm() {
   }
 
   const googleOn = process.env.NEXT_PUBLIC_GOOGLE_SIGNIN === "true";
-  /** Google sign-in (Supabase OAuth). A valid referral code is kept and claimed after the redirect back. */
+  /** Fallback: Google sign-in through Supabase's redirect (Google then names the Supabase domain, not HireLens). */
   async function google() {
     if (!sb) return;
     if (ref.trim() && refState === "valid") setPendingReferral(normalizeReferralCode(ref));
@@ -89,6 +89,51 @@ function LoginForm() {
       setBusy(false);
     }
   }
+  // Google's own button (Google Identity Services): the sign-in happens on this page, so Google shows the
+  // HireLens app and this site's address instead of the database's. The ID token is handed to Supabase.
+  const gsiBox = useRef<HTMLDivElement>(null);
+  const [gsi, setGsi] = useState<"loading" | "ready" | "failed">("loading");
+  const refOk = useRef<string | null>(null);
+  refOk.current = ref.trim() && refState === "valid" ? normalizeReferralCode(ref) : null;
+  useEffect(() => {
+    if (!googleOn || !sb || mode === "forgot") return;
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID;
+    let cancelled = false;
+    (async () => {
+      try {
+        const g = await loadGsi();
+        const raw = crypto.getRandomValues(new Uint8Array(16)).reduce((t, b) => t + b.toString(16).padStart(2, "0"), "");
+        const hashed = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+        if (cancelled || !gsiBox.current) return;
+        g.initialize({
+          client_id: clientId,
+          nonce: hashed,
+          use_fedcm_for_prompt: true,
+          callback: async (r: { credential: string }) => {
+            if (refOk.current) setPendingReferral(refOk.current);
+            setBusy(true);
+            setError(null);
+            const { error: err } = await sb.auth.signInWithIdToken({ provider: "google", token: r.credential, nonce: raw });
+            if (err) {
+              setError(friendly(err.message));
+              setBusy(false);
+              return;
+            }
+            router.replace("/");
+          },
+        });
+        gsiBox.current.innerHTML = "";
+        g.renderButton(gsiBox.current, { theme: "filled_black", size: "large", text: "continue_with", shape: "rectangular", width: Math.min(400, gsiBox.current.offsetWidth || 320) });
+        setGsi("ready");
+      } catch {
+        if (!cancelled) setGsi("failed");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- set up once per screen
+  }, [googleOn, mode]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -265,9 +310,14 @@ function LoginForm() {
                 <span className="h-px flex-1 bg-white/10" /> or <span className="h-px flex-1 bg-white/10" />
               </div>
               {googleOn ? (
-                <Button variant="outline" className="w-full justify-center gap-2" disabled={busy} onClick={() => void google()}>
-                  Continue with Google
-                </Button>
+                <>
+                  <div ref={gsiBox} className="flex min-h-10 w-full justify-center" aria-label="Continue with Google" />
+                  {gsi !== "ready" && (
+                    <Button variant="outline" className="w-full justify-center gap-2" disabled={busy || gsi === "loading"} onClick={() => void google()}>
+                      Continue with Google
+                    </Button>
+                  )}
+                </>
               ) : (
                 /* Shown as "coming soon" until the Google provider is switched on in Supabase (NEXT_PUBLIC_GOOGLE_SIGNIN=true). */
                 <Button variant="outline" className="w-full justify-center gap-2" disabled aria-disabled="true" title="Coming soon">
@@ -309,4 +359,20 @@ export default function Login() {
       <LoginForm />
     </Suspense>
   );
+}
+
+/** HireLens's Google OAuth client (public; the secret lives only in Supabase). */
+const GOOGLE_CLIENT_ID = "674855685013-m5ieeqas0gohfa42sim9nm13ceeru5ge.apps.googleusercontent.com";
+type Gsi = { initialize: (o: Record<string, unknown>) => void; renderButton: (el: HTMLElement, o: Record<string, unknown>) => void };
+function loadGsi(): Promise<Gsi> {
+  const w = window as unknown as { google?: { accounts?: { id?: Gsi } } };
+  if (w.google?.accounts?.id) return Promise.resolve(w.google.accounts.id);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.onload = () => (w.google?.accounts?.id ? resolve(w.google.accounts.id) : reject(new Error("gsi")));
+    s.onerror = () => reject(new Error("gsi"));
+    document.head.appendChild(s);
+  });
 }
