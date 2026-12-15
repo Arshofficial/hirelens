@@ -34,6 +34,7 @@ import { useClaimPendingReferral, useClaimSignupSource } from "@/lib/referral";
 import { ApiError, api, apiStream, openDocumentFile } from "@/lib/api";
 import { getHomeChoice, setHomeChoice } from "@/lib/home";
 import { ContextBar } from "@/components/chat/context-bar";
+import { useBilling } from "@/components/plans";
 import { RETURNING_KEY, safeGet, useSession } from "@/lib/session";
 import { useLivePoolCount } from "@/lib/use-live-count";
 import { cn, uuid } from "@/lib/utils";
@@ -63,6 +64,7 @@ const TITLES: Record<string, string> = { matches: "Your matches", posting: "Job 
 
 export default function Home() {
   const { auth, ready, email, signOut } = useSession();
+  const [billing] = useBilling();
   useClaimPendingReferral(auth, ready);
   useClaimSignupSource(auth, ready);
   const router = useRouter();
@@ -513,6 +515,13 @@ export default function Home() {
       </div>
     );
 
+  // Plan shown under the account: the pass (and until when), or how many free kits are left.
+  const planLabel = billing?.pass
+    ? `${billing.pass.plan === "year" ? "Yearly" : "Monthly"} pass · until ${new Date(billing.pass.validUntil).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+    : billing?.paywall
+      ? `Free · ${Math.max(0, billing.freeKits - billing.kitsUsed)} of ${billing.freeKits} kits left`
+      : "Free plan";
+
   return (
     <div className="relative flex h-dvh overflow-hidden bg-background">
       <div className={cn("hl-ambient", busy && "is-busy")} aria-hidden="true" />
@@ -532,7 +541,7 @@ export default function Home() {
         account={{
           initial: (email?.[0] ?? "U").toUpperCase(),
           name: email ?? "Signed in",
-          subtitle: "Free plan",
+          subtitle: planLabel,
           onSignOut: () => {
             void signOut();
           },
