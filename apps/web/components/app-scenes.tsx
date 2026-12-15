@@ -1,6 +1,6 @@
 "use client";
 import { Download } from "lucide-react";
-import { APK_URL, downloadsLabel, useApkDownloads } from "@/lib/apk";
+import { downloadsLabel, useApk } from "@/lib/apk";
 
 /** Three illustrated scenes of the Android app in use. Labelled as illustrations; captions describe the app, not anyone's experience. */
 export const SCENES = [
@@ -10,7 +10,8 @@ export const SCENES = [
 ];
 
 export function AppScenes({ showDownload = true }: { showDownload?: boolean }) {
-  const downloads = downloadsLabel(useApkDownloads());
+  const apk = useApk();
+  const downloads = downloadsLabel(apk.count);
   return (
     <section aria-labelledby="app-scenes-title" className="space-y-3">
       <h2 id="app-scenes-title" className="text-sm font-medium">
@@ -30,7 +31,7 @@ export function AppScenes({ showDownload = true }: { showDownload?: boolean }) {
       </ul>
       {showDownload && (
         <a
-          href={APK_URL}
+          href={apk.url}
           className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-medium text-zinc-900"
         >
           <Download className="size-4" aria-hidden="true" /> Get the Android app

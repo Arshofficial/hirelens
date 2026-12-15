@@ -46,3 +46,12 @@ jobs:
           name: Hirelens AI for Android (latest test build)
           prerelease: true
           files: apps/mobile/HireLens.apk
+      # A release per build too, so GitHub's download counts are kept (re-uploading to android-latest resets its count).
+      # The app's download buttons link to the newest of these and add up the counts.
+      - name: Publish as a numbered release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ github.run_number }}
+          name: Hirelens AI for Android (build ${{ github.run_number }})
+          prerelease: true
+          files: apps/mobile/HireLens.apk

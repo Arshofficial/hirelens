@@ -14,12 +14,18 @@ const SCENES = [
 /** Three illustrated scenes of the Android app, labelled as illustrations, and the APK with GitHub's live download count. */
 export function AppScenes() {
   const [count, setCount] = useState<number | null>(null);
+  const [url, setUrl] = useState(APK_URL);
   useEffect(() => {
     fetch("https://api.github.com/repos/Arshofficial/hirelens/releases?per_page=100")
       .then((r) => (r.ok ? r.json() : null))
-      .then((rs: { assets?: { name: string; download_count: number }[] }[] | null) => {
+      .then((rs: { tag_name: string; created_at: string; assets?: { name: string; download_count: number; browser_download_url: string }[] }[] | null) => {
         if (!rs) return;
-        setCount(rs.flatMap((r) => r.assets ?? []).filter((a) => a.name.toLowerCase().endsWith(".apk")).reduce((s, a) => s + a.download_count, 0));
+        const apk = (r: (typeof rs)[number]) => (r.assets ?? []).find((a) => a.name.toLowerCase().endsWith(".apk"));
+        const n = rs.reduce((s, r) => s + (apk(r)?.download_count ?? 0), 0);
+        if (n > 0) setCount(n);
+        // Link the newest numbered build: its count is kept (the "android-latest" file is replaced each build).
+        const newest = rs.filter((r) => /^android-v\d+$/.test(r.tag_name) && apk(r)).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        if (newest) setUrl(apk(newest)!.browser_download_url);
       })
       .catch(() => undefined);
   }, []);
@@ -38,7 +44,7 @@ export function AppScenes() {
         ))}
       </ul>
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a href={APK_URL} className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-medium text-background">
+        <a href={url} className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-medium text-background">
           <Download className="size-4" aria-hidden="true" /> Get the Android app
           {count !== null && <span className="text-xs font-normal opacity-60">· {count.toLocaleString("en-IN")} download{count === 1 ? "" : "s"}</span>}
         </a>

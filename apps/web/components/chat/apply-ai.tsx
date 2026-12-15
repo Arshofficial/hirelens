@@ -1,7 +1,7 @@
 "use client";
 
 import { AppScenes } from "@/components/app-scenes";
-import { downloadsLabel, useApkDownloads } from "@/lib/apk";
+import { downloadsLabel, useApk } from "@/lib/apk";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, ClipboardCopy, Download, ExternalLink, Link2, Loader2, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { originalScoresHigher, resumeHtml, type ApplyDetails, type ResumeStyle, type ApplicationDto, type ConnectorClient, type ConnectorStatusDto, type KitDto, type KitProgressDto, type KitStep } from "@hirelens/shared";
@@ -889,7 +889,7 @@ function Choice({
 
 /** Android in a browser: the app does the whole application in one place. */
 function GetAndroidApp() {
-  const downloads = downloadsLabel(useApkDownloads());
+  const downloads = downloadsLabel(useApk().count);
   return (
     <Choice
       title="Get the Hirelens AI Android app"
