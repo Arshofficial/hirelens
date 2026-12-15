@@ -34,4 +34,7 @@ People who join with your referral code earn you 10% of their first payment (₹
 
 ## Contact
 
+HireLens is run by Hirelens AI, a sole proprietorship of Utkarsh Upadhyay, India.
+
+
 Questions about payments or refunds: utkarsh4621@gmail.com. We aim to reply within 2 working days.

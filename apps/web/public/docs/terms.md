@@ -2,7 +2,7 @@
 
 Last updated: 13 December 2026 · Draft, not yet reviewed by a lawyer
 
-These terms are between you and HireLens Labs, India. By creating an account you accept them.
+These terms are between you and Hirelens AI, a sole proprietorship of Utkarsh Upadhyay, India ("HireLens", "we"). By creating an account you accept them.
 
 ## Early access
 
@@ -53,7 +53,7 @@ You can delete your account at any time. We may suspend accounts that break thes
 
 ## Liability
 
-The service is provided as is. To the extent the law allows, HireLens Labs is not liable for indirect losses, missed opportunities, or employer decisions. Nothing here limits rights you have under Indian consumer law.
+The service is provided as is. To the extent the law allows, HireLens is not liable for indirect losses, missed opportunities, or employer decisions. Nothing here limits rights you have under Indian consumer law.
 
 ## Law
 

@@ -2,7 +2,7 @@
 
 Last updated: 13 December 2026 · Draft, not yet reviewed by a lawyer
 
-HireLens is run by HireLens Labs, India. This page says what we collect, why, who else handles it, and how to remove it. We follow India's Digital Personal Data Protection Act, 2023.
+HireLens is run by Hirelens AI, a sole proprietorship of Utkarsh Upadhyay, India. This page says what we collect, why, who else handles it, and how to remove it. We follow India's Digital Personal Data Protection Act, 2023.
 
 ## What we collect
 

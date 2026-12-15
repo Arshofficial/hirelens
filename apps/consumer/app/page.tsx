@@ -379,7 +379,7 @@ export default function Home() {
             </ul>
           </nav>
         </div>
-        <p className="mx-auto mt-12 max-w-6xl text-xs text-muted-foreground">© 2026 HireLens Labs</p>
+        <p className="mx-auto mt-12 max-w-6xl text-xs text-muted-foreground">© 2026 Hirelens AI</p>
       </footer>
     </div>
   );

@@ -81,7 +81,7 @@ Rules any connected AI is given: use only true information; you handle sign-ins,
 
 ## 8b. Vic (WhatsApp)
 
-- Vic is HireLens Labs' AI assistant on WhatsApp. It replies only to people who message it first, says it's an AI in its first reply, answers questions about HireLens, and can share a sign-up link.
+- Vic is HireLens's AI assistant on WhatsApp. It replies only to people who message it first, says it's an AI in its first reply, answers questions about HireLens, and can share a sign-up link.
 - Send STOP and Vic goes silent until you send START. Vic answers at most 30 messages per person per day.
 - Accounts created from Vic's link are counted (no numbers attached) so we can stop at our early-access limit.
 - Built on the WhatsApp Cloud API; every incoming request is checked against Meta's signature.
