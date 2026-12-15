@@ -78,7 +78,8 @@ export function Modal({
         e.preventDefault();
         (onBack ?? onClose)();
       }}
-      onClose={() => open && onClose()}
+      // A payment window lowers the dialog out of the top layer for a moment (data-paying): not a close.
+      onClose={() => open && !ref.current?.dataset.paying && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
       className={`hl-modal hl-rim m-auto max-h-[92dvh] w-[calc(100vw-1rem)] sm:max-h-[88vh] sm:w-[94vw] ${wide ? "max-w-5xl" : "max-w-lg"} rounded-2xl bg-transparent p-0 text-card-foreground backdrop:bg-black/70 backdrop:backdrop-blur-sm`}
     >

@@ -50,9 +50,9 @@ describe("payments: free kits, a pass, referral earnings", () => {
     expect((await blocked.json()).error.code).toBe("PAYMENT_REQUIRED");
 
     const billing = await (await t.app.request("/v1/billing?country=IN", { headers: auth(USER_A) })).json();
-    expect(billing).toMatchObject({ paywall: true, freeKits: 2, kitsUsed: 2, pass: null, region: "india", prices: { month: 4900, year: 19900 }, payable: true });
+    expect(billing).toMatchObject({ paywall: true, freeKits: 2, kitsUsed: 2, pass: null, region: "india", prices: { month: 10000, year: 60000 }, payable: true });
     const abroad = await (await t.app.request("/v1/billing?country=GB", { headers: auth(USER_A) })).json();
-    expect(abroad).toMatchObject({ region: "intl", prices: { month: 11100, year: 59900 }, payable: false });
+    expect(abroad).toMatchObject({ region: "intl", prices: { month: 10000, year: 60000 }, payable: false });
     expect((await t.app.request("/v1/billing/order", json("POST", auth(USER_A), { plan: "year", country: "GB" }))).status).toBe(409);
 
     // Razorpay's order API, stood in for.
@@ -64,7 +64,7 @@ describe("payments: free kits, a pass, referral earnings", () => {
     );
     const order = await t.app.request("/v1/billing/order", json("POST", auth(USER_A), { plan: "month", country: "IN" }));
     expect(order.status).toBe(201);
-    expect(await order.json()).toMatchObject({ orderId: "order_TestA1", amount: 4900, currency: "INR", keyId: "rzp_test_TestKey" });
+    expect(await order.json()).toMatchObject({ orderId: "order_TestA1", amount: 10000, currency: "INR", keyId: "rzp_test_TestKey" });
 
     expect((await t.app.request("/v1/billing/verify", json("POST", auth(USER_A), { orderId: "order_TestA1", paymentId: "pay_TestA1", signature: "0".repeat(64) }))).status).toBe(400);
     const sig = createHmac("sha256", SECRET).update("order_TestA1|pay_TestA1").digest("hex");
@@ -84,16 +84,16 @@ describe("payments: free kits, a pass, referral earnings", () => {
     expect(pass!.days).toBeGreaterThanOrEqual(29);
     expect(pass!.days).toBeLessThanOrEqual(30);
 
-    // The referrer earns 10% of the first payment: ₹4.90.
+    // The referrer earns 10% of the first payment: ₹10.
     const me = await (await t.app.request("/v1/referrals/me", { headers: auth(USER_B) })).json();
-    expect(me).toMatchObject({ paidConversions: 1, earnings: { pending: 490, paid: 0 }, rules: { paidPlansLive: true, firstPaymentOnly: true } });
+    expect(me).toMatchObject({ paidConversions: 1, earnings: { pending: 1000, paid: 0 }, rules: { paidPlansLive: true, firstPaymentOnly: true } });
 
     // A second payment (via webhook only, tab closed) extends the pass; no second referral credit.
-    await t.db.query("insert into public.payments (user_id, plan, region, amount, order_id) values ($1, 'year', 'india', 19900, 'order_TestA2')", [USER_A]);
+    await t.db.query("insert into public.payments (user_id, plan, region, amount, order_id) values ($1, 'year', 'india', 60000, 'order_TestA2')", [USER_A]);
     const hook2 = JSON.stringify({ event: "order.paid", payload: { payment: { entity: { id: "pay_TestA2", order_id: "order_TestA2" } } } });
     await t.app.request("/webhooks/razorpay", { method: "POST", headers: { "x-razorpay-signature": createHmac("sha256", WEBHOOK).update(hook2).digest("hex") }, body: hook2 });
     const [pass2] = await t.db.query<{ days: number }>("select extract(day from valid_until - now())::int as days from public.passes");
     expect(pass2!.days).toBeGreaterThanOrEqual(394);
-    expect((await (await t.app.request("/v1/referrals/me", { headers: auth(USER_B) })).json()).earnings.pending).toBe(490);
+    expect((await (await t.app.request("/v1/referrals/me", { headers: auth(USER_B) })).json()).earnings.pending).toBe(1000);
   });
 });

@@ -10,13 +10,12 @@ Every account gets **3 free application kits**. A kit is HireLens's tailored res
 
 After the free kits, a pass gives unlimited application kits for its period.
 
-| Where you are | 1 month | 1 year |
+| | 1 month | 1 year |
 |---|---|---|
-| India | ₹49 | ₹199 |
-| Everywhere else | ₹111 | ₹599 |
+| Price | $1 · €1 · £1 | $6 · €6 · £6 |
+| In India | ₹100 | ₹600 |
 
-- Prices are in Indian rupees and include all HireLens charges. Your bank may add its own fees for paying in rupees from abroad; the app shows an estimate in your currency.
-- Payments outside India are coming soon.
+- One price everywhere. For now every pass is charged in Indian rupees (₹100 a month, ₹600 a year) while international payments are being set up; your bank may convert it and add its own fee.
 - A pass is a **one-time payment**. It does not renew on its own and nothing is charged later.
 - Buying again before a pass ends adds the new period on top of the time left.
 - Payments are processed by Razorpay (UPI, cards, net banking). HireLens never sees or stores your card or bank details.
@@ -31,7 +30,7 @@ After the free kits, a pass gives unlimited application kits for its period.
 
 ## Referral earnings
 
-People who join with your referral code earn you 10% of their first payment. Earnings are paid out once they reach ₹100, as described on the Invite & earn page.
+People who join with your referral code earn you 10% of their first payment (₹10 on a monthly pass, ₹60 on a yearly one). Earnings are paid out once they reach ₹100, as described on the Invite & earn page.
 
 ## Contact
 

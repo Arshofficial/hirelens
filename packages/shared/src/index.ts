@@ -586,10 +586,21 @@ export function detailForQuestion(question: string): keyof ApplyDetails | null {
 export const FREE_KITS = 3;
 export type PlanId = "month" | "year";
 export type PriceRegion = "india" | "intl";
-/** Prices in paise (INR). India and everywhere else; shown abroad in the local currency as an estimate. */
+/**
+ * One price worldwide: 1 a month or 6 a year in the person's currency (dollar, euro, pound).
+ * Charged in rupees (paise here) until international payments are approved: ₹100 and ₹600.
+ */
 export const PRICES: Record<PriceRegion, Record<PlanId, number>> = {
-  india: { month: 4900, year: 19900 },
-  intl: { month: 11100, year: 59900 },
+  india: { month: 10000, year: 60000 },
+  intl: { month: 10000, year: 60000 },
+};
+/** The headline price in the person's own currency (same everywhere): 1 / month, 6 / year. */
+export const NOMINAL: Record<PlanId, number> = { month: 1, year: 6 };
+const EURO = new Set(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"]);
+/** Which currency to show the headline price in. */
+export const displayCurrency = (country: string | null | undefined): "INR" | "EUR" | "GBP" | "USD" => {
+  const c = String(country || "").toUpperCase();
+  return c === "IN" ? "INR" : c === "GB" ? "GBP" : EURO.has(c) ? "EUR" : "USD";
 };
 export const PLAN_DAYS: Record<PlanId, number> = { month: 30, year: 365 };
 /** Share of a referred person's first payment that the referrer earns. */

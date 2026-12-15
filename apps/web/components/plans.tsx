@@ -2,24 +2,20 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2, Sparkles } from "lucide-react";
-import type { BillingDto, BillingOrderDto, PlanId } from "@hirelens/shared";
+import { NOMINAL, displayCurrency, type BillingDto, type BillingOrderDto, type PlanId } from "@hirelens/shared";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { viewerCountry } from "@/lib/plus-price";
 import { cn } from "@/lib/utils";
 
-/** Rough rupee rates for showing a local-currency estimate abroad (charged in INR). Checked Dec 2026; update now and then. */
-const ABOUT: Record<string, [string, number]> = {
-  GB: ["GBP", 0.0094], US: ["USD", 0.0118], CA: ["CAD", 0.0163], AU: ["AUD", 0.018], NZ: ["NZD", 0.0198], SG: ["SGD", 0.0157],
-  AE: ["AED", 0.0433], IE: ["EUR", 0.0109], DE: ["EUR", 0.0109], FR: ["EUR", 0.0109], NL: ["EUR", 0.0109], ES: ["EUR", 0.0109],
-  IT: ["EUR", 0.0109], PT: ["EUR", 0.0109], CH: ["CHF", 0.0104], SE: ["SEK", 0.123], PL: ["PLN", 0.0465], JP: ["JPY", 1.78],
-};
 const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-function about(paise: number, country: string | null): string {
-  const r = country ? ABOUT[country] : undefined;
-  if (!r) return "";
-  return `about ${new Intl.NumberFormat(undefined, { style: "currency", currency: r[0], maximumFractionDigits: r[0] === "JPY" ? 0 : 2 }).format((paise / 100) * r[1])}`;
+/** Headline price: 1 / 6 in the person's own currency (₹ amounts in India). */
+function headline(plan: PlanId, paise: number, country: string | null): { big: string; note: string } {
+  const cur = displayCurrency(country);
+  if (cur === "INR") return { big: inr(paise), note: "" };
+  const big = new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(NOMINAL[plan]);
+  return { big, note: `Charged as ${inr(paise)} for now` };
 }
 
 /** The person's plan: free kits left, pass, prices for where they are. */
@@ -50,6 +46,27 @@ function loadCheckout(): Promise<RazorpayCtor> {
 }
 
 /**
+ * Razorpay's window is an ordinary page layer, and a modal <dialog> sits in the browser's top layer above
+ * everything, so the payment window would open hidden behind it. While paying, open modals become non-modal
+ * (same place, same content); afterwards they're modal again.
+ */
+function lowerModals(): () => void {
+  const lowered = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d.matches(":modal"));
+  for (const d of lowered) {
+    d.dataset.paying = "1";
+    d.close();
+    d.show();
+  }
+  return () => {
+    for (const d of lowered) {
+      if (d.open) d.close();
+      d.showModal();
+      setTimeout(() => delete d.dataset.paying, 100); // after the queued "close" event from d.close()
+    }
+  };
+}
+
+/**
  * Plans and paying: free kits left, the current pass, and the two passes (a month or a year) with Razorpay Checkout.
  * One-time payments, no auto-renew. `onPaid` runs once the pass is active.
  */
@@ -70,6 +87,7 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
         loadCheckout(),
         api<BillingOrderDto>(auth, "/v1/billing/order", { method: "POST", body: { plan, country: country ?? undefined } }),
       ]);
+      const restore = lowerModals();
       await new Promise<void>((resolve, reject) => {
         const rz = new Razorpay({
           key: order.keyId,
@@ -89,7 +107,7 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
         });
         rz.on("payment.failed", () => reject(new Error("The payment didn't go through. No money was taken, or it will be refunded.")));
         rz.open();
-      });
+      }).finally(restore);
       setDone(true);
       onPaid();
     } catch (e) {
@@ -123,13 +141,13 @@ export function PlansCard({ billing, onPaid, reason }: { billing: BillingDto | n
           <div key={plan} className={cn("space-y-2 rounded-lg border p-3", plan === "year" ? "border-violet-400/40" : "border-white/10")}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-medium">{plan === "year" ? "1 year" : "1 month"}</span>
-              {plan === "year" && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[11px] text-violet-200">Best value</span>}
+              {plan === "year" && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[11px] text-violet-200">Half price</span>}
             </div>
             <p>
-              <span className="text-2xl font-semibold">{inr(billing.prices[plan])}</span>
+              <span className="text-2xl font-semibold">{headline(plan, billing.prices[plan], country).big}</span>
               <span className="text-xs text-zinc-400"> {plan === "year" ? "/ year" : "/ month"}</span>
             </p>
-            {billing.region === "intl" && <p className="text-xs text-zinc-500">{about(billing.prices[plan], country)}, charged in rupees</p>}
+            {headline(plan, billing.prices[plan], country).note && <p className="text-xs text-zinc-500">{headline(plan, billing.prices[plan], country).note}</p>}
             <Button size="sm" className="w-full" variant={plan === "year" ? "default" : "outline"} disabled={!billing.payable || busy !== null} onClick={() => void buy(plan)}>
               {busy === plan ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
               {billing.payable ? (billing.pass ? "Extend" : "Get pass") : billing.configured ? "Coming soon here" : "Coming soon"}
